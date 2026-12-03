@@ -79,3 +79,16 @@
 - こちらの 1080x1920・3 秒・30fps・H.264（C）はロック画面で動かなかった
 
 ### 第11弾: 1 秒・60fps で D（H.264）と E（HEVC）を作って試す
+- D（1 秒・60fps・H.264）、E（同・HEVC）も動かなかった
+
+### 第12弾: ひな形の .mov からメタデータのトラックを写す
+
+TouSC/Video2LivePhoto（iOS 17 の壁紙で動くと報告がある）は、ひな形の `metadata.mov` から
+メタデータのトラックをそのまま写して .mov を作っている。ひな形のトラックは
+`com.apple.quicktime.live-photo-info`（60 サンプル）と
+`still-image-time` ＋ `live-photo-still-image-transform`（1 サンプル）で、intoLive の .mov と同じ形。
+
+`scripting/live-wallpaper/movbuild.ts` の `buildLiveMov(template, mp4, identifier)` で、
+ロック画面で動いた Live Photos の .mov をひな形にして映像トラックだけ入れ替える
+（ひな形は最初の 1 回だけ写真から選んで Scripting の Documents に `live-template.mov` として保存）。
+Node と ffmpeg で、映像のコマとメタデータのパケットが元と同じになることを確認済み。
