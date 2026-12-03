@@ -1,0 +1,12 @@
+# a1
+
+iPhone の [Scripting](https://apps.apple.com/app/id6479691128) アプリ用のスクリプト集です。
+
+| フォルダ | 中身 |
+|---|---|
+| [`scripting/github-viewer/`](scripting/github-viewer/) | GitHub ビューアと、contribution のロック画面ウィジェット |
+| [`scripting/spirograph/`](scripting/spirograph/) | モノクロのスピログラフのアニメーション |
+| [`scripting/geometric/`](scripting/geometric/) | 金とチャコールの幾何学模様のアニメーション |
+| [`scripting/wallpaper/`](scripting/wallpaper/) | 時刻で模様が変わる壁紙（ショートカットで自動設定） |
+
+ファイルは `https://raw.githubusercontent.com/takooo66/a1/main/scripting/<フォルダ>/<ファイル名>` を Safari で開き、コピーして Scripting に貼り付けます。

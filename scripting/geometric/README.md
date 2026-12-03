@@ -11,8 +11,8 @@
 
 1. Scripting で新しいスクリプトを作ります（例：「Geometric」）。
 2. 次の2ファイルを置きます（Safari で開き、すべて選択してコピーし、貼り付けます）。
-   - `index.tsx`：https://raw.githubusercontent.com/takooo66/a1/claude/scriptable-scripting-comparison-tchiip/scripting/geometric/index.tsx
-   - `page.ts`：https://raw.githubusercontent.com/takooo66/a1/claude/scriptable-scripting-comparison-tchiip/scripting/geometric/page.ts
+   - `index.tsx`：https://raw.githubusercontent.com/takooo66/a1/main/scripting/geometric/index.tsx
+   - `page.ts`：https://raw.githubusercontent.com/takooo66/a1/main/scripting/geometric/page.ts
 3. 実行します。閉じるときは下にスワイプします。
 
 ## 調整したいとき（page.ts）

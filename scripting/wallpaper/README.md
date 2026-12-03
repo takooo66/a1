@@ -31,7 +31,14 @@
 - `UIImage.fromBase64String` で画像に変換できました。
 - `Intent` と `Script` はグローバルにはなく、`"scripting"` から import するものです。
 
-## 調査のしかた
+## iPhone への入れ方
+
+1. Scripting で新しいスクリプト「Wallpaper」を作ります。
+2. `index.tsx`、`render.ts`、`make.ts`、`intent.tsx` を置きます（URL は https://raw.githubusercontent.com/takooo66/a1/main/scripting/wallpaper/ のあとにファイル名を付けたものです）。
+3. ショートカット「壁紙を変える」を作ります：Scripting の「インテントスクリプト実行」→ Wallpaper、その下に「壁紙の写真を設定」（プレビューを表示：オフ、被写体を切り取る：オフ）。
+4. オートメーション「時刻」で、0:00・5:00・10:00・16:00・19:00 に「壁紙を変える」を実行します（すぐに実行）。
+
+## 調査のしかた（参考）
 
 1. Scripting で新しいスクリプトを作ります（例：「Wallpaper」）。
 2. `render.ts` と `probe.tsx` を置きます。

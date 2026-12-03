@@ -27,7 +27,7 @@ iPhone の [Scripting](https://apps.apple.com/app/id6479691128) アプリで動�
 
 ### ロック画面に置く
 
-1. `widget.tsx` をスクリプトのフォルダに追加します（中身は https://raw.githubusercontent.com/takooo66/a1/claude/scriptable-scripting-comparison-tchiip/scripting/github-viewer/widget.tsx からコピーします）。
+1. `widget.tsx` をスクリプトのフォルダに追加します（中身は https://raw.githubusercontent.com/takooo66/a1/main/scripting/github-viewer/widget.tsx からコピーします）。
 2. ロック画面を長押し →「カスタマイズ」→「ロック画面」→ 時計の下のウィジェット欄をタップします。
 3. **Scripting** を選び、長方形（または円形）のウィジェットを追加します。
 4. 追加したウィジェットをタップし、スクリプトにこのスクリプト（例：「GitHub」）を選びます。

@@ -12,8 +12,8 @@
 
 1. Scripting で新しいスクリプトを作ります（例：「Spirograph」）。
 2. 次の2ファイルを置きます（Safari で開き、すべて選択してコピーし、貼り付けます）。
-   - `index.tsx`：https://raw.githubusercontent.com/takooo66/a1/claude/scriptable-scripting-comparison-tchiip/scripting/spirograph/index.tsx
-   - `page.ts`：https://raw.githubusercontent.com/takooo66/a1/claude/scriptable-scripting-comparison-tchiip/scripting/spirograph/page.ts
+   - `index.tsx`：https://raw.githubusercontent.com/takooo66/a1/main/scripting/spirograph/index.tsx
+   - `page.ts`：https://raw.githubusercontent.com/takooo66/a1/main/scripting/spirograph/page.ts
 3. 実行します。閉じるときは下にスワイプします。
 
 ## 動作確認の状況
