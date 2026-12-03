@@ -62,12 +62,12 @@ export async function pickTemplate(): Promise<boolean> {
   return true
 }
 
-async function encode(seed: number): Promise<Uint8Array> {
+async function encode(seed: number, fit: number): Promise<Uint8Array> {
   const c = new G.WebViewController()
   try {
     await c.loadHTML(HTML)
     await sleep(300)
-    await c.evaluateJavaScript(`return encodeVideo(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS}, { fit: ${FIT} })`)
+    await c.evaluateJavaScript(`return encodeVideo(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS}, { fit: ${fit} })`)
     const t0 = Date.now()
     let raw: any = null
     while (!raw && Date.now() - t0 < 60000) {
@@ -84,25 +84,33 @@ async function encode(seed: number): Promise<Uint8Array> {
 
 export type LiveResult = { seed: number; imagePath: string; videoPath: string; stillTime: number; livePhoto: any }
 
+// 調べるときに変えられる設定
+//   fit: 動画のこの割合までに組み上がる
+//   imageStill: 静止画を取る位置（秒）
+//   trackStill: .mov の still-image-time の位置（秒）。null ならひな形のまま
+export type LiveOptions = { fit?: number; imageStill?: number; trackStill?: number | null }
+
 // Live Photos を 1 つ作る（写真への保存はしない）
-export async function makeLive(seed = Math.floor(Math.random() * 0x100000000)): Promise<LiveResult> {
+export async function makeLive(seed = Math.floor(Math.random() * 0x100000000), opts: LiveOptions = {}): Promise<LiveResult> {
   if (!(await hasTemplate())) {
     throw new Error("ひな形がありません。Scripting で LiveWallpaper を一度実行して、ロック画面で動く Live Photos を選んでください")
   }
   const template = await readBytes(templatePath())
-  const mp4 = await encode(seed)
+  const mp4 = await encode(seed, opts.fit ?? FIT)
   const mp4Path = `${G.FileManager.temporaryDirectory}/live-wallpaper.mp4`
   await writeBytes(mp4Path, mp4)
-  const lp = await G.LivePhoto.createFromVideo({ videoPath: mp4Path, stillTime: STILL_TIME })
-  const stillTime = typeof lp.stillTime === "number" ? lp.stillTime : STILL_TIME
-  const built = buildLiveMov(template, mp4, lp.assetIdentifier, stillTime)
+  const imageStill = opts.imageStill ?? STILL_TIME
+  const lp = await G.LivePhoto.createFromVideo({ videoPath: mp4Path, stillTime: imageStill })
+  const stillTime = typeof lp.stillTime === "number" ? lp.stillTime : imageStill
+  const trackStill = opts.trackStill === undefined ? stillTime : opts.trackStill
+  const built = buildLiveMov(template, mp4, lp.assetIdentifier, trackStill ?? undefined)
   await writeBytes(lp.videoPath, built.bytes)
   return { seed, imagePath: lp.imagePath, videoPath: lp.videoPath, stillTime, livePhoto: lp }
 }
 
 // 作って写真に保存する
-export async function makeAndSave(): Promise<LiveResult> {
-  const r = await makeLive()
+export async function makeAndSave(opts: LiveOptions = {}): Promise<LiveResult> {
+  const r = await makeLive(undefined, opts)
   await G.Photos.saveLivePhoto(r.livePhoto)
   return r
 }
