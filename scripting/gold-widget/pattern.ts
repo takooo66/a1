@@ -85,14 +85,25 @@ export type Star = {
 
 // 1 周する秒数。星は種類ごとに少しずらす（軽い形は速く、重い形はゆっくり）
 export const PERIOD = { sparkle: 12, star8: 15, star6: 20, twoRings: 24, dot: 36, satellite: 30 }
-// チクタク回転（4 本の星）：止まって待つ → くるっと回って少し行きすぎて戻る、を 1 コマずつの角度で表す（90 度 = 1）
-// 24 コマを TICK 秒で 1 周（となりどうしで少しずらす）。止まっている 16 コマ + 動く 8 コマ
-export const TICK = [3, 3.6]
-const TICK_STEPS = [0.15, 0.45, 0.8, 1.06, 1.14, 1.1, 1.04, 1.0]
+// チクタク回転（4 本の星）：止まって待つ → ゆっくり回って、ほんの少し行きすぎて戻る、を 1 コマずつの角度で表す（90 度 = 1）
+// 36 コマを TICK 秒で 1 周（となりどうしで少しずらす）。止まっている 16 コマ + 動く 20 コマ
+// 主張しすぎないように、動きはなめらか・行きすぎは 4% だけ
+export const TICK = [5, 6]
+const TICK_HOLD = 16, TICK_MOVE = 20, TICK_OVER = 0.04
 export function tickAngles(): number[] {
   const out: number[] = []
-  for (let i = 0; i < 16; i++) out.push(0)
-  return out.concat(TICK_STEPS)
+  for (let i = 0; i < TICK_HOLD; i++) out.push(0)
+  for (let i = 1; i <= TICK_MOVE; i++) {
+    const u = i / TICK_MOVE
+    if (u <= 0.8) {
+      const a = 0.5 - 0.5 * Math.cos(Math.PI * (u / 0.8)) // ゆっくり出て、ゆっくり着く
+      out.push(a * (1 + TICK_OVER))
+    } else {
+      const k = (u - 0.8) / 0.2
+      out.push(1 + TICK_OVER * (1 - k * k * (3 - 2 * k))) // 行きすぎた分を戻す
+    }
+  }
+  return out
 }
 
 // 線が行き来する 1 往復の秒数（となりどうしで少しずらす）
