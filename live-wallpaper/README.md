@@ -38,3 +38,8 @@
 - ① Web ビューの MediaRecorder で、3秒の動画（video/mp4、avc1）を作れた（約5秒）。
 - ② `Photos.saveLivePhoto({ imagePath, videoPath })` の形で受け付けられたが、PHPhotosErrorDomain 3302 で失敗。静止画と動画にペアの印（content identifier）がないのが原因と思われる。
 - グローバルに `LivePhoto`、`AVAssetWriter`、`AVMetadataItem`、`ImageIO`、`VideoEditor` などがある。第2弾でこれらの中身を調べる。
+
+## 第2回の調査
+
+- `LivePhoto` に `createFromVideo` と `from` がある。`ImageIO` に `readMetadata` / `writeImage`、`AVAssetWriter` もある。
+- 第3弾で、録画 → `LivePhoto.createFromVideo` → `Photos.saveLivePhoto` を、書き方を変えながら試す。
