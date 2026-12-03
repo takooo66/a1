@@ -1,0 +1,105 @@
+// ロック画面の Live 壁紙で動く Live Photos を作る
+//   1. pattern.ts の HTML で、模様のアニメーションを 1080x1920・1 秒・60 コマの mp4 にする
+//   2. LivePhoto.createFromVideo で、静止画（ペアの印つき）と識別子を作ってもらう
+//   3. 動画だけ、ひな形の .mov（ロック画面で動いた Live Photos）のメタデータのトラック付きに作り直す
+//      （movbuild.ts。ひな形は最初の 1 回だけ写真から選んで保存する）
+
+import { HTML } from "./pattern"
+import { buildLiveMov } from "./movbuild"
+
+const G: any = globalThis
+
+const WIDTH = 1080
+const HEIGHT = 1920
+const SECONDS = 1
+const FPS = 60
+const SPEED = 3 // 1 秒の動画に、アニメーション 3 秒分を入れる
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms))
+}
+
+async function readBytes(path: string): Promise<Uint8Array> {
+  const v = await G.FileManager.readAsBytes(path)
+  if (v instanceof Uint8Array) return v
+  if (Array.isArray(v)) return new Uint8Array(v)
+  const d = await G.FileManager.readAsData(path)
+  return d.toUint8Array()
+}
+
+async function writeBytes(path: string, bytes: Uint8Array) {
+  try {
+    await G.FileManager.writeAsBytes(path, bytes)
+  } catch {
+    await G.FileManager.writeAsData(path, G.Data.fromUint8Array(bytes))
+  }
+}
+
+function templatePath(): string {
+  return `${G.FileManager.documentsDirectory}/live-template.mov`
+}
+
+export async function hasTemplate(): Promise<boolean> {
+  try {
+    return await G.FileManager.exists(templatePath())
+  } catch {
+    return false
+  }
+}
+
+// ひな形を写真から選んで保存する（アプリ内で実行したときだけ）
+export async function pickTemplate(): Promise<boolean> {
+  const picked = await G.Photos.pick({ mode: "livePhotos", limit: 1 })
+  const one = Array.isArray(picked) ? picked[0] : picked
+  if (!one) return false
+  const live = await one.livePhoto()
+  const res = (await live.getAssetResources()) ?? []
+  const mov = res.find((x: any) => /movie/.test(x.contentType))
+  if (!mov) throw new Error("選んだ写真に動画が入っていません。Live Photos を選んでください")
+  await writeBytes(templatePath(), mov.data.toUint8Array())
+  return true
+}
+
+async function encode(seed: number): Promise<Uint8Array> {
+  const c = new G.WebViewController()
+  try {
+    await c.loadHTML(HTML)
+    await sleep(300)
+    await c.evaluateJavaScript(`return encodeVideo(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS}, { scale: ${SPEED} })`)
+    const t0 = Date.now()
+    let raw: any = null
+    while (!raw && Date.now() - t0 < 60000) {
+      await sleep(300)
+      raw = await c.evaluateJavaScript("return window.__recResult")
+    }
+    const r = raw ? JSON.parse(raw) : { ok: false, error: "時間切れ" }
+    if (!r.ok) throw new Error(`動画づくりに失敗: ${r.error}`)
+    return G.Data.fromBase64String(r.video).toUint8Array()
+  } finally {
+    try { c.dispose() } catch {}
+  }
+}
+
+export type LiveResult = { seed: number; imagePath: string; videoPath: string; livePhoto: any }
+
+// Live Photos を 1 つ作る（写真への保存はしない）
+export async function makeLive(seed = Math.floor(Math.random() * 0x100000000)): Promise<LiveResult> {
+  if (!(await hasTemplate())) {
+    throw new Error("ひな形がありません。Scripting で LiveWallpaper を一度実行して、ロック画面で動く Live Photos を選んでください")
+  }
+  const template = await readBytes(templatePath())
+  const mp4 = await encode(seed)
+  const mp4Path = `${G.FileManager.temporaryDirectory}/live-wallpaper.mp4`
+  await writeBytes(mp4Path, mp4)
+  const lp = await G.LivePhoto.createFromVideo({ videoPath: mp4Path })
+  const built = buildLiveMov(template, mp4, lp.assetIdentifier)
+  await writeBytes(lp.videoPath, built.bytes)
+  return { seed, imagePath: lp.imagePath, videoPath: lp.videoPath, livePhoto: lp }
+}
+
+// 作って写真に保存する
+export async function makeAndSave(): Promise<LiveResult> {
+  const r = await makeLive()
+  await G.Photos.saveLivePhoto(r.livePhoto)
+  return r
+}
