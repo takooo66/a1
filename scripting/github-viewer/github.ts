@@ -163,6 +163,19 @@ export function parseContributionsGraphQL(cal: {
 // github.com/users/<login>/contributions の HTML から日付と濃さ（0〜4）を読む。
 // 属性の並び順に依存しないよう、<td> タグごとに属性を個別に探す。
 export function parseContributionsHTML(html: string): Contributions {
+  // 件数はツールチップに入っている: <tool-tip for="contribution-day-component-0-0">3 contributions on ...</tool-tip>
+  const counts = new Map<string, number>()
+  const tipRe = /<tool-tip\b[^>]*\bfor="([^"]+)"[^>]*>([\s\S]*?)<\/tool-tip>/g
+  let t: RegExpExecArray | null
+  while ((t = tipRe.exec(html))) {
+    const text = t[2].trim()
+    if (/^No contributions/i.test(text)) counts.set(t[1], 0)
+    else {
+      const n = /^([\d,]+)\s+contributions?/i.exec(text)?.[1]
+      if (n) counts.set(t[1], Number(n.replace(/,/g, "")))
+    }
+  }
+
   const days: Day[] = []
   const tdRe = /<td\b[^>]*>/g
   let m: RegExpExecArray | null
@@ -170,7 +183,10 @@ export function parseContributionsHTML(html: string): Contributions {
     const tag = m[0]
     const date = /data-date="(\d{4}-\d{2}-\d{2})"/.exec(tag)?.[1]
     const level = /data-level="(\d)"/.exec(tag)?.[1]
-    if (date && level != null) days.push({ date, level: Number(level), count: null })
+    const id = /\bid="([^"]+)"/.exec(tag)?.[1]
+    if (date && level != null) {
+      days.push({ date, level: Number(level), count: id && counts.has(id) ? counts.get(id)! : null })
+    }
   }
   if (days.length === 0) throw new Error("contribution のデータが見つかりませんでした")
 
@@ -196,6 +212,41 @@ export function groupIntoWeeks(days: Day[]): Day[][] {
   }
   if (current.length > 0) weeks.push(current)
   return weeks
+}
+
+// ---- ウィジェット用の集計 ----
+
+function localDateString(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0")
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+function hasContribution(d: Day): boolean {
+  return d.count != null ? d.count > 0 : d.level > 0
+}
+
+export type Summary = {
+  today: Day | null // 今日のデータ（まだ GitHub 側に今日がなければ null）
+  streak: number // 連続で contribution した日数（今日がまだ 0 なら昨日までで数える）
+}
+
+export function summarize(data: Contributions, now: Date = new Date()): Summary {
+  const todayStr = localDateString(now)
+  // 未来の日付（タイムゾーンのずれで入ることがある）は除く
+  const days = data.weeks.flat().filter((d) => d.date <= todayStr)
+  const last = days[days.length - 1]
+  const today = last && last.date === todayStr ? last : null
+
+  let i = days.length - 1
+  if (today && !hasContribution(today)) i-- // 今日はまだこれから
+  let streak = 0
+  for (; i >= 0 && hasContribution(days[i]); i--) streak++
+  return { today, streak }
+}
+
+// 直近 n 週だけ取り出す
+export function lastWeeks(data: Contributions, n: number): Day[][] {
+  return data.weeks.slice(-n)
 }
 
 // ---- 表示用ヘルパー ----
