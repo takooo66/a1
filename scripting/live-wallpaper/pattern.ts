@@ -2184,6 +2184,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // 結果は window.__recResult に入る
   // opts.scale: 動画 1 秒あたりに進めるアニメーションの秒数（既定 1）
   // opts.fit: 0〜1 の数。動画のこの割合までに組み上がりが終わるように scale を決める（後ろは完成した模様のまま）
+  // opts.ease: true なら、最初は速く、最後はゆっくり減速して止まる（opts.fit と一緒に使う）
   // opts.hevc: true なら HEVC（H.265）を先に試す
   window.encodeVideo = function (seed, w, h, seconds, fps, opts) {
     opts = opts || {};
@@ -2195,6 +2196,13 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         if (typeof Mp4Muxer === "undefined") throw new Error("mp4-muxer がありません");
         setup(seed, w, h);
         if (opts.fit) scale = finishTime() / (seconds * opts.fit);
+        var finish = finishTime();
+        // 動画の時刻 v（秒）→ アニメーションの時刻
+        var animTime = function (v) {
+          if (!opts.ease || !opts.fit) return v * scale;
+          var u = Math.min(1, v / (seconds * opts.fit));
+          return finish * (1 - Math.pow(1 - u, 2.2));
+        };
         var avc = ["avc1.640033", "avc1.4d0033", "avc1.42003e", "avc1.640028"];
         var hevc = ["hvc1.1.6.L123.B0", "hev1.1.6.L123.B0", "hvc1.1.6.L120.90", "hvc1.1.6.L150.90"];
         var codecs = opts.hevc ? hevc.concat(avc) : avc;
@@ -2218,7 +2226,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         encoder.configure(config);
         var total = Math.round(seconds * fps);
         for (var f = 0; f < total; f++) {
-          drawFrame((f / fps) * scale, true);
+          drawFrame(animTime(f / fps), true);
           var frame = new VideoFrame(canvas, { timestamp: Math.round((f * 1e6) / fps), duration: Math.round(1e6 / fps) });
           encoder.encode(frame, { keyFrame: f === 0 });
           frame.close();
@@ -2229,7 +2237,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         if (encError) throw encError;
         muxer.finalize();
         var buf = muxer.target.buffer;
-        drawFrame(seconds * scale, true);
+        drawFrame(animTime(seconds), true);
         var still = canvas.toDataURL("image/png").split(",")[1];
         var b64 = await blobToBase64(new Blob([buf], { type: "video/mp4" }));
         window.__recResult = JSON.stringify({ ok: true, scale: scale, mime: "video/mp4; " + config.codec, size: buf.byteLength, frames: total, video: b64, still: still });

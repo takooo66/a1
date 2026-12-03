@@ -14,8 +14,9 @@ const WIDTH = 1080
 const HEIGHT = 1920
 const SECONDS = 1
 const FPS = 60
-const FIT = 0.85 // 動画の 85% までに模様が組み上がり、残りは完成した模様のまま
-const STILL_TIME = 0.95 // 静止画（止まっているときに見える絵）の位置。完成した模様にする
+const FIT = 0.95 // 動画の 95% までに模様が組み上がる。最後はゆっくり減速して止まる
+const STILL_TIME = 0.95 // 静止画（止まっているときに見える絵）を取る位置。完成した模様にする
+// .mov の still-image-time はひな形のまま（0.5 秒）にしておく。0.95 秒に動かすとロック画面で動かなくなった（第13弾）
 
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms))
@@ -67,7 +68,7 @@ async function encode(seed: number, fit: number): Promise<Uint8Array> {
   try {
     await c.loadHTML(HTML)
     await sleep(300)
-    await c.evaluateJavaScript(`return encodeVideo(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS}, { fit: ${fit} })`)
+    await c.evaluateJavaScript(`return encodeVideo(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS}, { fit: ${fit}, ease: true })`)
     const t0 = Date.now()
     let raw: any = null
     while (!raw && Date.now() - t0 < 60000) {
@@ -102,7 +103,7 @@ export async function makeLive(seed = Math.floor(Math.random() * 0x100000000), o
   const imageStill = opts.imageStill ?? STILL_TIME
   const lp = await G.LivePhoto.createFromVideo({ videoPath: mp4Path, stillTime: imageStill })
   const stillTime = typeof lp.stillTime === "number" ? lp.stillTime : imageStill
-  const trackStill = opts.trackStill === undefined ? stillTime : opts.trackStill
+  const trackStill = opts.trackStill === undefined ? null : opts.trackStill
   const built = buildLiveMov(template, mp4, lp.assetIdentifier, trackStill ?? undefined)
   await writeBytes(lp.videoPath, built.bytes)
   return { seed, imagePath: lp.imagePath, videoPath: lp.videoPath, stillTime, livePhoto: lp }
