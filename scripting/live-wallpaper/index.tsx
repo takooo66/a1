@@ -32,6 +32,30 @@ async function makeOne(): Promise<string[]> {
   return lines
 }
 
+// 時間帯ごとのテーマで 1 枚ずつ（深夜・明け方・昼・夕方・夜）。
+// ショートカットの「壁紙の写真を設定」では Live にならないので、これを手で Live 壁紙に登録しておき、
+// オートメーションの「壁紙を切り替え」で時刻ごとに切り替える
+const THEMES = [
+  { hour: 2, label: "深夜" },
+  { hour: 7, label: "明け方" },
+  { hour: 12, label: "昼" },
+  { hour: 17, label: "夕方" },
+  { hour: 21, label: "夜" },
+]
+
+async function makeFive(): Promise<string[]> {
+  const lines: string[] = []
+  await ensureTemplate(lines)
+  const t0 = Date.now()
+  for (const t of THEMES) {
+    const r = await makeAndSave({ hour: t.hour })
+    lines.push(`${t.label}: 保存しました（模様の番号 ${r.seed}）`)
+  }
+  lines.push(`5 枚できました（${((Date.now() - t0) / 1000).toFixed(1)}秒）`)
+  lines.push("写真アプリの新しい 5 枚が、古い順に 深夜・明け方・昼・夕方・夜 です")
+  return lines
+}
+
 function Main() {
   const [lines, setLines] = useState([] as string[])
   const [busy, setBusy] = useState(false)
@@ -54,6 +78,7 @@ function Main() {
       <List navigationTitle="Live 壁紙">
         <Section>
           <Button title="1 枚作る" systemImage="sparkles" action={() => go(makeOne)} />
+          <Button title="時間帯ごとに 5 枚作る" systemImage="clock" action={() => go(makeFive)} />
           <Button
             title="調査（今回のテスト）"
             systemImage="testtube.2"
