@@ -67,12 +67,12 @@ export async function pickTemplate(): Promise<boolean> {
   return true
 }
 
-async function encode(seed: number, fit: number, style: string, start: number, motion: string | null): Promise<Uint8Array> {
+async function encode(seed: number, fit: number, style: string, start: number, motion: string | null, hour: number): Promise<Uint8Array> {
   const c = new G.WebViewController()
   try {
     await c.loadHTML(style === "pastel" ? PASTEL : GOLD)
     await sleep(300)
-    await c.evaluateJavaScript(`return encodeVideo(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS}, { fit: ${fit}, ease: true, start: ${start}, motion: ${JSON.stringify(motion)}, hour: ${new Date().getHours()} })`)
+    await c.evaluateJavaScript(`return encodeVideo(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS}, { fit: ${fit}, ease: true, start: ${start}, motion: ${JSON.stringify(motion)}, hour: ${hour} })`)
     const t0 = Date.now()
     let raw: any = null
     while (!raw && Date.now() - t0 < 60000) {
@@ -103,6 +103,7 @@ export type LiveOptions = {
   style?: "gold" | "pastel"
   start?: number
   motion?: "ripple" | "stars" | "shimmer" | null
+  hour?: number // 色のテーマを決める時刻（なければ今の時刻）
 }
 
 // Live Photos を 1 つ作る（写真への保存はしない）
@@ -115,7 +116,7 @@ export async function makeLive(seed = Math.floor(Math.random() * 0x100000000), o
   // ロック画面は、完成した模様（静止画）→ 動画の最初のコマ →… と切り替える。
   // 組み上がる動きだと、最初に模様が消えて見えて不自然なので、gold は「完成した模様のまま動く」を既定にする（第14弾）
   const motion = opts.motion !== undefined ? opts.motion : style === "gold" ? "ripple" : null
-  const mp4 = await encode(seed, opts.fit ?? FIT, style, opts.start ?? 0, motion)
+  const mp4 = await encode(seed, opts.fit ?? FIT, style, opts.start ?? 0, motion, opts.hour ?? new Date().getHours())
   const mp4Path = `${G.FileManager.temporaryDirectory}/live-wallpaper.mp4`
   await writeBytes(mp4Path, mp4)
   const imageStill = opts.imageStill ?? STILL_TIME
@@ -129,7 +130,13 @@ export async function makeLive(seed = Math.floor(Math.random() * 0x100000000), o
 
 // 作って写真に保存する
 export async function makeAndSave(opts: LiveOptions = {}): Promise<LiveResult> {
+  // 写真への保存は、電池が少ないときなどに中断されることがあるので 1 回だけやり直す
   const r = await makeLive(undefined, opts)
-  await G.Photos.saveLivePhoto(r.livePhoto)
+  try {
+    await G.Photos.saveLivePhoto(r.livePhoto)
+  } catch {
+    await sleep(1000)
+    await G.Photos.saveLivePhoto(r.livePhoto)
+  }
   return r
 }
