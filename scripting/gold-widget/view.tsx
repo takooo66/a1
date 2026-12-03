@@ -1,0 +1,68 @@
+// ウィジェットの見た目（widget.tsx から使う）
+// 星は clockHandRotationEffect でずっと回り続ける（となりどうしで逆回り）
+
+import * as S from "scripting"
+import { Cmd, Drawing, makeDrawing } from "./pattern"
+
+const { ZStack, PathShape } = S as any
+const Path2D: any = (S as any).Path2D ?? (globalThis as any).Path2D
+
+// 星が 1 周する時間。"secondHand" は 60 秒で 1 周（数字にすると好きな秒数にできる）
+export const SPIN: any = "secondHand"
+
+function toPath(cmds: Cmd[]): any {
+  const p = new Path2D()
+  for (const c of cmds) {
+    if (c.t === "M") p.move({ x: c.x, y: c.y })
+    else if (c.t === "L") p.addLine({ x: c.x, y: c.y })
+    else if (c.t === "Q") p.addQuadCurve({ x: c.x, y: c.y }, { x: c.cx, y: c.cy })
+    else if (c.t === "A") p.addRelativeArc({ center: { x: c.cx, y: c.cy }, radius: c.r, startAngle: c.a0, delta: c.da })
+    else if (c.t === "Z") p.closeSubpath()
+    else if (c.t === "C") p.addEllipse({ x: c.cx - c.r, y: c.cy - c.r, width: c.r * 2, height: c.r * 2 })
+    else if (c.t === "R") p.addRect({ x: c.x, y: c.y, width: c.w, height: c.h })
+  }
+  return p
+}
+
+function line(color: string, width: number) {
+  return { shapeStyle: color, strokeStyle: { lineWidth: width, lineCap: "butt", lineJoin: "miter" } }
+}
+
+export function PatternView({ d }: { d: Drawing }) {
+  const th = d.theme
+  const W = d.width, H = d.height
+  const size = { width: W, height: H }
+  const panel = toPath(d.panel)
+  return (
+    <ZStack frame={size} widgetBackground={th.outer}>
+      <PathShape path={panel} fill={th.panel} frame={size} />
+      <ZStack frame={size} clipShape={panel}>
+        {d.fills.length ? <PathShape path={toPath(d.fills)} fill={th.ink} frame={size} /> : null}
+        {d.bgStrokes.length ? <PathShape path={toPath(d.bgStrokes)} stroke={line(th.panel, d.lineWidth)} frame={size} /> : null}
+        {d.strokes.length ? <PathShape path={toPath(d.strokes)} stroke={line(th.ink, d.lineWidth)} frame={size} /> : null}
+        <PathShape path={toPath(d.grid)} stroke={line(th.ink, d.lineWidth)} frame={size} />
+        {d.stars.map((st) => {
+          const color = st.color === "bg" ? th.panel : th.ink
+          const box = { width: st.size, height: st.size }
+          return (
+            // 置く → 左右反転（逆回りにする）→ 回す、の順に入れ子にする
+            <ZStack frame={box} position={{ x: st.x, y: st.y }}>
+              <ZStack frame={box} scaleEffect={st.spin < 0 ? { x: -1, y: 1 } : 1}>
+                <ZStack frame={box} clockHandRotationEffect={SPIN}>
+                  <PathShape path={toPath(st.fill)} fill={color} frame={box} />
+                  {st.stroke.length ? <PathShape path={toPath(st.stroke)} stroke={line(color, st.strokeWidth)} frame={box} /> : null}
+                </ZStack>
+              </ZStack>
+            </ZStack>
+          )
+        })}
+      </ZStack>
+      <PathShape path={panel} stroke={line(th.ink, d.lineWidth)} opacity={0.35} frame={size} />
+    </ZStack>
+  )
+}
+
+export function drawingNow(width: number, height: number, now = new Date()): Drawing {
+  const seed = Math.floor(Math.random() * 0x100000000)
+  return makeDrawing(seed, now.getHours(), width, height)
+}

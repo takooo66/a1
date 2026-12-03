@@ -16,6 +16,7 @@ const BRANCH = "claude/scriptable-scripting-comparison-tchiip"
 // Scripting でのスクリプト名 → リポジトリのフォルダ
 const TARGETS: { name: string; folder: string }[] = [
   { name: "LiveWallpaper", folder: "scripting/live-wallpaper" },
+  { name: "GoldWidget", folder: "scripting/gold-widget" },
 ]
 
 // ダウンロードしないファイル

@@ -1,0 +1,303 @@
+// 金の幾何学模様（壁紙と同じ作り方）を、ウィジェット用の「描く命令のリスト」にする
+// ここでは Scripting の部品を使わない（widget.tsx で Path2D に、確認用には SVG にする）
+
+export type Theme = { name: string; from: number; to: number; outer: string; panel: string; ink: string; stars: number; fills: number; empty: number }
+
+// 時間帯ごとのテーマ（scripting/wallpaper/render.ts と同じ）
+export const THEMES: Theme[] = [
+  { name: "midnight", from: 0, to: 5, outer: "#000000", panel: "#0d0f14", ink: "#9aa3b5", stars: 2.2, fills: 0.35, empty: 1.5 },
+  { name: "dawn", from: 5, to: 10, outer: "#e6ddcd", panel: "#f2ebdf", ink: "#b08a57", stars: 0.8, fills: 0.9, empty: 1.1 },
+  { name: "day", from: 10, to: 16, outer: "#050505", panel: "#1c1c1c", ink: "#bf9f74", stars: 1.0, fills: 1.0, empty: 1.0 },
+  { name: "dusk", from: 16, to: 19, outer: "#0a0812", panel: "#1d1a2b", ink: "#d08c5a", stars: 1.0, fills: 1.2, empty: 0.9 },
+  { name: "night", from: 19, to: 24, outer: "#000000", panel: "#121212", ink: "#d4b98c", stars: 2.5, fills: 0.6, empty: 1.2 },
+]
+
+export function themeFor(hour: number): Theme {
+  return THEMES.find((t) => hour >= t.from && hour < t.to) ?? THEMES[2]
+}
+
+// 描く命令。A は円弧（中心・半径・始まりの角度・回す角度。プラスで時計回り）
+// A は、前の点があればそこから円弧の始まりまで線を引く（SwiftUI の Path と同じ）
+export type Cmd =
+  | { t: "M"; x: number; y: number }
+  | { t: "L"; x: number; y: number }
+  | { t: "Q"; x: number; y: number; cx: number; cy: number }
+  | { t: "A"; cx: number; cy: number; r: number; a0: number; da: number }
+  | { t: "Z" }
+  | { t: "C"; cx: number; cy: number; r: number } // 円（独立した図形）
+  | { t: "R"; x: number; y: number; w: number; h: number } // 長方形（独立した図形）
+
+// 回る星 1 つ。cmds は (0,0)〜(size,size) の中で描く
+export type Star = {
+  x: number // 中心
+  y: number
+  size: number
+  fill: Cmd[] // 塗る形
+  stroke: Cmd[] // 線（star6 の外形）
+  strokeWidth: number
+  color: "ink" | "bg"
+  spin: 1 | -1 // 回る向き
+}
+
+export type Drawing = {
+  theme: Theme
+  width: number
+  height: number
+  panel: Cmd[] // 額縁（角が内側にへこんだ形）
+  fills: Cmd[] // 金で塗る
+  strokes: Cmd[] // 金の線
+  bgStrokes: Cmd[] // 背景色の線（塗りの上に抜きの線を引く）
+  grid: Cmd[] // マスの枠
+  stars: Star[]
+  lineWidth: number
+}
+
+const STAR: Record<string, number> = { star8: 1, star8inv: 1, star8ring: 1, star6: 1, sparkle: 1 }
+const FILL: Record<string, number> = { fill: 1, disc: 1, quarterFill: 1, pillFill: 1, discInv: 1, triangle: 1 }
+
+type W = [string, number][]
+const BASE_1: W = [
+  ["empty", 16], ["ring", 5], ["disc", 1.5], ["quarter", 4], ["quarterFill", 1.2],
+  ["half", 3], ["dot", 2], ["split", 4], ["fill", 1.2], ["triangle", 1],
+  ["star8", 1.2], ["star8inv", 0.8], ["star8ring", 0.8], ["star6", 1.2], ["sparkle", 1.2],
+  ["twoRings", 1.5], ["discInv", 0.8],
+]
+const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3]]
+const BASE_2V: W = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3]]
+
+function weighted(list: W, th: Theme): W {
+  return list.map(([k, w]) => {
+    if (STAR[k]) w *= th.stars
+    if (FILL[k]) w *= th.fills
+    if (k === "empty") w *= th.empty
+    return [k, w] as [string, number]
+  })
+}
+
+function mulberry32(a: number) {
+  return function () {
+    a |= 0
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const PI = Math.PI
+
+// ---- 星の形（(cx,cy) 中心、半径 R、角度 ang） ----
+function star8(cx: number, cy: number, R: number, ang: number): Cmd[] {
+  const out: Cmd[] = []
+  for (let i = 0; i < 16; i++) {
+    const a = ang + (i * PI) / 8 - PI / 2
+    const len = i % 2 === 1 ? R * 0.2 : i % 4 === 0 ? R : R * 0.55
+    out.push({ t: i === 0 ? "M" : "L", x: cx + Math.cos(a) * len, y: cy + Math.sin(a) * len })
+  }
+  out.push({ t: "Z" })
+  return out
+}
+
+function sparkle(cx: number, cy: number, R: number, ang: number): Cmd[] {
+  const out: Cmd[] = []
+  for (let i = 0; i < 4; i++) {
+    const a = ang + (i * PI) / 2 - PI / 2, b = a + PI / 2
+    if (i === 0) out.push({ t: "M", x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R })
+    out.push({
+      t: "Q",
+      x: cx + Math.cos(b) * R,
+      y: cy + Math.sin(b) * R,
+      cx: cx + Math.cos(a + PI / 4) * R * 0.12,
+      cy: cy + Math.sin(a + PI / 4) * R * 0.12,
+    })
+  }
+  out.push({ t: "Z" })
+  return out
+}
+
+function star6(cx: number, cy: number, R: number, ang: number): { fill: Cmd[]; stroke: Cmd[] } {
+  const pts: [number, number][] = []
+  for (let i = 0; i < 12; i++) {
+    const a = ang + (i * PI) / 6 - PI / 2
+    const len = i % 2 === 0 ? R : R * 0.5
+    pts.push([cx + Math.cos(a) * len, cy + Math.sin(a) * len])
+  }
+  const fill: Cmd[] = []
+  for (let i = 0; i < 12; i += 2) {
+    const tip = pts[i], side = pts[(i + 1) % 12]
+    fill.push({ t: "M", x: cx, y: cy }, { t: "L", x: tip[0], y: tip[1] }, { t: "L", x: side[0], y: side[1] }, { t: "Z" })
+  }
+  const stroke: Cmd[] = pts.map((p, i) => ({ t: i === 0 ? "M" : "L", x: p[0], y: p[1] }) as Cmd)
+  stroke.push({ t: "Z" })
+  return { fill, stroke }
+}
+
+// 角が内側にへこんだ額縁
+function panelPath(x: number, y: number, w: number, h: number, n: number): Cmd[] {
+  return [
+    { t: "M", x: x + n, y },
+    { t: "L", x: x + w - n, y },
+    { t: "A", cx: x + w, cy: y, r: n, a0: PI, da: -PI / 2 },
+    { t: "L", x: x + w, y: y + h - n },
+    { t: "A", cx: x + w, cy: y + h, r: n, a0: -PI / 2, da: -PI / 2 },
+    { t: "L", x: x + n, y: y + h },
+    { t: "A", cx: x, cy: y + h, r: n, a0: 0, da: -PI / 2 },
+    { t: "L", x, y: y + n },
+    { t: "A", cx: x, cy: y, r: n, a0: PI / 2, da: -PI / 2 },
+    { t: "Z" },
+  ]
+}
+
+// 円弧だけを描く（前の図形とつながらないように、始まりの点に移ってから）
+function arc(cx: number, cy: number, r: number, a0: number, da: number): Cmd[] {
+  return [{ t: "M", x: cx + Math.cos(a0) * r, y: cy + Math.sin(a0) * r }, { t: "A", cx, cy, r, a0, da }]
+}
+
+// rows: 縦に並ぶマスの数のめやす
+export function makeDrawing(seed: number, hour: number, width: number, height: number, rows = 3.6): Drawing {
+  const th = themeFor(hour)
+  const rnd = mulberry32(seed)
+  const pick = (list: W): string => {
+    let total = 0
+    for (const e of list) total += e[1]
+    let x = rnd() * total
+    for (const e of list) {
+      x -= e[1]
+      if (x <= 0) return e[0]
+    }
+    return list[0][0]
+  }
+  const S1 = weighted(BASE_1, th), S2H = weighted(BASE_2H, th), S2V = weighted(BASE_2V, th)
+
+  const m = 6
+  const P = { x: m, y: m, w: width - 2 * m, h: height - 2 * m, n: 10 }
+  const S = P.h / rows
+  const COLS = Math.ceil(P.w / S) + 1, ROWS = Math.ceil(P.h / S) + 1
+  const OX = P.x + (P.w - COLS * S) / 2, OY = P.y + (P.h - ROWS * S) / 2
+
+  const d: Drawing = {
+    theme: th, width, height,
+    panel: panelPath(P.x, P.y, P.w, P.h, P.n),
+    fills: [], strokes: [], bgStrokes: [], grid: [], stars: [],
+    lineWidth: 1,
+  }
+  const used: boolean[][] = []
+  for (let r = 0; r < ROWS; r++) used.push(new Array(COLS).fill(false))
+
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (used[r][c]) continue
+      let w = 1, h = 1
+      const xr = rnd()
+      if (xr < 0.09 && c + 1 < COLS && !used[r][c + 1]) w = 2
+      else if (xr < 0.16 && r + 1 < ROWS) h = 2
+      for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) used[r + dr][c + dc] = true
+      const list = w === 2 ? S2H : h === 2 ? S2V : S1
+      const kind = pick(list)
+      const rot = Math.floor(rnd() * 4)
+      const ang = rnd() * (PI / 4)
+      const x = OX + c * S, y = OY + r * S
+      addShape(d, kind, rot, ang, x, y, w * S, h * S, (r + c) % 2 === 0 ? 1 : -1)
+      d.grid.push({ t: "R", x, y, w: w * S, h: h * S })
+    }
+  }
+  return d
+}
+
+function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y: number, w: number, h: number, spin: 1 | -1) {
+  const cx = x + w / 2, cy = y + h / 2, s = Math.min(w, h), R = s / 2
+  const F = d.fills, St = d.strokes
+  switch (k) {
+    case "empty":
+      return
+    case "fill":
+      F.push({ t: "R", x, y, w, h })
+      return
+    case "ring":
+      St.push({ t: "C", cx, cy, r: R })
+      return
+    case "disc":
+      F.push({ t: "C", cx, cy, r: R })
+      return
+    case "discInv":
+      F.push({ t: "R", x, y, w, h })
+      d.bgStrokes.push({ t: "C", cx, cy, r: R })
+      return
+    case "dot": {
+      const qx = rot % 2 === 0 ? x + w * 0.5 : x, qy = rot < 2 ? y : y + h * 0.5
+      const c: Cmd = { t: "C", cx: qx + w * 0.25, cy: qy + h * 0.25, r: s * 0.24 }
+      ;(rot === 3 ? F : St).push(c)
+      return
+    }
+    case "quarter":
+    case "quarterFill": {
+      const corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], p = corners[rot]
+      const a0 = [0, 0.5, 1, 1.5][rot] * PI
+      if (k === "quarterFill") F.push({ t: "M", x: p[0], y: p[1] }, { t: "A", cx: p[0], cy: p[1], r: s, a0, da: PI / 2 }, { t: "Z" })
+      else St.push(...arc(p[0], p[1], s, a0, PI / 2))
+      return
+    }
+    case "half": {
+      const mids = [[cx, y], [x + w, cy], [cx, y + h], [x, cy]], mm = mids[rot], b0 = [0, 0.5, 1, 1.5][rot] * PI
+      St.push(...arc(mm[0], mm[1], R, b0, PI))
+      return
+    }
+    case "split":
+      if (w > h || rot % 2 === 0) St.push({ t: "M", x, y: cy }, { t: "L", x: x + w, y: cy })
+      if (w <= h && rot % 2 === 1) St.push({ t: "M", x: cx, y }, { t: "L", x: cx, y: y + h })
+      if (rot === 3 && w === h) St.push({ t: "M", x, y: cy }, { t: "L", x: cx, y: cy })
+      return
+    case "triangle":
+      if (rot % 2 === 0) {
+        F.push({ t: "M", x, y }, { t: "L", x: x + w, y: y + h }, { t: "L", x: x + w, y }, { t: "Z" })
+        d.bgStrokes.push({ t: "M", x, y }, { t: "L", x: x + w, y: y + h })
+      } else {
+        F.push({ t: "M", x, y: y + h }, { t: "L", x: x + w, y }, { t: "L", x: x + w, y: y + h }, { t: "Z" })
+        d.bgStrokes.push({ t: "M", x, y: y + h }, { t: "L", x: x + w, y })
+      }
+      return
+    case "twoRings": {
+      const rr = s / 4
+      if (rot % 2 === 0) St.push({ t: "C", cx, cy: y + rr, r: rr }, { t: "C", cx, cy: y + h - rr, r: rr })
+      else St.push({ t: "C", cx: x + rr, cy, r: rr }, { t: "C", cx: x + w - rr, cy, r: rr })
+      return
+    }
+    case "twoRingsV":
+      St.push({ t: "C", cx, cy: y + h / 4, r: w / 2 }, { t: "C", cx, cy: y + (3 * h) / 4, r: w / 2 })
+      return
+    case "pill":
+    case "pillFill": {
+      const rad = h / 2
+      const path: Cmd[] =
+        rot % 2 === 0
+          ? [{ t: "M", x: x + w, y }, { t: "L", x: x + rad, y }, { t: "A", cx: x + rad, cy, r: rad, a0: -PI / 2, da: -PI }, { t: "L", x: x + w, y: y + h }]
+          : [{ t: "M", x, y }, { t: "L", x: x + w - rad, y }, { t: "A", cx: x + w - rad, cy, r: rad, a0: -PI / 2, da: PI }, { t: "L", x, y: y + h }]
+      if (k === "pillFill") F.push(...path, { t: "Z" })
+      else St.push(...path)
+      return
+    }
+  }
+  // 星（回るので別に持つ。形はマスの中心を (size/2, size/2) にして作る）
+  if (STAR[k]) {
+    const size = s, c0 = size / 2
+    const star: Star = { x: cx, y: cy, size, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin }
+    if (k === "star8") star.fill = star8(c0, c0, R * 0.95, ang)
+    if (k === "star8inv") {
+      F.push({ t: "R", x, y, w, h })
+      star.fill = star8(c0, c0, R * 0.95, ang)
+      star.color = "bg"
+    }
+    if (k === "star8ring") {
+      St.push({ t: "C", cx, cy, r: R })
+      star.fill = star8(c0, c0, R * 0.92, ang)
+    }
+    if (k === "sparkle") star.fill = sparkle(c0, c0, R * 0.95, ang)
+    if (k === "star6") {
+      const s6 = star6(c0, c0, R * 0.8, ang)
+      star.fill = s6.fill
+      star.stroke = s6.stroke
+      star.strokeWidth = d.lineWidth * 1.6
+    }
+    d.stars.push(star)
+  }
+}
