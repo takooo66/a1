@@ -60,11 +60,15 @@ export type Cmd =
   | { t: "C"; cx: number; cy: number; r: number } // 円（独立した図形）
   | { t: "R"; x: number; y: number; w: number; h: number } // 長方形（独立した図形）
 
-// 回る図形 1 つ（星・ふたつの輪・小さな丸）。cmds は (0,0)〜(size,size) の中で描く
+// 動く図形 1 つ（星・ふたつの輪・小さな丸・輪の上の点・線）。cmds は (0,0)〜(w,h) の中で描く
+// w・h がなければ size×size
 export type Star = {
   x: number // 中心
   y: number
   size: number
+  w?: number
+  h?: number
+  swing?: { axis: "x" | "y"; distance: number; duration: number } // 回らずに、行き来する
   fill: Cmd[] // 塗る形
   stroke: Cmd[] // 線（star6 の外形）
   strokeWidth: number
@@ -76,7 +80,9 @@ export type Star = {
 }
 
 // 1 周する秒数。星は種類ごとに少しずらす（軽い形は速く、重い形はゆっくり）
-export const PERIOD = { sparkle: 12, star8: 15, star6: 20, twoRings: 24, dot: 36 }
+export const PERIOD = { sparkle: 12, star8: 15, star6: 20, twoRings: 24, dot: 36, satellite: 30 }
+// 線が行き来する 1 往復の秒数（となりどうしで少しずらす）
+export const SWING = [7, 9]
 
 export type Drawing = {
   theme: Theme
@@ -252,9 +258,16 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
     case "fill":
       F.push({ t: "R", x, y, w, h })
       return
-    case "ring":
+    case "ring": {
       St.push({ t: "C", cx, cy, r: R })
+      // 輪の上を、小さな点が衛星のように回る
+      const c0 = s / 2
+      d.stars.push({
+        x: cx, y: cy, size: s, fill: [{ t: "C", cx: c0, cy: c0 - R, r: Math.max(2, s * 0.06) }], stroke: [], strokeWidth: 0,
+        color: "ink", spin, period: PERIOD.satellite, clip: false, chrome: false,
+      })
       return
+    }
     case "disc":
       F.push({ t: "C", cx, cy, r: R })
       return
@@ -285,11 +298,19 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       St.push(...arc(mm[0], mm[1], R, b0, PI))
       return
     }
-    case "split":
-      if (w > h || rot % 2 === 0) St.push({ t: "M", x, y: cy }, { t: "L", x: x + w, y: cy })
-      if (w <= h && rot % 2 === 1) St.push({ t: "M", x: cx, y }, { t: "L", x: cx, y: y + h })
-      if (rot === 3 && w === h) St.push({ t: "M", x, y: cy }, { t: "L", x: cx, y: cy })
+    case "split": {
+      // 線がマスの中をゆっくり行き来する（横線は上下、縦線は左右）。マスの外は切る
+      const lines: Cmd[] = []
+      const horizontal = w > h || rot % 2 === 0
+      if (horizontal) lines.push({ t: "M", x: 0, y: h / 2 }, { t: "L", x: w, y: h / 2 })
+      if (w <= h && rot % 2 === 1) lines.push({ t: "M", x: w / 2, y: 0 }, { t: "L", x: w / 2, y: h })
+      if (rot === 3 && w === h) lines.push({ t: "M", x: 0, y: h / 2 }, { t: "L", x: w / 2, y: h / 2 })
+      d.stars.push({
+        x: cx, y: cy, size: s, w, h, fill: [], stroke: lines, strokeWidth: d.lineWidth, color: "ink", spin, period: 0, clip: true, chrome: false,
+        swing: { axis: horizontal ? "y" : "x", distance: (horizontal ? h : w) * 0.3, duration: SWING[spin > 0 ? 0 : 1] },
+      })
       return
+    }
     case "triangle":
       if (rot % 2 === 0) {
         F.push({ t: "M", x, y }, { t: "L", x: x + w, y: y + h }, { t: "L", x: x + w, y }, { t: "Z" })

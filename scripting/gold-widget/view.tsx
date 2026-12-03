@@ -1,5 +1,6 @@
 // ウィジェットの見た目（widget.tsx から使う）
-// 星・ふたつの輪・小さな丸は clockHandRotationEffect でずっと回り続ける（となりどうしで逆回り）
+// 星・ふたつの輪・小さな丸・輪の上の点は clockHandRotationEffect でずっと回り続ける（となりどうしで逆回り）
+// 線は swingAnimation でマスの中を行き来する
 
 import * as S from "scripting"
 import { Cmd, Drawing, makeDrawing } from "./pattern"
@@ -49,13 +50,17 @@ export function PatternView({ d }: { d: Drawing }) {
         <PathShape path={toPath(d.grid)} stroke={line(th.ink, d.lineWidth)} frame={size} />
         {d.stars.map((st) => {
           const color: any = st.color === "bg" ? th.panel : st.chrome && th.chrome ? chromeStyle(th.chrome) : th.ink
-          const box = { width: st.size, height: st.size }
+          const box = { width: st.w ?? st.size, height: st.h ?? st.size }
+          // 回る（clockHandRotationEffect）か、行き来する（swingAnimation）
+          const motion: any = st.swing
+            ? { swingAnimation: { [st.swing.axis]: { duration: st.swing.duration, distance: st.swing.distance } } }
+            : { clockHandRotationEffect: st.period }
           return (
             // 置く → マスで切る → 左右反転（逆回りにする）→ 回す、の順に入れ子にする
             <ZStack frame={box} position={{ x: st.x, y: st.y }}>
               <ZStack frame={box} clipped={st.clip}>
                 <ZStack frame={box} scaleEffect={st.spin < 0 ? { x: -1, y: 1 } : 1}>
-                  <ZStack frame={box} clockHandRotationEffect={st.period}>
+                  <ZStack frame={box} {...motion}>
                     {st.fill.length ? <PathShape path={toPath(st.fill)} fill={color} frame={box} /> : null}
                     {st.stroke.length ? <PathShape path={toPath(st.stroke)} stroke={line(color, st.strokeWidth)} frame={box} /> : null}
                   </ZStack>
