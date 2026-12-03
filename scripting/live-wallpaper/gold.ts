@@ -1916,6 +1916,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 // setup(seed, W, H, opts) で模様を決め、drawFrame(t) で t 秒時点のコマを描く
 //   opts.hour: 色のテーマを決める時（0〜23）。なければ今の時刻
 //   opts.motion: "shimmer" なら、組み上がりではなく「完成した模様に光の帯が上から下へ通る」動きにする。
+//                "stars" なら、光らせずに、星だけが上から順に回る
 //                このとき drawFrame の t は 0〜1 の進み具合で、0 と 1 のコマは完成した模様とまったく同じ
 // 組み上がり: 線は描き順どおりに伸び、塗りと星は中心から広がる（星は少し回りながら）
 (function () {
@@ -2217,6 +2218,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       var g = Math.exp(-d * d * 1.4); // 帯の明るさ（0〜1）
       if (g < 0.003) g = 0;
       var passed = smooth(0.5 - d * 0.6); // 帯が通り過ぎた割合（0 → 1）
+      if (MOTION !== "shimmer") g = 0; // "stars" は光らせず、星が回るだけ
       INK = g ? mix(baseInk, light, 0.85 * g) : baseInk;
       lw = u * (1 + 2.2 * g);
       var sh = cl.sh, ang = sh.ang + (SYM[sh.kind] ? SYM[sh.kind] * passed : 0);
@@ -2240,7 +2242,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     grad.addColorStop(0, glow + "0)");
     grad.addColorStop(0.5, glow + "0.16)");
     grad.addColorStop(1, glow + "0)");
-    if (band > -width * 1.6 && band < PH + width * 1.6) { ctx.fillStyle = grad; ctx.fillRect(0, band - width * 1.6, PW, width * 3.2); }
+    if (MOTION === "shimmer" && band > -width * 1.6 && band < PH + width * 1.6) { ctx.fillStyle = grad; ctx.fillRect(0, band - width * 1.6, PW, width * 3.2); }
     ctx.restore();
     ctx.globalAlpha = 0.35; ctx.strokeStyle = INK; ctx.lineWidth = lw;
     panelPath(); ctx.stroke();
@@ -2248,7 +2250,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   }
 
   window.drawFrame = function (time, skipExport) {
-    if (MOTION === "shimmer") {
+    if (MOTION === "shimmer" || MOTION === "stars") {
       drawShimmer(clamp01(time));
       return skipExport ? null : canvas.toDataURL("image/png");
     }
