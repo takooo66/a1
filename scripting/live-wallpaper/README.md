@@ -1,7 +1,11 @@
 # 動く Live 壁紙（Scripting ＋ ショートカット）
 
-パステルの幾何学模様のアニメーションを Live Photos にして、ロック画面の Live 壁紙にします。
-実行するたびにランダムな模様になります。iPhone 14・iOS 18 で、ロック画面で動くことを確認しました。
+幾何学模様のアニメーションを Live Photos にして、ロック画面の Live 壁紙にします。
+実行するたびにランダムな模様になります。模様は 2 種類で、`live.ts` の `STYLE` で選びます。
+
+- `"gold"`（標準）：金の線の模様（scripting/wallpaper と同じ）。時間帯で色のテーマが変わり、時計まわりは空けてある。
+  マスの枠が上から順に引かれ、線は伸び、塗りと星は中心から広がって組み上がる
+- `"pastel"`：パステルのタイルが組み上がる模様iPhone 14・iOS 18 で、ロック画面で動くことを確認しました。
 
 ## しくみ
 
@@ -21,12 +25,12 @@
 - `intent.tsx`：ショートカットから実行したときの入口（1 枚作って保存）
 - `live.ts`：Live Photos を作る本体
 - `movbuild.ts`：ひな形の .mov の映像トラックを入れ替える
-- `pattern.ts`：模様の HTML（`live-wallpaper/pattern.html` から自動生成）
+- `gold.ts`、`pattern.ts`：模様の HTML（`live-wallpaper/gold.html`、`pattern.html` から `node live-wallpaper/build.cjs` で自動生成）
 - `probe.tsx`、`movmeta.ts`：調査用（もう使いません）
 
 ## iPhone への入れ方
 
-1. Scripting のスクリプト（例: LiveWallpaper）に、`index.tsx`、`intent.tsx`、`live.ts`、`movbuild.ts`、`pattern.ts` を置きます
+1. Scripting のスクリプト（例: LiveWallpaper）に、`index.tsx`、`intent.tsx`、`live.ts`、`movbuild.ts`、`gold.ts`、`pattern.ts` を置きます
    （URL は https://raw.githubusercontent.com/takooo66/a1/<ブランチ>/scripting/live-wallpaper/ のあとにファイル名）
 2. アプリ内で一度実行して、ロック画面で動く Live Photos（intoLive で作ったものなど）をひな形に選びます
 3. ショートカット「Live 壁紙を変える」を作ります

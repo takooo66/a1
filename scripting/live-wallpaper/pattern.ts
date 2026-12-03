@@ -2155,7 +2155,24 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     return skipExport ? null : canvas.toDataURL("image/png");
   };
 
-  // ---- Web ビューの中で動画にする（MediaRecorder で canvas を録画） ----
+  // ブラウザで直接開いたときはループ再生
+  if (!window.__RENDERING__) {
+    setup(Math.floor(Math.random() * 1e9), 390 * 2, 844 * 2);
+    var t0 = performance.now();
+    (function loop(now) {
+      var t = ((now - t0) / 1000) % 4;
+      drawFrame(t);
+      requestAnimationFrame(loop);
+    })(t0);
+  }
+})();
+</script>
+<script>
+// コマを 1 枚ずつ描いて mp4 にする（WebCodecs の VideoEncoder ＋ mp4-muxer）
+// 模様の HTML が window.setup(seed, w, h, opts) / window.drawFrame(t, skipExport) / window.finishTime() を用意し、
+// <canvas id="c"> に描く前提。build.cjs が各 HTML に埋め込む
+(function () {
+  var canvas = document.getElementById("c");
   // 結果は window.__recResult に入る（呼ぶ側は少しずつ様子を見に来る）
   function blobToBase64(blob) {
     return new Promise(function (resolve, reject) {
@@ -2194,7 +2211,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       try {
         if (typeof VideoEncoder === "undefined") throw new Error("VideoEncoder がありません");
         if (typeof Mp4Muxer === "undefined") throw new Error("mp4-muxer がありません");
-        setup(seed, w, h);
+        setup(seed, w, h, opts);
         if (opts.fit) scale = finishTime() / (seconds * opts.fit);
         var finish = finishTime();
         // 動画の時刻 v（秒）→ アニメーションの時刻
@@ -2248,53 +2265,6 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     return "started";
   };
 
-  window.startRecording = function (seed, w, h, seconds, fps) {
-    window.__recResult = null;
-    try {
-      if (typeof MediaRecorder === "undefined") throw new Error("MediaRecorder がありません");
-      if (!HTMLCanvasElement.prototype.captureStream) throw new Error("captureStream がありません");
-      setup(seed, w, h);
-      drawFrame(0, true);
-      var stream = canvas.captureStream(fps);
-      var types = ["video/mp4;codecs=avc1", "video/mp4", "video/webm"];
-      var mime = "";
-      for (var i = 0; i < types.length; i++) if (MediaRecorder.isTypeSupported(types[i])) { mime = types[i]; break; }
-      var rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 16000000 } : {});
-      var chunks = [];
-      rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
-      rec.onstop = function () {
-        var blob = new Blob(chunks, { type: rec.mimeType || mime });
-        drawFrame(seconds, true);
-        var still = canvas.toDataURL("image/png").split(",")[1];
-        blobToBase64(blob).then(function (b64) {
-          window.__recResult = JSON.stringify({ ok: true, mime: blob.type, size: blob.size, video: b64, still: still });
-        });
-      };
-      rec.start();
-      var t0 = performance.now();
-      (function tick() {
-        var t = (performance.now() - t0) / 1000;
-        drawFrame(Math.min(t, seconds), true);
-        if (t < seconds) setTimeout(tick, 1000 / fps);
-        else setTimeout(function () { rec.stop(); }, 100);
-      })();
-      return "started";
-    } catch (e) {
-      window.__recResult = JSON.stringify({ ok: false, error: String(e && e.message || e) });
-      return "error";
-    }
-  };
-
-  // ブラウザで直接開いたときはループ再生
-  if (!window.__RENDERING__) {
-    setup(Math.floor(Math.random() * 1e9), 390 * 2, 844 * 2);
-    var t0 = performance.now();
-    (function loop(now) {
-      var t = ((now - t0) / 1000) % 4;
-      drawFrame(t);
-      requestAnimationFrame(loop);
-    })(t0);
-  }
 })();
 </script>
 </body>

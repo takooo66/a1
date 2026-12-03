@@ -1,14 +1,18 @@
 // ロック画面の Live 壁紙で動く Live Photos を作る
-//   1. pattern.ts の HTML で、模様のアニメーションを 1080x1920・1 秒・60 コマの mp4 にする
+//   1. gold.ts / pattern.ts の HTML で、模様のアニメーションを 1080x1920・1 秒・60 コマの mp4 にする
 //   2. LivePhoto.createFromVideo で、静止画（ペアの印つき）と識別子を作ってもらう
 //      静止画は動画の最後のほう（完成した模様）から取る
 //   3. 動画だけ、ひな形の .mov（ロック画面で動いた Live Photos）のメタデータのトラック付きに作り直す
 //      （movbuild.ts。ひな形は最初の 1 回だけ写真から選んで保存する）
 
-import { HTML } from "./pattern"
+import { HTML as PASTEL } from "./pattern"
+import { HTML as GOLD } from "./gold"
 import { buildLiveMov } from "./movbuild"
 
 const G: any = globalThis
+
+// 模様の種類。"gold"（金の線。時間帯で色が変わる）か "pastel"（パステルのタイル）
+export const STYLE: "gold" | "pastel" = "gold"
 
 const WIDTH = 1080
 const HEIGHT = 1920
@@ -63,12 +67,12 @@ export async function pickTemplate(): Promise<boolean> {
   return true
 }
 
-async function encode(seed: number, fit: number): Promise<Uint8Array> {
+async function encode(seed: number, fit: number, style: string): Promise<Uint8Array> {
   const c = new G.WebViewController()
   try {
-    await c.loadHTML(HTML)
+    await c.loadHTML(style === "pastel" ? PASTEL : GOLD)
     await sleep(300)
-    await c.evaluateJavaScript(`return encodeVideo(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS}, { fit: ${fit}, ease: true })`)
+    await c.evaluateJavaScript(`return encodeVideo(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS}, { fit: ${fit}, ease: true, hour: ${new Date().getHours()} })`)
     const t0 = Date.now()
     let raw: any = null
     while (!raw && Date.now() - t0 < 60000) {
@@ -89,7 +93,8 @@ export type LiveResult = { seed: number; imagePath: string; videoPath: string; s
 //   fit: 動画のこの割合までに組み上がる
 //   imageStill: 静止画を取る位置（秒）
 //   trackStill: .mov の still-image-time の位置（秒）。null ならひな形のまま
-export type LiveOptions = { fit?: number; imageStill?: number; trackStill?: number | null }
+//   style: 模様の種類（なければ STYLE）
+export type LiveOptions = { fit?: number; imageStill?: number; trackStill?: number | null; style?: "gold" | "pastel" }
 
 // Live Photos を 1 つ作る（写真への保存はしない）
 export async function makeLive(seed = Math.floor(Math.random() * 0x100000000), opts: LiveOptions = {}): Promise<LiveResult> {
@@ -97,7 +102,7 @@ export async function makeLive(seed = Math.floor(Math.random() * 0x100000000), o
     throw new Error("ひな形がありません。Scripting で LiveWallpaper を一度実行して、ロック画面で動く Live Photos を選んでください")
   }
   const template = await readBytes(templatePath())
-  const mp4 = await encode(seed, opts.fit ?? FIT)
+  const mp4 = await encode(seed, opts.fit ?? FIT, opts.style ?? STYLE)
   const mp4Path = `${G.FileManager.temporaryDirectory}/live-wallpaper.mp4`
   await writeBytes(mp4Path, mp4)
   const imageStill = opts.imageStill ?? STILL_TIME
