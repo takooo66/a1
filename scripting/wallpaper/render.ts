@@ -267,14 +267,10 @@ export const HTML = `<!DOCTYPE html>
 </body>
 </html>`
 
-// 1 時間ごとに変わる seed（例: 2026-12-03 14時 → 2026120314）
+// 模様の seed。実行するたびに違う値になる（時刻のミリ秒と乱数を混ぜる）
+// 色のテーマは seed ではなく「時」で決まるので、時間帯ごとの色は変わらない
 export function seedFor(date: Date): number {
-  return (
-    date.getFullYear() * 1000000 +
-    (date.getMonth() + 1) * 10000 +
-    date.getDate() * 100 +
-    date.getHours()
-  )
+  return (Math.floor(Math.random() * 0x100000000) ^ (date.getTime() % 0x100000000)) >>> 0
 }
 
 // iPhone 14 の画面（ピクセル）
