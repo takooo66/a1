@@ -1,11 +1,12 @@
 // ウィジェットの見た目（widget.tsx から使う）
 // 星・ふたつの輪・小さな丸・輪の上の点は clockHandRotationEffect でずっと回り続ける（となりどうしで逆回り）
 // 線は swingAnimation でマスの中を行き来する
+// 4 本の星は AnimatedFrames のコマ送りでチクタク回る。大きな輪の衛星は回転を 2 重にして速さに緩急を出す
 
 import * as S from "scripting"
 import { Cmd, Drawing, makeDrawing } from "./pattern"
 
-const { ZStack, PathShape } = S as any
+const { ZStack, PathShape, AnimatedFrames } = S as any
 const Path2D: any = (S as any).Path2D ?? (globalThis as any).Path2D
 
 // クロームのようなグラデーション（左上から右下へ）
@@ -53,16 +54,41 @@ export function PatternView({ d }: { d: Drawing }) {
         {d.stars.map((st) => {
           const color: any = st.color === "bg" ? th.panel : st.chrome && th.chrome ? chromeStyle(th.chrome) : th.ink
           const box = { width: st.w ?? st.size, height: st.h ?? st.size }
-          // 回る（clockHandRotationEffect）か、行き来する（swingAnimation）
-          const motion: any = st.swing
-            ? { swingAnimation: { [st.swing.axis]: { duration: st.swing.duration, distance: st.swing.distance } } }
-            : { clockHandRotationEffect: st.period }
+          // 回る（clockHandRotationEffect）か、行き来する（swingAnimation）か、コマ送り（回転なし）
+          const motion: any = st.frames
+            ? {}
+            : st.swing
+              ? { swingAnimation: { [st.swing.axis]: { duration: st.swing.duration, distance: st.swing.distance } } }
+              : { clockHandRotationEffect: st.period }
+          const ep = st.epicycle
+          const epBox = ep ? { width: ep.rho * 2 + ep.dotR * 2 + 2, height: ep.rho * 2 + ep.dotR * 2 + 2 } : null
           return (
             // 置く → マスで切る → 左右反転（逆回りにする）→ 回す、の順に入れ子にする
             <ZStack frame={box} position={{ x: st.x, y: st.y }}>
               <ZStack frame={box} clipped={st.clip}>
                 <ZStack frame={box} scaleEffect={st.spin < 0 ? { x: -1, y: 1 } : 1}>
                   <ZStack frame={box} {...motion}>
+                    {st.frames ? (
+                      <AnimatedFrames duration={st.frameDuration}>
+                        {st.frames.map((f) => (
+                          <PathShape path={toPath(f)} fill={color} frame={box} />
+                        ))}
+                      </AnimatedFrames>
+                    ) : null}
+                    {ep && epBox ? (
+                      // 小さな回転（逆回り）の上に衛星の点を乗せる
+                      <ZStack frame={epBox} position={{ x: ep.cx, y: ep.cy }}>
+                        <ZStack frame={epBox} scaleEffect={{ x: -1, y: 1 }}>
+                          <ZStack frame={epBox} clockHandRotationEffect={ep.period}>
+                            <PathShape
+                              path={toPath([{ t: "C", cx: epBox.width / 2, cy: epBox.height / 2 - ep.rho, r: ep.dotR }])}
+                              fill={color}
+                              frame={epBox}
+                            />
+                          </ZStack>
+                        </ZStack>
+                      </ZStack>
+                    ) : null}
                     {st.fill.length ? <PathShape path={toPath(st.fill)} fill={color} frame={box} /> : null}
                     {st.stroke.length ? <PathShape path={toPath(st.stroke)} stroke={line(color, st.strokeWidth, st.dash)} frame={box} /> : null}
                   </ZStack>

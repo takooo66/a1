@@ -69,6 +69,9 @@ export type Star = {
   w?: number
   h?: number
   swing?: { axis: "x" | "y"; distance: number; duration: number } // 回らずに、行き来する
+  frames?: Cmd[][] // コマ送り（AnimatedFrames）で動かす。各コマの塗る形。回転はしない
+  frameDuration?: number // コマ送り 1 周の秒数
+  epicycle?: { cx: number; cy: number; rho: number; period: number; dotR: number } // 衛星を小さな回転の上に乗せる（速さに緩急が出る）
   fill: Cmd[] // 塗る形
   stroke: Cmd[] // 線（star6 の外形）
   strokeWidth: number
@@ -82,6 +85,16 @@ export type Star = {
 
 // 1 周する秒数。星は種類ごとに少しずらす（軽い形は速く、重い形はゆっくり）
 export const PERIOD = { sparkle: 12, star8: 15, star6: 20, twoRings: 24, dot: 36, satellite: 30 }
+// チクタク回転（4 本の星）：止まって待つ → くるっと回って少し行きすぎて戻る、を 1 コマずつの角度で表す（90 度 = 1）
+// 24 コマを TICK 秒で 1 周（となりどうしで少しずらす）。止まっている 16 コマ + 動く 8 コマ
+export const TICK = [3, 3.6]
+const TICK_STEPS = [0.15, 0.45, 0.8, 1.06, 1.14, 1.1, 1.04, 1.0]
+export function tickAngles(): number[] {
+  const out: number[] = []
+  for (let i = 0; i < 16; i++) out.push(0)
+  return out.concat(TICK_STEPS)
+}
+
 // 線が行き来する 1 往復の秒数（となりどうしで少しずらす）
 export const SWING = [7, 9]
 
@@ -381,7 +394,11 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       St.push({ t: "C", cx, cy, r: R })
       star.fill = star8(c0, c0, R * 0.92, ang)
     }
-    if (k === "sparkle") star.fill = sparkle(c0, c0, R * 0.95, ang)
+    if (k === "sparkle") {
+      // チクタク回転。形は同じでも、角度を変えたコマを並べる（グラデーションは回らないので、1 周しても継ぎ目が出ない）
+      star.frames = tickAngles().map((a) => sparkle(c0, c0, R * 0.95, ang + (a * PI) / 2))
+      star.frameDuration = TICK[spin > 0 ? 0 : 1]
+    }
     if (k === "star6") {
       const s6 = star6(c0, c0, R * 0.8, ang)
       star.fill = s6.fill
@@ -404,12 +421,13 @@ function addBigRing(d: Drawing, cx: number, cy: number, s: number, ang: number, 
   const r1 = R * 0.74, r2 = R * 0.44
   // 外の輪と衛星
   d.strokes.push({ t: "C", cx, cy, r: R })
-  d.stars.push(mover([dot(R, Math.max(2.2, s * 0.035))], [], PERIOD.satellite, spin))
+  // 衛星は小さな回転（周転円）に乗せる。輪のまわりを少し揺れながら、速くなったり遅くなったりして進む
+  d.stars.push(mover([], [], PERIOD.satellite, spin, { epicycle: { cx: c0, cy: c0 - R, rho: Math.max(3, s * 0.045), period: 3.5, dotR: Math.max(2.2, s * 0.035) } }))
   // 点線の輪（時計の目盛りのように、ゆっくり逆回り）
   d.stars.push(mover([], [{ t: "C", cx: c0, cy: c0, r: r1 }], 60, rev, { dash: [2, 6], strokeWidth: lw * 1.3 }))
   // 小さな輪と、その上の衛星（速めに逆回り）
   d.strokes.push({ t: "C", cx, cy, r: r2 })
-  d.stars.push(mover([dot(r2, Math.max(1.8, s * 0.025))], [], 14, rev))
+  d.stars.push(mover([], [], 14, rev, { epicycle: { cx: c0, cy: c0 - r2, rho: Math.max(2.2, s * 0.03), period: 2.5, dotR: Math.max(1.8, s * 0.025) } }))
   // まん中の星
   const R3 = r2 * 0.62
   const pickStar = Math.floor((ang / (PI / 4)) * 3) % 3
