@@ -46,6 +46,17 @@ export const HTML = `<!DOCTYPE html>
   var BASE_2H = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3]];
   var BASE_2V = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3]];
 
+  // 時計まわり用: 塗りと星をなくし、空白を増やす
+  function quiet(list) {
+    return list.map(function (e) {
+      var k = e[0], w = e[1];
+      if (STAR[k] || FILL[k] || k === "dot") w = 0;
+      if (k === "ring" || k === "twoRings" || k === "twoRingsV") w *= 0.3;
+      if (k === "empty") w *= 3;
+      return [k, w];
+    });
+  }
+
   function weighted(list, th) {
     return list.map(function (e) {
       var k = e[0], w = e[1];
@@ -70,12 +81,15 @@ export const HTML = `<!DOCTYPE html>
     var th = themeFor(hour);
     var INK = th.ink, BG = th.panel;
     var S1 = weighted(BASE_1, th), S2H = weighted(BASE_2H, th), S2V = weighted(BASE_2V, th);
+    var Q1 = quiet(S1), Q2H = quiet(S2H), Q2V = quiet(S2V);
 
     var canvas = document.getElementById("c");
     canvas.width = PW; canvas.height = PH;
     var ctx = canvas.getContext("2d");
     var u = PW / 390;            // 1pt ぶんのピクセル（iPhone 14 なら 3）
     var lw = 1 * u;
+    // 時計・日付・ロック画面ウィジェットがある範囲（上から 300pt）
+    var CLEAR_BOTTOM = 300 * u;
 
     // 額縁
     var m = Math.round(390 * 0.035 * u);
@@ -226,13 +240,16 @@ export const HTML = `<!DOCTYPE html>
         if (xr < 0.09 && c + 1 < COLS && !used[r][c + 1]) w = 2;
         else if (xr < 0.16 && r + 1 < ROWS) h = 2;
         for (var dr = 0; dr < h; dr++) for (var dc = 0; dc < w; dc++) used[r + dr][c + dc] = true;
-        var list = w === 2 ? S2H : h === 2 ? S2V : S1;
+        var inClock = OY + r * S < CLEAR_BOTTOM; // マスの上端が時計の範囲にかかるか
+        var list = inClock ? (w === 2 ? Q2H : h === 2 ? Q2V : Q1) : (w === 2 ? S2H : h === 2 ? S2V : S1);
         var sh = { kind: pick(list), rot: Math.floor(rnd() * 4), ang: rand(0, Math.PI / 4) };
         var px = OX + c * S, py = OY + r * S, pw = w * S, ph = h * S;
         ctx.save(); ctx.beginPath(); ctx.rect(px, py, pw, ph); ctx.clip();
         drawShape(sh, px, py, pw, ph);
         ctx.restore();
+        ctx.globalAlpha = inClock ? 0.5 : 1; // 時計まわりは線も薄く
         ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.strokeRect(px, py, pw, ph);
+        ctx.globalAlpha = 1;
       }
     }
     ctx.restore();
