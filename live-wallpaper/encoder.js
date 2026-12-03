@@ -47,7 +47,9 @@
         // 動画の時刻 v（秒）→ アニメーションの時刻
         var animTime = function (v) {
           if (!opts.ease || !opts.fit) return v * scale;
-          var u = Math.min(1, v / (seconds * opts.fit));
+          // opts.start（秒）までは組み上がる前のまま。そこから seconds * fit までに組み上がる
+          var st = opts.start || 0;
+          var u = Math.max(0, Math.min(1, (v - st) / (seconds * opts.fit - st)));
           return finish * (1 - Math.pow(1 - u, 2.2));
         };
         var avc = ["avc1.640033", "avc1.4d0033", "avc1.42003e", "avc1.640028"];

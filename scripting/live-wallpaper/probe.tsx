@@ -1,8 +1,10 @@
-// 調査用スクリプト（第13弾）
-// 静止画の位置を 0.95 秒にしたら、ロック画面で動かなくなった。どこが原因かを 3 枚で確かめる
-//   G: 静止画もトラックも 0.5 秒（第12弾と同じ位置）。組み上がりは新しい速さ
-//   H: 静止画は 0.95 秒（完成した模様）、トラックはひな形のまま 0.5 秒
-//   I: 静止画もトラックも 0.75 秒
+// 調査用スクリプト（第14弾）
+// ロック画面の Live は、動画の still-image-time（ひな形では 0.5 秒）から最後までしか再生しないらしい
+// （画面収録で、組み上がりの最後の少しだけが動いていた）。still-image-time とアニメーションの始まりを変えて 3 枚作る
+//   J: still-image-time 0.1 秒、アニメーションは 0.1 秒から
+//   K: still-image-time 0.25 秒、アニメーションは 0.25 秒から
+//   L: still-image-time 0.5 秒（ひな形のまま）、アニメーションは 0.5 秒から
+// どれも静止画は 0.95 秒（完成した模様）
 
 import * as S from "scripting"
 import { makeAndSave } from "./live"
@@ -14,24 +16,24 @@ const G: any = globalThis
 async function run() {
   const lines: string[] = []
   const cases: [string, any][] = [
-    ["G", { imageStill: 0.5, trackStill: null }],
-    ["H", { imageStill: 0.95, trackStill: null }],
-    ["I", { imageStill: 0.75, trackStill: 0.75 }],
+    ["J", { trackStill: 0.1, start: 0.1 }],
+    ["K", { trackStill: 0.25, start: 0.25 }],
+    ["L", { trackStill: null, start: 0.5 }],
   ]
   for (const [name, opts] of cases) {
     try {
-      const r = await makeAndSave(opts)
+      const r = await makeAndSave({ imageStill: 0.95, ...opts })
       lines.push(`${name}: 保存しました（静止画 ${r.stillTime} 秒）`)
     } catch (e: any) {
       lines.push(`${name}: エラー ${e?.message ?? e}`)
     }
   }
-  lines.push("写真アプリの新しい順に I → H → G です")
+  lines.push("写真アプリの新しい順に L → K → J です")
   try { await G.Pasteboard.setString(lines.join("\n")) } catch {}
   await Navigation.present({
     element: (
       <NavigationStack>
-        <List navigationTitle="Live 調査 13">
+        <List navigationTitle="Live 調査 14">
           <Section>{lines.map((l) => <Text>{l}</Text>)}</Section>
         </List>
       </NavigationStack>
