@@ -109,6 +109,9 @@ const BASE_1: W = [
 ]
 const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3]]
 const BASE_2V: W = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3]]
+// 4 マス分の大きな図形（ほとんどは大きな輪。衛星の点も回る）
+const BASE_BIG: W = [["ring", 4], ["star8ring", 1], ["twoRings", 1]]
+const BIG_CHANCE = 0.85
 
 function weighted(list: W, th: Theme): W {
   return list.map(([k, w]) => {
@@ -229,13 +232,26 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
   const used: boolean[][] = []
   for (let r = 0; r < ROWS; r++) used.push(new Array(COLS).fill(false))
 
+  // 4 マス分（2×2）の大きな図形をひとつ、ちゃんと見える場所に置く（たまに置かない）
+  let big: { r: number; c: number } | null = null
+  if (ROWS >= 4 && COLS >= 4 && rnd() < BIG_CHANCE) {
+    big = { r: 1 + Math.floor(rnd() * (ROWS - 3)), c: 1 + Math.floor(rnd() * (COLS - 3)) }
+    for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) used[big.r + dr][big.c + dc] = true
+  }
+
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
+      if (big && r === big.r && c === big.c) {
+        const x = OX + c * S, y = OY + r * S
+        addShape(d, pick(BASE_BIG), Math.floor(rnd() * 4), rnd() * (PI / 4), x, y, 2 * S, 2 * S, (r + c) % 2 === 0 ? 1 : -1)
+        d.grid.push({ t: "R", x, y, w: 2 * S, h: 2 * S })
+        continue
+      }
       if (used[r][c]) continue
       let w = 1, h = 1
       const xr = rnd()
       if (xr < 0.09 && c + 1 < COLS && !used[r][c + 1]) w = 2
-      else if (xr < 0.16 && r + 1 < ROWS) h = 2
+      else if (xr < 0.16 && r + 1 < ROWS && !used[r + 1][c]) h = 2
       for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) used[r + dr][c + dc] = true
       const list = w === 2 ? S2H : h === 2 ? S2V : S1
       const kind = pick(list)
