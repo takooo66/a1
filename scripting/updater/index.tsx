@@ -81,13 +81,17 @@ async function update(): Promise<Log> {
     return log
   }
   log.push(`スクリプトのフォルダ: ${root}`)
+  // ブランチ名の URL は数分キャッシュされて古いファイルが来ることがあるので、最新のコミットを指定して取る
+  const cr = await fetch(`https://api.github.com/repos/${REPO}/commits/${encodeURIComponent(BRANCH)}`)
+  const sha: string = cr.ok ? (await cr.json()).sha : BRANCH
+  log.push(`取得するコミット: ${String(sha).slice(0, 7)}`)
   for (const t of TARGETS) {
     const dest = `${root}/${t.name}`
     if (!(await G.FileManager.exists(dest))) {
       log.push(`${t.name}: スクリプトがありません（先に Scripting で同じ名前のスクリプトを作ってください）`)
       continue
     }
-    const res = await fetch(`https://api.github.com/repos/${REPO}/contents/${t.folder}?ref=${encodeURIComponent(BRANCH)}`)
+    const res = await fetch(`https://api.github.com/repos/${REPO}/contents/${t.folder}?ref=${encodeURIComponent(sha)}`)
     if (!res.ok) {
       log.push(`${t.name}: 一覧を取れません（${res.status}）`)
       continue
@@ -96,7 +100,7 @@ async function update(): Promise<Log> {
     for (const f of list) {
       if (f.type !== "file" || SKIP.has(f.name) || !/\.(tsx?|json)$/.test(f.name)) continue
       try {
-        const r = await fetch(f.download_url)
+        const r = await fetch(`https://raw.githubusercontent.com/${REPO}/${sha}/${t.folder}/${f.name}`)
         if (!r.ok) throw new Error(String(r.status))
         const text = await r.text()
         await writeText(`${dest}/${f.name}`, text)
