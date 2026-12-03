@@ -6,14 +6,10 @@
 //   L: still-image-time 0.5 秒（ひな形のまま）、アニメーションは 0.5 秒から
 // どれも静止画は 0.95 秒（完成した模様）
 
-import * as S from "scripting"
 import { makeAndSave } from "./live"
 
-const { List, Navigation, NavigationStack, Section, Text } = S as any
-const Script: any = (S as any).Script
-const G: any = globalThis
-
-async function run() {
+// index.tsx の「調査」ボタンから呼ばれる。結果の行を返す
+export async function runProbe(): Promise<string[]> {
   const lines: string[] = []
   const cases: [string, any][] = [
     ["J", { trackStill: 0.1, start: 0.1 }],
@@ -29,17 +25,5 @@ async function run() {
     }
   }
   lines.push("写真アプリの新しい順に L → K → J です")
-  try { await G.Pasteboard.setString(lines.join("\n")) } catch {}
-  await Navigation.present({
-    element: (
-      <NavigationStack>
-        <List navigationTitle="Live 調査 14">
-          <Section>{lines.map((l) => <Text>{l}</Text>)}</Section>
-        </List>
-      </NavigationStack>
-    ),
-  })
-  Script.exit()
+  return lines
 }
-
-run()

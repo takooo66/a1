@@ -26,11 +26,12 @@
 - `live.ts`：Live Photos を作る本体
 - `movbuild.ts`：ひな形の .mov の映像トラックを入れ替える
 - `gold.ts`、`pattern.ts`：模様の HTML（`live-wallpaper/gold.html`、`pattern.html` から `node live-wallpaper/build.cjs` で自動生成）
-- `probe.tsx`、`movmeta.ts`：調査用（もう使いません）
+- `probe.ts`：調査用（index.tsx の「調査」ボタンから呼ぶ）
+- `movmeta.ts`：調査用（もう使いません）
 
 ## iPhone への入れ方
 
-1. Scripting のスクリプト（例: LiveWallpaper）に、`index.tsx`、`intent.tsx`、`live.ts`、`movbuild.ts`、`gold.ts`、`pattern.ts` を置きます
+1. Scripting のスクリプト（例: LiveWallpaper）に、`index.tsx`、`intent.tsx`、`live.ts`、`movbuild.ts`、`gold.ts`、`pattern.ts`、`probe.ts` を置きます（2 回目からは Updater スクリプトでまとめて更新できます）
    （URL は https://raw.githubusercontent.com/takooo66/a1/<ブランチ>/scripting/live-wallpaper/ のあとにファイル名）
 2. アプリ内で一度実行して、ロック画面で動く Live Photos（intoLive で作ったものなど）をひな形に選びます
 3. ショートカット「Live 壁紙を変える」を作ります

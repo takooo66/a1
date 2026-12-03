@@ -8,5 +8,7 @@ iPhone の [Scripting](https://apps.apple.com/app/id6479691128) アプリ用の�
 | [`scripting/spirograph/`](scripting/spirograph/) | モノクロのスピログラフのアニメーション |
 | [`scripting/geometric/`](scripting/geometric/) | 金とチャコールの幾何学模様のアニメーション |
 | [`scripting/wallpaper/`](scripting/wallpaper/) | 時刻で模様が変わる壁紙（ショートカットで自動設定） |
+| [`scripting/live-wallpaper/`](scripting/live-wallpaper/) | ロック画面で動く Live 壁紙（金の線・パステル） |
+| [`scripting/updater/`](scripting/updater/) | GitHub からスクリプトのファイルをまとめて更新する |
 
 ファイルは `https://raw.githubusercontent.com/takooo66/a1/main/scripting/<フォルダ>/<ファイル名>` を Safari で開き、コピーして Scripting に貼り付けます。
