@@ -1,9 +1,10 @@
-// 調査用スクリプト（第8弾）
+// 調査用スクリプト（第9弾）
 // ロック画面で動いた Live Photos（intoLive で作ったもの）を選んでもらい、
 // 動画と静止画の中身を全部書き出す。自分で作ったものと比べるため
 // 第6弾で、Photos.pick の結果に videoPath / imagePath が直接入っていると分かった
 
 import * as S from "scripting"
+import { HTML } from "./pattern"
 
 const { List, Navigation, NavigationStack, Section, Text } = S as any
 const M: any = S
@@ -155,6 +156,35 @@ function boxTree(x: any): string {
   return out.join("\n")
 }
 
+// intoLive と同じ 1080x1920 で Live Photos を 1 枚作って保存する（C）
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms))
+}
+async function makeC(rows: Row[]) {
+  const c = new G.WebViewController()
+  let r: any
+  try {
+    await c.loadHTML(HTML)
+    await sleep(300)
+    await c.evaluateJavaScript(`return encodeVideo(${Math.floor(Math.random() * 1e9)}, 1080, 1920, 3, 30)`)
+    const t0 = Date.now()
+    let raw: any = null
+    while (!raw && Date.now() - t0 < 60000) {
+      await sleep(300)
+      raw = await c.evaluateJavaScript("return window.__recResult")
+    }
+    r = raw ? JSON.parse(raw) : { ok: false, error: "時間切れ" }
+    rows.push({ label: "C: 動画づくり", value: r.ok ? `OK ${r.frames}コマ ${(r.size / 1e6).toFixed(2)}MB` : `失敗 ${r.error}` })
+  } finally {
+    try { c.dispose() } catch {}
+  }
+  if (!r?.ok) return
+  const videoPath = `${G.FileManager.temporaryDirectory}/live_probe9.mp4`
+  await G.FileManager.writeAsData(videoPath, G.Data.fromBase64String(r.video))
+  const lp = await step(rows, "C: createFromVideo", () => G.LivePhoto.createFromVideo({ videoPath }))
+  if (lp.value) await step(rows, "C を写真に保存", () => G.Photos.saveLivePhoto(lp.value))
+}
+
 async function probe(): Promise<Row[]> {
   const rows: Row[] = []
 
@@ -165,29 +195,37 @@ async function probe(): Promise<Row[]> {
   if (!one) return rows
 
   // 2. 選んだものに入っているファイルをそのまま調べる
-  // 第7弾で videoPath / imagePath / livePhoto は関数だと分かったので、呼び出して結果を見る
+  // 第8弾: livePhoto() は getAssetResources を持つ。静止画は 1080x1920 の JPEG だった
   const lp = await step(rows, "livePhoto()", () => one.livePhoto())
-  const v = await step(rows, "videoPath()", () => one.videoPath())
-  const i = await step(rows, "imagePath()", () => one.imagePath())
-  let videoPath: any = v.value
-  let imagePath: any = i.value
-  if (typeof videoPath !== "string" && typeof lp.value?.videoPath === "string") videoPath = lp.value.videoPath
-  if (typeof imagePath !== "string" && typeof lp.value?.imagePath === "string") imagePath = lp.value.imagePath
-  if (typeof videoPath === "string") {
-    await step(rows, "動画のボックス構造", async () => boxTree(await G.FileManager.readAsBytes(videoPath)))
-    try { await dumpVideo(rows, "動画", videoPath) } catch (e: any) { rows.push({ label: "動画", value: `失敗 ${e?.message ?? e}` }) }
+  const live = lp.value
+  if (live) {
+    await step(rows, "livePhoto.size", () => live.size)
+    const res = await step(rows, "getAssetResources()", () => live.getAssetResources())
+    const list = Array.isArray(res.value) ? res.value : res.value ? [res.value] : []
+    for (const [n, item] of list.entries()) {
+      rows.push({ label: `リソース${n}`, value: show(item) })
+      for (const k of members(item)) {
+        let v: any
+        try { v = item[k] } catch (e: any) { v = `読めない ${e?.message ?? e}` }
+        rows.push({ label: `リソース${n}.${k}`, value: typeof v === "function" ? "関数" : show(v) })
+      }
+    }
+    // 動画のファイルが見つかれば中身を書き出す
+    for (const item of list) {
+      const path = [item?.path, item?.filePath, item?.url, item?.videoPath].find((x) => typeof x === "string")
+      if (!path || !/mov|mp4|video/i.test(String(item?.type ?? item?.uniformTypeIdentifier ?? path))) continue
+      await step(rows, "動画のボックス構造", async () => boxTree(await G.FileManager.readAsBytes(path)))
+      try { await dumpVideo(rows, "動画", path) } catch (e: any) { rows.push({ label: "動画", value: `失敗 ${e?.message ?? e}` }) }
+    }
   }
-  if (typeof imagePath === "string") {
-    await step(rows, "静止画の先頭バイト", async () => head(await G.FileManager.readAsBytes(imagePath)))
-    await step(rows, "静止画のメタデータ", async () => JSON.stringify(await G.ImageIO.readMetadata(imagePath)))
-  }
+  await makeC(rows)
   return rows
 }
 
 function ResultView({ rows }: { rows: Row[] }) {
   return (
     <NavigationStack>
-      <List navigationTitle="Live 調査 8">
+      <List navigationTitle="Live 調査 9">
         <Section footer={<Text>この内容はクリップボードにコピー済みです</Text>}>
           {rows.map((r) => (
             <Text font="footnote">{`${r.label}: ${r.value}`}</Text>
