@@ -1,5 +1,5 @@
 // ウィジェットの見た目（widget.tsx から使う）
-// 星は clockHandRotationEffect でずっと回り続ける（となりどうしで逆回り）
+// 星・ふたつの輪・小さな丸は clockHandRotationEffect でずっと回り続ける（となりどうしで逆回り）
 
 import * as S from "scripting"
 import { Cmd, Drawing, makeDrawing } from "./pattern"
@@ -7,8 +7,14 @@ import { Cmd, Drawing, makeDrawing } from "./pattern"
 const { ZStack, PathShape } = S as any
 const Path2D: any = (S as any).Path2D ?? (globalThis as any).Path2D
 
-// 星が 1 周する時間。"secondHand" は 60 秒で 1 周（数字にすると好きな秒数にできる）
-export const SPIN: any = "secondHand"
+// クロームのようなグラデーション（左上から右下へ）
+function chromeStyle(colors: string[]): any {
+  return {
+    gradient: colors.map((color, i) => ({ color, location: i / (colors.length - 1) })),
+    startPoint: { x: 0.15, y: 0 },
+    endPoint: { x: 0.85, y: 1 },
+  }
+}
 
 function toPath(cmds: Cmd[]): any {
   const p = new Path2D()
@@ -42,15 +48,17 @@ export function PatternView({ d }: { d: Drawing }) {
         {d.strokes.length ? <PathShape path={toPath(d.strokes)} stroke={line(th.ink, d.lineWidth)} frame={size} /> : null}
         <PathShape path={toPath(d.grid)} stroke={line(th.ink, d.lineWidth)} frame={size} />
         {d.stars.map((st) => {
-          const color = st.color === "bg" ? th.panel : th.ink
+          const color: any = st.color === "bg" ? th.panel : st.chrome && th.chrome ? chromeStyle(th.chrome) : th.ink
           const box = { width: st.size, height: st.size }
           return (
-            // 置く → 左右反転（逆回りにする）→ 回す、の順に入れ子にする
+            // 置く → マスで切る → 左右反転（逆回りにする）→ 回す、の順に入れ子にする
             <ZStack frame={box} position={{ x: st.x, y: st.y }}>
-              <ZStack frame={box} scaleEffect={st.spin < 0 ? { x: -1, y: 1 } : 1}>
-                <ZStack frame={box} clockHandRotationEffect={SPIN}>
-                  <PathShape path={toPath(st.fill)} fill={color} frame={box} />
-                  {st.stroke.length ? <PathShape path={toPath(st.stroke)} stroke={line(color, st.strokeWidth)} frame={box} /> : null}
+              <ZStack frame={box} clipped={st.clip}>
+                <ZStack frame={box} scaleEffect={st.spin < 0 ? { x: -1, y: 1 } : 1}>
+                  <ZStack frame={box} clockHandRotationEffect={st.period}>
+                    {st.fill.length ? <PathShape path={toPath(st.fill)} fill={color} frame={box} /> : null}
+                    {st.stroke.length ? <PathShape path={toPath(st.stroke)} stroke={line(color, st.strokeWidth)} frame={box} /> : null}
+                  </ZStack>
                 </ZStack>
               </ZStack>
             </ZStack>

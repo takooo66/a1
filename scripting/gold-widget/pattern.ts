@@ -1,7 +1,20 @@
 // 金の幾何学模様（壁紙と同じ作り方）を、ウィジェット用の「描く命令のリスト」にする
 // ここでは Scripting の部品を使わない（widget.tsx で Path2D に、確認用には SVG にする）
 
-export type Theme = { name: string; from: number; to: number; outer: string; panel: string; ink: string; stars: number; fills: number; empty: number }
+export type Theme = {
+  name: string; from: number; to: number; outer: string; panel: string; ink: string; stars: number; fills: number; empty: number
+  chrome?: string[] // 回る図形をクロームのようなグラデーションにする（上から下への色）
+}
+
+// 色の決め方。"silver"（いつも銀。暗いホーム画面向け）か "time"（時間帯で変わる。壁紙と同じ）
+export const COLOR_MODE: "silver" | "time" = "silver"
+
+// 銀（黒に近い紺の地に、銀の線。回る図形はクロームのように光る）
+export const SILVER: Theme = {
+  name: "silver", from: 0, to: 24, outer: "#000000", panel: "#0a0b10", ink: "#aab0bc",
+  stars: 2.2, fills: 0.35, empty: 1.4,
+  chrome: ["#f5f6f8", "#9097a3", "#e4e7ec", "#5f646e", "#c9cdd4"],
+}
 
 // 時間帯ごとのテーマ（scripting/wallpaper/render.ts と同じ）
 export const THEMES: Theme[] = [
@@ -13,6 +26,7 @@ export const THEMES: Theme[] = [
 ]
 
 export function themeFor(hour: number): Theme {
+  if (COLOR_MODE === "silver") return SILVER
   return THEMES.find((t) => hour >= t.from && hour < t.to) ?? THEMES[2]
 }
 
@@ -27,7 +41,7 @@ export type Cmd =
   | { t: "C"; cx: number; cy: number; r: number } // 円（独立した図形）
   | { t: "R"; x: number; y: number; w: number; h: number } // 長方形（独立した図形）
 
-// 回る星 1 つ。cmds は (0,0)〜(size,size) の中で描く
+// 回る図形 1 つ（星・ふたつの輪・小さな丸）。cmds は (0,0)〜(size,size) の中で描く
 export type Star = {
   x: number // 中心
   y: number
@@ -37,7 +51,13 @@ export type Star = {
   strokeWidth: number
   color: "ink" | "bg"
   spin: 1 | -1 // 回る向き
+  period: number // 1 周する秒数
+  clip: boolean // マスの外にはみ出す分を切る
+  chrome: boolean // クロームのグラデーションにする（テーマにあれば）
 }
+
+// 1 周する秒数
+export const PERIOD = { star: 10, twoRings: 16, dot: 24 }
 
 export type Drawing = {
   theme: Theme
@@ -224,9 +244,13 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       d.bgStrokes.push({ t: "C", cx, cy, r: R })
       return
     case "dot": {
-      const qx = rot % 2 === 0 ? x + w * 0.5 : x, qy = rot < 2 ? y : y + h * 0.5
+      // マスの中を、中心のまわりをゆっくり回る
+      const qx = rot % 2 === 0 ? w * 0.5 : 0, qy = rot < 2 ? 0 : h * 0.5
       const c: Cmd = { t: "C", cx: qx + w * 0.25, cy: qy + h * 0.25, r: s * 0.24 }
-      ;(rot === 3 ? F : St).push(c)
+      d.stars.push({
+        x: cx, y: cy, size: s, fill: rot === 3 ? [c] : [], stroke: rot === 3 ? [] : [c], strokeWidth: d.lineWidth,
+        color: "ink", spin, period: PERIOD.dot, clip: true, chrome: false,
+      })
       return
     }
     case "quarter":
@@ -257,9 +281,13 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       }
       return
     case "twoRings": {
-      const rr = s / 4
-      if (rot % 2 === 0) St.push({ t: "C", cx, cy: y + rr, r: rr }, { t: "C", cx, cy: y + h - rr, r: rr })
-      else St.push({ t: "C", cx: x + rr, cy, r: rr }, { t: "C", cx: x + w - rr, cy, r: rr })
+      // ふたつの輪が、マスの中心のまわりを回る
+      const rr = s / 4, c0 = s / 2
+      const rings: Cmd[] =
+        rot % 2 === 0
+          ? [{ t: "C", cx: c0, cy: rr, r: rr }, { t: "C", cx: c0, cy: s - rr, r: rr }]
+          : [{ t: "C", cx: rr, cy: c0, r: rr }, { t: "C", cx: s - rr, cy: c0, r: rr }]
+      d.stars.push({ x: cx, y: cy, size: s, fill: [], stroke: rings, strokeWidth: d.lineWidth, color: "ink", spin, period: PERIOD.twoRings, clip: false, chrome: false })
       return
     }
     case "twoRingsV":
@@ -280,7 +308,7 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
   // 星（回るので別に持つ。形はマスの中心を (size/2, size/2) にして作る）
   if (STAR[k]) {
     const size = s, c0 = size / 2
-    const star: Star = { x: cx, y: cy, size, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin }
+    const star: Star = { x: cx, y: cy, size, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin, period: PERIOD.star, clip: false, chrome: true }
     if (k === "star8") star.fill = star8(c0, c0, R * 0.95, ang)
     if (k === "star8inv") {
       F.push({ t: "R", x, y, w, h })
