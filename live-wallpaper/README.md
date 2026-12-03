@@ -61,3 +61,9 @@
 - `scripting/live-wallpaper/movmeta.ts`：.mov の moov/meta（または moov/udta/meta）に項目を書き足す。
   vitality-score（float32 1.0）と vitality-scoring-version（int64 4）を足す。moov が前後どちらでも、映像のコマが変わらないことを ffmpeg で確認。
 - iPhone で A（そのまま）と B（メタデータを書き足したもの）の 2 枚を保存し、どちらが Live 壁紙で動くかを比べる。
+
+## 第5回の調査
+
+- 90コマ・30fps・3秒の動画から A（そのまま）と B（vitality を書き足し）を作って保存できたが、どちらもロック画面の Live 壁紙には使えなかった。
+- `stillTime` は 1.5（動画の真ん中）になっていた。
+- 第6弾では、動いた intoLive の Live Photos を選んで、中身を比べる。
