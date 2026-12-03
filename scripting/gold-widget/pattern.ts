@@ -75,8 +75,8 @@ export type Star = {
   chrome: boolean // クロームのグラデーションにする（テーマにあれば）
 }
 
-// 1 周する秒数
-export const PERIOD = { star: 10, twoRings: 16, dot: 24 }
+// 1 周する秒数。星は種類ごとに少しずらす（軽い形は速く、重い形はゆっくり）
+export const PERIOD = { sparkle: 8, star8: 10, star6: 13, twoRings: 16, dot: 24 }
 
 export type Drawing = {
   theme: Theme
@@ -327,7 +327,7 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
   // 星（回るので別に持つ。形はマスの中心を (size/2, size/2) にして作る）
   if (STAR[k]) {
     const size = s, c0 = size / 2
-    const star: Star = { x: cx, y: cy, size, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin, period: PERIOD.star, clip: false, chrome: true }
+    const star: Star = { x: cx, y: cy, size, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin, period: k === "sparkle" ? PERIOD.sparkle : k === "star6" ? PERIOD.star6 : PERIOD.star8, clip: false, chrome: true }
     if (k === "star8") star.fill = star8(c0, c0, R * 0.95, ang)
     if (k === "star8inv") {
       F.push({ t: "R", x, y, w, h })
