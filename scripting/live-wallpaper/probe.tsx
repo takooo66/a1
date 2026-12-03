@@ -1,4 +1,4 @@
-// 調査用スクリプト（第9弾）
+// 調査用スクリプト（第10弾）
 // ロック画面で動いた Live Photos（intoLive で作ったもの）を選んでもらい、
 // 動画と静止画の中身を全部書き出す。自分で作ったものと比べるため
 // 第6弾で、Photos.pick の結果に videoPath / imagePath が直接入っていると分かった
@@ -156,7 +156,7 @@ function boxTree(x: any): string {
   return out.join("\n")
 }
 
-// intoLive と同じ 1080x1920 で Live Photos を 1 枚作って保存する（C）
+// intoLive と同じ 1080x1920 で Live Photos を 1 枚作って保存する（C、第9弾で使用。今回は呼ばない）
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms))
 }
@@ -210,22 +210,28 @@ async function probe(): Promise<Row[]> {
         rows.push({ label: `リソース${n}.${k}`, value: typeof v === "function" ? "関数" : show(v) })
       }
     }
-    // 動画のファイルが見つかれば中身を書き出す
+    // 第9弾: リソースの data が Data なので、そこから中身を取り出す
     for (const item of list) {
-      const path = [item?.path, item?.filePath, item?.url, item?.videoPath].find((x) => typeof x === "string")
-      if (!path || !/mov|mp4|video/i.test(String(item?.type ?? item?.uniformTypeIdentifier ?? path))) continue
-      await step(rows, "動画のボックス構造", async () => boxTree(await G.FileManager.readAsBytes(path)))
-      try { await dumpVideo(rows, "動画", path) } catch (e: any) { rows.push({ label: "動画", value: `失敗 ${e?.message ?? e}` }) }
+      const bytes: Uint8Array = item.data.toUint8Array()
+      const ext = String(item.originalFilename).split(".").pop()
+      const path = `${G.FileManager.temporaryDirectory}/probe10_${Date.now()}.${ext}`
+      await G.FileManager.writeAsData(path, item.data)
+      if (/movie/.test(item.contentType)) {
+        await step(rows, "動画のボックス構造", () => boxTree(bytes))
+        try { await dumpVideo(rows, "動画", path) } catch (e: any) { rows.push({ label: "動画", value: `失敗 ${e?.message ?? e}` }) }
+      } else {
+        await step(rows, "静止画の先頭バイト", () => head(bytes))
+        await step(rows, "静止画のメタデータ", async () => JSON.stringify(await G.ImageIO.readMetadata(path)))
+      }
     }
   }
-  await makeC(rows)
   return rows
 }
 
 function ResultView({ rows }: { rows: Row[] }) {
   return (
     <NavigationStack>
-      <List navigationTitle="Live 調査 9">
+      <List navigationTitle="Live 調査 10">
         <Section footer={<Text>この内容はクリップボードにコピー済みです</Text>}>
           {rows.map((r) => (
             <Text font="footnote">{`${r.label}: ${r.value}`}</Text>
