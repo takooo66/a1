@@ -2211,31 +2211,12 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     return 1 + 0.15 * (1 - smooth(k));
   }
 
-  // 光の線を、パスに沿って走らせる。q: 0〜1 の進み具合、L: パスの長さ（より長めでよい）、k: 明るさ
-  function traceStroke(q, L, k, draw) {
-    var seg = L * 0.45, head = outCubic(q) * (L + seg);
-    var a = Math.sin(Math.PI * q) * k;
-    var light = th.name === "dawn" ? "#5a3f20" : "#fff6e6";
-    var saveInk = INK, saveLw = lw;
-    ctx.save();
-    ctx.globalAlpha = a;
-    INK = mix(th.ink, light, 0.9); lw = u * 3.2;
-    ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.lineCap = "round";
-    ctx.shadowColor = light; ctx.shadowBlur = 8 * u;
-    ctx.setLineDash([seg, L * 8]);
-    ctx.lineDashOffset = -(head - seg);
-    draw();
-    ctx.restore();
-    INK = saveInk; lw = saveLw;
-    ctx.setLineDash([]); ctx.lineDashOffset = 0;
-  }
-
   function drawShimmer(t) {
     var baseInk = th.ink;
     // 帯の中心は画面の上の外から下の外まで動く（t = 0 と 1 では画面の外）
     // ロック画面では 1 秒で通り過ぎるので、太めで明るくして目に入るようにする
     var width = 0.2 * PH, band = -2.6 * width + t * (PH + 5.2 * width);
-    // "ripple" は時計のあたりから波紋のように広がる（帯の代わりに、時計からの距離で進み具合を決める）
+    // "ripple" は時計のあたりから波紋のように星が回る（帯の代わりに、時計からの距離で進み具合を決める）
     var RIPPLE = MOTION === "ripple";
     var ox = PW / 2, oy = 170 * u, far = 0;
     if (RIPPLE) {
@@ -2267,11 +2248,6 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         ctx.translate(cx, cy); ctx.scale(e, e); ctx.translate(-cx, -cy);
       }
       drawShape(sh, cl.x, cl.y, cl.w, cl.h, ang);
-      // 波が通るとき、線の図形を光がなぞる（最初と最後は光なし＝静止画と同じ）
-      var q = RIPPLE ? clamp01(0.8 - d * 0.3) : 0;
-      if (q > 0 && q < 1 && (LINE[sh.kind] || (sh.kind === "dot" && sh.rot !== 3))) {
-        traceStroke(q, 2 * Math.PI * Math.max(cl.w, cl.h), 1, function () { drawShape(sh, cl.x, cl.y, cl.w, cl.h, ang); });
-      }
       ctx.restore();
       ctx.globalAlpha = cl.inClock ? 0.5 : 1;
       ctx.strokeStyle = INK; ctx.lineWidth = lw;

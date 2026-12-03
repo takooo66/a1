@@ -95,7 +95,7 @@ export type LiveResult = { seed: number; imagePath: string; videoPath: string; s
 //   trackStill: .mov の still-image-time の位置（秒）。null ならひな形のまま
 //   style: 模様の種類（なければ STYLE）
 //   start: アニメーションを始める位置（秒）
-//   motion: "ripple"（時計から波紋のように、星が回って線を光がなぞる）、"stars"（星が回るだけ）、"shimmer"（それに光の帯も通る）、null（組み上がる）。gold の既定は "ripple"
+//   motion: "ripple"（時計から波紋のように星が回る）、"stars"（星が回るだけ）、"shimmer"（それに光の帯も通る）、null（組み上がる）。gold の既定は "ripple"
 export type LiveOptions = {
   fit?: number
   imageStill?: number
