@@ -23,3 +23,12 @@
 1. 動画（`samples/live_*.mp4`）を写真アプリに保存します。
 2. 「intoLive」などの、動画を Live Photos に変換するアプリで Live Photos にします。
 3. ロック画面に追加し、Live（再生マーク）をオンにします。
+
+# ステップ2：Scripting で自動化できるか調査中
+
+ショートカットの「壁紙の写真を設定」に Live Photos を渡すと、Live のまま壁紙になることは確認できました。
+残りは、Scripting の中で ① 動画を作れるか、② Live Photos として保存できるかです。
+
+- `pattern.html` に、Web ビューの中で canvas を録画する `startRecording` を追加しました（Chromium で 1170×2532・3秒の H.264 になることを確認）。
+- `build.cjs`：`pattern.html` を Scripting 用の `scripting/live-wallpaper/pattern.ts` に変換します。
+- `scripting/live-wallpaper/probe.tsx`：iPhone で ①② を試す調査スクリプトです。

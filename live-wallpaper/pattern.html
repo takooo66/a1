@@ -228,11 +228,73 @@
     }
   };
 
-  window.drawFrame = function (time) {
+  // skipExport が true なら画像データを返さない（録画中は毎コマ書き出すと重いため）
+  window.drawFrame = function (time, skipExport) {
     ctx.fillStyle = C.ice;
     ctx.fillRect(0, 0, W, H);
     for (var i = 0; i < tiles.length; i++) drawTile(tiles[i], time);
-    return canvas.toDataURL("image/png");
+    return skipExport ? null : canvas.toDataURL("image/png");
+  };
+
+  // ---- Web ビューの中で動画にする（MediaRecorder で canvas を録画） ----
+  // 結果は window.__recResult に入る（呼ぶ側は少しずつ様子を見に来る）
+  function blobToBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve(String(r.result).split(",")[1]); };
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+  }
+
+  window.features = function () {
+    var mr = typeof MediaRecorder !== "undefined";
+    return JSON.stringify({
+      MediaRecorder: mr,
+      captureStream: !!(HTMLCanvasElement.prototype.captureStream),
+      mp4: mr && MediaRecorder.isTypeSupported("video/mp4"),
+      mp4avc: mr && MediaRecorder.isTypeSupported("video/mp4;codecs=avc1"),
+      webm: mr && MediaRecorder.isTypeSupported("video/webm"),
+      VideoEncoder: typeof VideoEncoder !== "undefined",
+      userAgent: navigator.userAgent
+    });
+  };
+
+  window.startRecording = function (seed, w, h, seconds, fps) {
+    window.__recResult = null;
+    try {
+      if (typeof MediaRecorder === "undefined") throw new Error("MediaRecorder がありません");
+      if (!HTMLCanvasElement.prototype.captureStream) throw new Error("captureStream がありません");
+      setup(seed, w, h);
+      drawFrame(0, true);
+      var stream = canvas.captureStream(fps);
+      var types = ["video/mp4;codecs=avc1", "video/mp4", "video/webm"];
+      var mime = "";
+      for (var i = 0; i < types.length; i++) if (MediaRecorder.isTypeSupported(types[i])) { mime = types[i]; break; }
+      var rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 16000000 } : {});
+      var chunks = [];
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = function () {
+        var blob = new Blob(chunks, { type: rec.mimeType || mime });
+        drawFrame(seconds, true);
+        var still = canvas.toDataURL("image/png").split(",")[1];
+        blobToBase64(blob).then(function (b64) {
+          window.__recResult = JSON.stringify({ ok: true, mime: blob.type, size: blob.size, video: b64, still: still });
+        });
+      };
+      rec.start();
+      var t0 = performance.now();
+      (function tick() {
+        var t = (performance.now() - t0) / 1000;
+        drawFrame(Math.min(t, seconds), true);
+        if (t < seconds) setTimeout(tick, 1000 / fps);
+        else setTimeout(function () { rec.stop(); }, 100);
+      })();
+      return "started";
+    } catch (e) {
+      window.__recResult = JSON.stringify({ ok: false, error: String(e && e.message || e) });
+      return "error";
+    }
   };
 
   // ブラウザで直接開いたときはループ再生
