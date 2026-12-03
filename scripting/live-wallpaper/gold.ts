@@ -1915,7 +1915,9 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 // 金の線の幾何学模様（scripting/wallpaper の模様）が「組み上がって止まる」アニメーション
 // setup(seed, W, H, opts) で模様を決め、drawFrame(t) で t 秒時点のコマを描く
 //   opts.hour: 色のテーマを決める時（0〜23）。なければ今の時刻
-// 線は描き順どおりに伸び、塗りと星は中心から広がる（星は少し回りながら）
+//   opts.motion: "shimmer" なら、組み上がりではなく「完成した模様に光の帯が上から下へ通る」動きにする。
+//                このとき drawFrame の t は 0〜1 の進み具合で、0 と 1 のコマは完成した模様とまったく同じ
+// 組み上がり: 線は描き順どおりに伸び、塗りと星は中心から広がる（星は少し回りながら）
 (function () {
   // ---- 時間帯ごとのテーマ（scripting/wallpaper/render.ts と同じ） ----
   var THEMES = [
@@ -1978,7 +1980,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
 
   var canvas = document.getElementById("c");
   var ctx = canvas.getContext("2d");
-  var PW, PH, th, INK, BG, u, lw, P, cells = [];
+  var PW, PH, th, INK, BG, u, lw, P, cells = [], MOTION = null;
 
   // ---- 図形の形（パスを作るだけ） ----
   function circle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); }
@@ -2144,6 +2146,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     PW = W; PH = H;
     canvas.width = PW; canvas.height = PH;
     th = themeFor(opts.hour !== undefined ? opts.hour : new Date().getHours());
+    MOTION = opts.motion || null;
     INK = th.ink; BG = th.panel;
     var S1 = weighted(BASE_1, th), S2H = weighted(BASE_2H, th), S2V = weighted(BASE_2V, th);
     var Q1 = quiet(S1), Q2H = quiet(S2H), Q2V = quiet(S2V);
@@ -2188,7 +2191,59 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     return end;
   };
 
+  // ---- 光の帯が通る動き（完成した模様のまま） ----
+  // 星が回る角度（形が同じに戻る角度）
+  var SYM = { star8: Math.PI / 4, star8inv: Math.PI / 4, star8ring: Math.PI / 4, star6: Math.PI / 3, sparkle: Math.PI / 2 };
+  function hexToRgb(h) { return [parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)]; }
+  function mix(a, b, k) {
+    var A = hexToRgb(a), B = hexToRgb(b);
+    return "rgb(" + Math.round(A[0] + (B[0] - A[0]) * k) + "," + Math.round(A[1] + (B[1] - A[1]) * k) + "," + Math.round(A[2] + (B[2] - A[2]) * k) + ")";
+  }
+  function smooth(x) { x = clamp01(x); return x * x * (3 - 2 * x); }
+
+  function drawShimmer(t) {
+    var baseInk = th.ink;
+    // 帯の中心は画面の上の外から下の外まで動く（t = 0 と 1 では画面の外）
+    var band = -0.45 * PH + t * 1.9 * PH, width = 0.16 * PH;
+    var light = th.name === "dawn" ? "#6e5130" : "#fff3dc";
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    ctx.fillStyle = th.outer; ctx.fillRect(0, 0, PW, PH);
+    ctx.save();
+    panelPath(); ctx.fillStyle = BG; ctx.fill(); ctx.clip();
+    for (var i = 0; i < cells.length; i++) {
+      var cl = cells[i], cy = cl.y + cl.h / 2, cx = cl.x + cl.w / 2;
+      var d = (cy - band) / width;
+      var g = Math.exp(-d * d * 1.6); // 帯の明るさ（0〜1）
+      if (g < 0.003) g = 0;
+      var passed = smooth(0.5 - d * 0.6); // 帯が通り過ぎた割合（0 → 1）
+      INK = g ? mix(baseInk, light, 0.55 * g) : baseInk;
+      lw = u * (1 + 0.8 * g);
+      var sh = cl.sh, ang = sh.ang + (SYM[sh.kind] ? SYM[sh.kind] * passed : 0);
+      ctx.save(); ctx.beginPath(); ctx.rect(cl.x, cl.y, cl.w, cl.h); ctx.clip();
+      if (g && (FILL[sh.kind] || STAR[sh.kind] || sh.kind === "dot")) {
+        // 塗りと星は少しふくらむ
+        var e = 1 + 0.06 * g;
+        ctx.translate(cx, cy); ctx.scale(e, e); ctx.translate(-cx, -cy);
+      }
+      drawShape(sh, cl.x, cl.y, cl.w, cl.h, ang);
+      ctx.restore();
+      ctx.globalAlpha = cl.inClock ? 0.5 : 1;
+      ctx.strokeStyle = INK; ctx.lineWidth = lw;
+      ctx.strokeRect(cl.x, cl.y, cl.w, cl.h);
+      ctx.globalAlpha = 1;
+    }
+    INK = baseInk; lw = u;
+    ctx.restore();
+    ctx.globalAlpha = 0.35; ctx.strokeStyle = INK; ctx.lineWidth = lw;
+    panelPath(); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
   window.drawFrame = function (time, skipExport) {
+    if (MOTION === "shimmer") {
+      drawShimmer(clamp01(time));
+      return skipExport ? null : canvas.toDataURL("image/png");
+    }
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
     ctx.fillStyle = th.outer;
@@ -2224,10 +2279,11 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // ブラウザで直接開いたときはループ再生（?hour=19 などで時間帯を変えられる）
   if (!window.__RENDERING__) {
     var q = /hour=(\\d+)/.exec(location.search);
-    setup(Math.floor(Math.random() * 1e9), 1080, 1920, q ? { hour: Number(q[1]) } : {});
+    var shimmer = /shimmer/.test(location.search);
+    setup(Math.floor(Math.random() * 1e9), 1080, 1920, { hour: q ? Number(q[1]) : undefined, motion: shimmer ? "shimmer" : null });
     var t0 = performance.now();
     (function loop(now) {
-      var t = ((now - t0) / 1000) % (finishTime() + 1.5);
+      var t = shimmer ? (((now - t0) / 1000) % 2) / 1.5 : ((now - t0) / 1000) % (finishTime() + 1.5);
       drawFrame(t);
       requestAnimationFrame(loop);
     })(t0);
@@ -2283,6 +2339,8 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         var finish = finishTime();
         // 動画の時刻 v（秒）→ アニメーションの時刻
         var animTime = function (v) {
+          // opts.motion: 模様側が「完成した模様のまま動く」アニメーションを持つ。0〜1 の進み具合を渡す
+          if (opts.motion) return v / seconds;
           if (!opts.ease || !opts.fit) return v * scale;
           // opts.start（秒）までは組み上がる前のまま。そこから seconds * fit までに組み上がる
           var st = opts.start || 0;

@@ -67,12 +67,12 @@ export async function pickTemplate(): Promise<boolean> {
   return true
 }
 
-async function encode(seed: number, fit: number, style: string, start: number): Promise<Uint8Array> {
+async function encode(seed: number, fit: number, style: string, start: number, motion: string | null): Promise<Uint8Array> {
   const c = new G.WebViewController()
   try {
     await c.loadHTML(style === "pastel" ? PASTEL : GOLD)
     await sleep(300)
-    await c.evaluateJavaScript(`return encodeVideo(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS}, { fit: ${fit}, ease: true, start: ${start}, hour: ${new Date().getHours()} })`)
+    await c.evaluateJavaScript(`return encodeVideo(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS}, { fit: ${fit}, ease: true, start: ${start}, motion: ${JSON.stringify(motion)}, hour: ${new Date().getHours()} })`)
     const t0 = Date.now()
     let raw: any = null
     while (!raw && Date.now() - t0 < 60000) {
@@ -95,7 +95,15 @@ export type LiveResult = { seed: number; imagePath: string; videoPath: string; s
 //   trackStill: .mov の still-image-time の位置（秒）。null ならひな形のまま
 //   style: 模様の種類（なければ STYLE）
 //   start: アニメーションを始める位置（秒）
-export type LiveOptions = { fit?: number; imageStill?: number; trackStill?: number | null; style?: "gold" | "pastel"; start?: number }
+//   motion: "shimmer"（完成した模様に光の帯が通る）か null（組み上がる）。gold のときの既定は "shimmer"
+export type LiveOptions = {
+  fit?: number
+  imageStill?: number
+  trackStill?: number | null
+  style?: "gold" | "pastel"
+  start?: number
+  motion?: "shimmer" | null
+}
 
 // Live Photos を 1 つ作る（写真への保存はしない）
 export async function makeLive(seed = Math.floor(Math.random() * 0x100000000), opts: LiveOptions = {}): Promise<LiveResult> {
@@ -103,7 +111,11 @@ export async function makeLive(seed = Math.floor(Math.random() * 0x100000000), o
     throw new Error("ひな形がありません。Scripting で LiveWallpaper を一度実行して、ロック画面で動く Live Photos を選んでください")
   }
   const template = await readBytes(templatePath())
-  const mp4 = await encode(seed, opts.fit ?? FIT, opts.style ?? STYLE, opts.start ?? 0)
+  const style = opts.style ?? STYLE
+  // ロック画面は、完成した模様（静止画）→ 動画の最初のコマ →… と切り替える。
+  // 組み上がる動きだと、最初に模様が消えて見えて不自然なので、gold は「完成した模様のまま動く」を既定にする（第14弾）
+  const motion = opts.motion !== undefined ? opts.motion : style === "gold" ? "shimmer" : null
+  const mp4 = await encode(seed, opts.fit ?? FIT, style, opts.start ?? 0, motion)
   const mp4Path = `${G.FileManager.temporaryDirectory}/live-wallpaper.mp4`
   await writeBytes(mp4Path, mp4)
   const imageStill = opts.imageStill ?? STILL_TIME

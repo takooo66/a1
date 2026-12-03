@@ -46,6 +46,8 @@
         var finish = finishTime();
         // 動画の時刻 v（秒）→ アニメーションの時刻
         var animTime = function (v) {
+          // opts.motion: 模様側が「完成した模様のまま動く」アニメーションを持つ。0〜1 の進み具合を渡す
+          if (opts.motion) return v / seconds;
           if (!opts.ease || !opts.fit) return v * scale;
           // opts.start（秒）までは組み上がる前のまま。そこから seconds * fit までに組み上がる
           var st = opts.start || 0;
