@@ -296,8 +296,9 @@
   function drawShimmer(t) {
     var baseInk = th.ink;
     // 帯の中心は画面の上の外から下の外まで動く（t = 0 と 1 では画面の外）
-    var band = -0.45 * PH + t * 1.9 * PH, width = 0.16 * PH;
-    var light = th.name === "dawn" ? "#6e5130" : "#fff3dc";
+    // ロック画面では 1 秒で通り過ぎるので、太めで明るくして目に入るようにする
+    var width = 0.2 * PH, band = -2.6 * width + t * (PH + 5.2 * width);
+    var light = th.name === "dawn" ? "#5a3f20" : "#fff6e6";
     ctx.setLineDash([]); ctx.globalAlpha = 1;
     ctx.fillStyle = th.outer; ctx.fillRect(0, 0, PW, PH);
     ctx.save();
@@ -305,16 +306,16 @@
     for (var i = 0; i < cells.length; i++) {
       var cl = cells[i], cy = cl.y + cl.h / 2, cx = cl.x + cl.w / 2;
       var d = (cy - band) / width;
-      var g = Math.exp(-d * d * 1.6); // 帯の明るさ（0〜1）
+      var g = Math.exp(-d * d * 1.4); // 帯の明るさ（0〜1）
       if (g < 0.003) g = 0;
       var passed = smooth(0.5 - d * 0.6); // 帯が通り過ぎた割合（0 → 1）
-      INK = g ? mix(baseInk, light, 0.55 * g) : baseInk;
-      lw = u * (1 + 0.8 * g);
+      INK = g ? mix(baseInk, light, 0.85 * g) : baseInk;
+      lw = u * (1 + 2.2 * g);
       var sh = cl.sh, ang = sh.ang + (SYM[sh.kind] ? SYM[sh.kind] * passed : 0);
       ctx.save(); ctx.beginPath(); ctx.rect(cl.x, cl.y, cl.w, cl.h); ctx.clip();
       if (g && (FILL[sh.kind] || STAR[sh.kind] || sh.kind === "dot")) {
         // 塗りと星は少しふくらむ
-        var e = 1 + 0.06 * g;
+        var e = 1 + 0.08 * g;
         ctx.translate(cx, cy); ctx.scale(e, e); ctx.translate(-cx, -cy);
       }
       drawShape(sh, cl.x, cl.y, cl.w, cl.h, ang);
@@ -325,6 +326,13 @@
       ctx.globalAlpha = 1;
     }
     INK = baseInk; lw = u;
+    // 帯そのものの淡い光
+    var grad = ctx.createLinearGradient(0, band - width * 1.6, 0, band + width * 1.6);
+    var glow = th.name === "dawn" ? "rgba(176,138,87," : "rgba(255,240,210,";
+    grad.addColorStop(0, glow + "0)");
+    grad.addColorStop(0.5, glow + "0.16)");
+    grad.addColorStop(1, glow + "0)");
+    if (band > -width * 1.6 && band < PH + width * 1.6) { ctx.fillStyle = grad; ctx.fillRect(0, band - width * 1.6, PW, width * 3.2); }
     ctx.restore();
     ctx.globalAlpha = 0.35; ctx.strokeStyle = INK; ctx.lineWidth = lw;
     panelPath(); ctx.stroke();
