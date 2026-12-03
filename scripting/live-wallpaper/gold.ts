@@ -2179,7 +2179,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         var sh = { kind: pick(list), rot: Math.floor(rnd() * 4), ang: rand(0, Math.PI / 4) };
         // 上から下へ、波のように組み上がる（少しばらつかせる）
         var delay = 0.9 * (r / ROWS) + 0.15 * (c / COLS) + rnd() * 0.25;
-        cells.push({ sh: sh, x: OX + c * S, y: OY + r * S, w: w * S, h: h * S, inClock: inClock, delay: delay });
+        cells.push({ sh: sh, x: OX + c * S, y: OY + r * S, w: w * S, h: h * S, inClock: inClock, delay: delay, spin: (r + c) % 2 === 0 ? 1 : -1 });
       }
     }
   };
@@ -2201,6 +2201,15 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     return "rgb(" + Math.round(A[0] + (B[0] - A[0]) * k) + "," + Math.round(A[1] + (B[1] - A[1]) * k) + "," + Math.round(A[2] + (B[2] - A[2]) * k) + ")";
   }
   function smooth(x) { x = clamp01(x); return x * x * (3 - 2 * x); }
+  // ゆっくり動き出し、目標を 15% ほど行きすぎてから戻る
+  function overshoot(x) {
+    x = clamp01(x);
+    var a = smooth(Math.min(1, x / 0.7));      // 0〜0.7: 0 → 1
+    var b = Math.sin(Math.min(1, x / 0.7) * Math.PI / 2); // 行きすぎの山
+    if (x <= 0.7) return a + 0.15 * Math.pow(b, 6) * a;
+    var k = (x - 0.7) / 0.3;                   // 0.7〜1: 1.15 → 1
+    return 1 + 0.15 * (1 - smooth(k));
+  }
 
   function drawShimmer(t) {
     var baseInk = th.ink;
@@ -2217,11 +2226,14 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
       var d = (cy - band) / width;
       var g = Math.exp(-d * d * 1.4); // 帯の明るさ（0〜1）
       if (g < 0.003) g = 0;
-      var passed = smooth(0.5 - d * 0.6); // 帯が通り過ぎた割合（0 → 1）
+      var passed = clamp01(0.5 - d * 0.22); // 帯が通り過ぎた割合（0 → 1）。ゆっくり回るよう広めにとる
+      // 星は少し回りすぎてから戻って止まる（0 と 1 ではぴったり 0 と 1）
+      var turn = overshoot(passed);
       if (MOTION !== "shimmer") g = 0; // "stars" は光らせず、星が回るだけ
       INK = g ? mix(baseInk, light, 0.85 * g) : baseInk;
       lw = u * (1 + 2.2 * g);
-      var sh = cl.sh, ang = sh.ang + (SYM[sh.kind] ? SYM[sh.kind] * passed : 0);
+      // となりのマスどうしで回る向きを逆にする（市松模様）。歯車がかみ合うように見せる
+      var sh = cl.sh, ang = sh.ang + (SYM[sh.kind] ? cl.spin * SYM[sh.kind] * turn : 0);
       ctx.save(); ctx.beginPath(); ctx.rect(cl.x, cl.y, cl.w, cl.h); ctx.clip();
       if (g && (FILL[sh.kind] || STAR[sh.kind] || sh.kind === "dot")) {
         // 塗りと星は少しふくらむ
