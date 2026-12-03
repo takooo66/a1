@@ -31,8 +31,10 @@ function toPath(cmds: Cmd[]): any {
   return p
 }
 
-function line(color: string, width: number) {
-  return { shapeStyle: color, strokeStyle: { lineWidth: width, lineCap: "butt", lineJoin: "miter" } }
+function line(color: any, width: number, dash?: number[]) {
+  const strokeStyle: any = { lineWidth: width, lineCap: "butt", lineJoin: "miter" }
+  if (dash) strokeStyle.dash = dash
+  return { shapeStyle: color, strokeStyle }
 }
 
 export function PatternView({ d }: { d: Drawing }) {
@@ -62,7 +64,7 @@ export function PatternView({ d }: { d: Drawing }) {
                 <ZStack frame={box} scaleEffect={st.spin < 0 ? { x: -1, y: 1 } : 1}>
                   <ZStack frame={box} {...motion}>
                     {st.fill.length ? <PathShape path={toPath(st.fill)} fill={color} frame={box} /> : null}
-                    {st.stroke.length ? <PathShape path={toPath(st.stroke)} stroke={line(color, st.strokeWidth)} frame={box} /> : null}
+                    {st.stroke.length ? <PathShape path={toPath(st.stroke)} stroke={line(color, st.strokeWidth, st.dash)} frame={box} /> : null}
                   </ZStack>
                 </ZStack>
               </ZStack>

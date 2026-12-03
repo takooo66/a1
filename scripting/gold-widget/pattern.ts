@@ -72,6 +72,7 @@ export type Star = {
   fill: Cmd[] // 塗る形
   stroke: Cmd[] // 線（star6 の外形）
   strokeWidth: number
+  dash?: number[] // 点線にする（線の長さ, すきま）
   color: "ink" | "bg"
   spin: 1 | -1 // 回る向き
   period: number // 1 周する秒数
@@ -110,7 +111,8 @@ const BASE_1: W = [
 const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3]]
 const BASE_2V: W = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3]]
 // 4 マス分の大きな図形（ほとんどは大きな輪。衛星の点も回る）
-const BASE_BIG: W = [["ring", 4], ["star8ring", 1], ["twoRings", 1]]
+// bigRing: 大きな輪の中に、点線の輪・小さな輪・まん中の星が入れ子になって、それぞれの速さで回る
+const BASE_BIG: W = [["bigRing", 5], ["star8ring", 1], ["twoRings", 0.6]]
 const BIG_CHANCE = 0.85
 
 function weighted(list: W, th: Theme): W {
@@ -361,6 +363,10 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       return
     }
   }
+  if (k === "bigRing") {
+    addBigRing(d, cx, cy, s, ang, spin)
+    return
+  }
   // 星（回るので別に持つ。形はマスの中心を (size/2, size/2) にして作る）
   if (STAR[k]) {
     const size = s, c0 = size / 2
@@ -384,4 +390,41 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
     }
     d.stars.push(star)
   }
+}
+
+// 大きな輪（天体の模型のように、輪が入れ子になって回る）
+//   外の輪（止まっている）とその上の衛星 → 点線の輪（逆回り）→ 小さな輪とその上の衛星（逆回り）→ まん中のクロームの星
+function addBigRing(d: Drawing, cx: number, cy: number, s: number, ang: number, spin: 1 | -1) {
+  const R = s / 2, c0 = s / 2, lw = d.lineWidth
+  const rev = (spin * -1) as 1 | -1
+  const dot = (r: number, size: number): Cmd => ({ t: "C", cx: c0, cy: c0 - r, r: size })
+  const mover = (fill: Cmd[], stroke: Cmd[], period: number, sp: 1 | -1, extra: Partial<Star> = {}): Star => ({
+    x: cx, y: cy, size: s, fill, stroke, strokeWidth: lw, color: "ink", spin: sp, period, clip: false, chrome: false, ...extra,
+  })
+  const r1 = R * 0.74, r2 = R * 0.44
+  // 外の輪と衛星
+  d.strokes.push({ t: "C", cx, cy, r: R })
+  d.stars.push(mover([dot(R, Math.max(2.2, s * 0.035))], [], PERIOD.satellite, spin))
+  // 点線の輪（時計の目盛りのように、ゆっくり逆回り）
+  d.stars.push(mover([], [{ t: "C", cx: c0, cy: c0, r: r1 }], 60, rev, { dash: [1.2, 3.4] }))
+  // 小さな輪と、その上の衛星（速めに逆回り）
+  d.strokes.push({ t: "C", cx, cy, r: r2 })
+  d.stars.push(mover([dot(r2, Math.max(1.8, s * 0.025))], [], 14, rev))
+  // まん中の星
+  const R3 = r2 * 0.62
+  const pickStar = Math.floor((ang / (PI / 4)) * 3) % 3
+  const star = mover([], [], PERIOD.star8, spin, { chrome: true })
+  if (pickStar === 0) {
+    star.fill = sparkle(c0, c0, R3, 0)
+    star.period = PERIOD.sparkle
+  } else if (pickStar === 1) {
+    star.fill = star8(c0, c0, R3, 0)
+  } else {
+    const s6 = star6(c0, c0, R3 * 0.9, 0)
+    star.fill = s6.fill
+    star.stroke = s6.stroke
+    star.strokeWidth = lw * 1.4
+    star.period = PERIOD.star6
+  }
+  d.stars.push(star)
 }
