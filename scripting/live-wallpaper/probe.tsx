@@ -1,8 +1,12 @@
-// 調査用スクリプト（第4弾）: 録画 → LivePhoto.createFromVideo → 中身の情報（メタデータ）を書き出す
-// 写真への保存はしない。結果は一覧で表示してクリップボードにもコピーする
+// 調査用スクリプト（第5弾）
+// コマを 1 枚ずつ描いて動画にする → LivePhoto を 2 つ作って写真に保存する
+//   A: そのまま
+//   B: 動画に vitality-score などのメタデータを書き足したもの
+// どちらがロック画面の Live 壁紙で動くかを比べる
 
 import * as S from "scripting"
 import { HTML } from "./pattern"
+import { VITALITY, addMetadata, readMetaKeys } from "./movmeta"
 
 const { List, Navigation, NavigationStack, Section, Text } = S as any
 const M: any = S
@@ -19,134 +23,110 @@ function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms))
 }
 
-function members(obj: any): string[] {
-  const names = new Set<string>()
-  try { for (const k in obj) names.add(k) } catch {}
-  let o = obj
-  for (let d = 0; o && o !== Object.prototype && o !== Function.prototype && d < 5; d++) {
-    try { for (const k of Object.getOwnPropertyNames(o)) names.add(k) } catch {}
-    o = Object.getPrototypeOf(o)
-  }
-  names.delete("constructor")
-  return [...names].sort()
-}
-
-function show(v: any): string {
-  if (v === undefined) return "undefined"
-  if (v === null) return "null"
-  if (typeof v !== "object") return `${typeof v} ${String(v).slice(0, 80)}`
-  let json = ""
-  try { json = JSON.stringify(v).slice(0, 160) } catch {}
-  return `object [${members(v).join(", ")}] ${json}`
-}
-
-async function step(rows: Row[], label: string, fn: () => Promise<any> | any): Promise<{ ok: boolean; value?: any }> {
+async function step<T>(rows: Row[], label: string, fn: () => Promise<T> | T, show?: (v: T) => string): Promise<T | undefined> {
   const t0 = Date.now()
   try {
     const v = await fn()
-    rows.push({ label, value: `OK ${Date.now() - t0}ms → ${show(v)}` })
-    return { ok: true, value: v }
+    rows.push({ label, value: `OK ${Date.now() - t0}ms${show ? " → " + show(v) : ""}` })
+    return v
   } catch (e: any) {
     rows.push({ label, value: `失敗 ${Date.now() - t0}ms → ${e?.message ?? e}` })
-    return { ok: false }
+    return undefined
   }
 }
 
-async function record(rows: Row[]): Promise<any> {
+async function readBytes(path: string): Promise<Uint8Array> {
+  const v = await G.FileManager.readAsBytes(path)
+  if (v instanceof Uint8Array) return v
+  if (Array.isArray(v)) return new Uint8Array(v)
+  const d = await G.FileManager.readAsData(path)
+  return d.toUint8Array()
+}
+
+async function writeBytes(path: string, bytes: Uint8Array) {
+  try {
+    await G.FileManager.writeAsBytes(path, bytes)
+  } catch {
+    await G.FileManager.writeAsData(path, G.Data.fromUint8Array(bytes))
+  }
+}
+
+async function encode(rows: Row[]): Promise<any> {
   const c = new G.WebViewController()
   try {
     await c.loadHTML(HTML)
     await sleep(300)
     const seed = Math.floor(Math.random() * 1e9)
-    await c.evaluateJavaScript(`return startRecording(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS})`)
+    await c.evaluateJavaScript(`return encodeVideo(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS})`)
     const t0 = Date.now()
     let raw: any = null
-    while (!raw && Date.now() - t0 < 30000) {
-      await sleep(500)
+    while (!raw && Date.now() - t0 < 60000) {
+      await sleep(300)
       raw = await c.evaluateJavaScript("return window.__recResult")
     }
     const r = raw ? JSON.parse(raw) : { ok: false, error: "時間切れ" }
-    rows.push({ label: "録画", value: r.ok ? `OK ${Date.now() - t0}ms ${r.mime} ${(r.size / 1e6).toFixed(2)}MB` : `失敗 ${r.error}` })
+    rows.push({
+      label: "動画づくり",
+      value: r.ok ? `OK ${Date.now() - t0}ms ${r.mime} ${r.frames}コマ ${(r.size / 1e6).toFixed(2)}MB` : `失敗 ${r.error}`,
+    })
     return r
   } finally {
     try { c.dispose() } catch {}
   }
 }
 
+async function videoInfo(path: string) {
+  const a = new G.AVAsset(path)
+  const tracks = await a.loadTracks()
+  const out: any[] = []
+  for (const t of tracks ?? []) {
+    const info: any = { type: t.mediaType }
+    try { info.size = await t.loadNaturalSize() } catch {}
+    try { info.fps = Math.round((await t.loadNominalFrameRate()) * 10) / 10 } catch {}
+    out.push(info)
+  }
+  try { a.dispose() } catch {}
+  return JSON.stringify(out)
+}
+
 async function probe(): Promise<Row[]> {
   const rows: Row[] = []
-  const rec = await record(rows)
-  if (!rec?.ok) return rows
+  const r = await encode(rows)
+  if (!r?.ok) return rows
 
   const dir = G.FileManager.temporaryDirectory
-  const videoPath = `${dir}/live_probe3.mp4`
-  const imagePath = `${dir}/live_probe3.png`
-  await G.FileManager.writeAsData(videoPath, G.Data.fromBase64String(rec.video))
-  await G.FileManager.writeAsData(imagePath, G.Data.fromBase64String(rec.still))
+  const videoPath = `${dir}/live_probe5.mp4`
+  await G.FileManager.writeAsData(videoPath, G.Data.fromBase64String(r.video))
+  await step(rows, "動画の中身", () => videoInfo(videoPath), String)
 
-  // 録画した動画の解像度と長さ
-  await step(rows, "動画の情報", async () => {
-    const a = new G.AVAsset(videoPath)
-    const duration = await a.loadDuration()
-    const tracks = await a.loadTracks()
-    const info = { duration, tracks: (tracks ?? []).map((t: any) => ({ members: members(t).slice(0, 30), size: t.naturalSize, type: t.mediaType })) }
-    try { a.dispose() } catch {}
-    return info
-  })
+  // A: そのまま
+  const a = await step(rows, "A: createFromVideo", () => G.LivePhoto.createFromVideo({ videoPath }),
+    (v: any) => `${v.width}x${v.height} ${Math.round(v.duration * 100) / 100}秒 stillTime=${v.stillTime} reencoded=${v.reencoded}`)
+  // B: メタデータを書き足す
+  const b = await step(rows, "B: createFromVideo", () => G.LivePhoto.createFromVideo({ videoPath }),
+    (v: any) => `${v.width}x${v.height} ${Math.round(v.duration * 100) / 100}秒`)
 
-  // LivePhoto を作る（第3弾で動いた書き方）
-  const r = await step(rows, "LivePhoto.createFromVideo({ videoPath })", () => G.LivePhoto.createFromVideo({ videoPath }))
-  if (!r.ok || !r.value) return rows
-  const live = r.value
-  rows.push({
-    label: "LivePhoto の値",
-    value: JSON.stringify({
-      width: live.width, height: live.height, duration: live.duration, stillTime: live.stillTime,
-      reencoded: live.reencoded, assetIdentifier: live.assetIdentifier,
-      image: String(live.imagePath).split("/").pop(), video: String(live.videoPath).split("/").pop(),
-    }),
-  })
+  if (b) {
+    await step(rows, "B: メタデータを書き足す", async () => {
+      const before = await readBytes(b.videoPath)
+      const after = addMetadata(before, VITALITY)
+      await writeBytes(b.videoPath, after)
+      const check = readMetaKeys(await readBytes(b.videoPath))
+      return check.join(", ")
+    }, String)
+  }
 
-  // 動画（.mov）に入っているメタデータ
-  await step(rows, "動画のメタデータ", async () => {
-    const a = new G.AVAsset(live.videoPath)
-    const meta = await a.loadMetadata()
-    const tracks = await a.loadTracks()
-    const out: any = {
-      metadata: (meta ?? []).map((m: any) => {
-        const o: any = {}
-        for (const k of members(m)) {
-          try { const v = m[k]; if (typeof v !== "function") o[k] = v } catch {}
-        }
-        return o
-      }),
-      tracks: [],
-    }
-    for (const t of tracks ?? []) {
-      const info: any = { type: t.mediaType }
-      try { info.size = await t.loadNaturalSize() } catch {}
-      try { info.fps = await t.loadNominalFrameRate() } catch {}
-      out.tracks.push(info)
-    }
-    try { a.dispose() } catch {}
-    rows.push({ label: "動画のメタデータ（全文）", value: JSON.stringify(out) })
-    return `${out.metadata.length} 件、トラック ${out.tracks.length} 本`
-  })
-
-  // 静止画に入っているメタデータ
-  await step(rows, "静止画のメタデータ", async () => {
-    const md = await G.ImageIO.readMetadata(live.imagePath)
-    rows.push({ label: "静止画のメタデータ（全文）", value: JSON.stringify(md) })
-    return "OK"
-  })
+  // 保存（A を先、B を後に保存するので、B が最新になる）
+  if (a) await step(rows, "A を写真に保存", () => G.Photos.saveLivePhoto(a))
+  if (b) await step(rows, "B を写真に保存", () => G.Photos.saveLivePhoto(b))
   return rows
 }
 
 function ResultView({ rows }: { rows: Row[] }) {
   return (
     <NavigationStack>
-      <List navigationTitle="Live 調査 4">
-        <Section footer={<Text>この内容はクリップボードにコピー済みです</Text>}>
+      <List navigationTitle="Live 調査 5">
+        <Section footer={<Text>この内容はクリップボードにコピー済みです。写真アプリの最新 2 枚（新しい方が B、その前が A）をロック画面で試してください。</Text>}>
           {rows.map((r) => (
             <Text font="footnote">{`${r.label}: ${r.value}`}</Text>
           ))}

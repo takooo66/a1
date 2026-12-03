@@ -49,3 +49,15 @@
 - `LivePhoto.createFromVideo({ videoPath })` で Live Photos ができた（約30秒。動画を作り直している）。結果は assetIdentifier, duration, height, imagePath, reencoded, stillTime, videoPath, width。
 - `Photos.saveLivePhoto(LivePhoto)` で写真に保存できた。
 - ただし、ロック画面の Live 壁紙としては使えなかった。intoLive で作ったものとの違い（動画のメタデータ）を第4弾で調べる。
+
+## 第4回の調査
+
+- 録画した動画は 毎秒約3コマ・4.6秒だった（画面に出ていない Web ビューで描画が間引かれたため）。
+- 動画のメタデータは content.identifier だけ。静止画には makerApple の 17 番にペアの印が入っていた。
+
+## 対策（第5弾）
+
+- `encodeVideo`：コマを 1 枚ずつ描いて WebCodecs の VideoEncoder で H.264 にし、mp4-muxer（`vendor/`、MIT）で mp4 にする。Chromium で 90 コマ・30fps・3.0秒になることを確認。
+- `scripting/live-wallpaper/movmeta.ts`：.mov の moov/meta（または moov/udta/meta）に項目を書き足す。
+  vitality-score（float32 1.0）と vitality-scoring-version（int64 4）を足す。moov が前後どちらでも、映像のコマが変わらないことを ffmpeg で確認。
+- iPhone で A（そのまま）と B（メタデータを書き足したもの）の 2 枚を保存し、どちらが Live 壁紙で動くかを比べる。
