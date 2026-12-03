@@ -406,7 +406,7 @@ function addBigRing(d: Drawing, cx: number, cy: number, s: number, ang: number, 
   d.strokes.push({ t: "C", cx, cy, r: R })
   d.stars.push(mover([dot(R, Math.max(2.2, s * 0.035))], [], PERIOD.satellite, spin))
   // 点線の輪（時計の目盛りのように、ゆっくり逆回り）
-  d.stars.push(mover([], [{ t: "C", cx: c0, cy: c0, r: r1 }], 60, rev, { dash: [1.2, 3.4] }))
+  d.stars.push(mover([], [{ t: "C", cx: c0, cy: c0, r: r1 }], 60, rev, { dash: [2, 6], strokeWidth: lw * 1.3 }))
   // 小さな輪と、その上の衛星（速めに逆回り）
   d.strokes.push({ t: "C", cx, cy, r: r2 })
   d.stars.push(mover([dot(r2, Math.max(1.8, s * 0.025))], [], 14, rev))
