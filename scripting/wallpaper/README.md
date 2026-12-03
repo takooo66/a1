@@ -18,7 +18,15 @@
 ## ファイル
 
 - `render.ts`：模様を描いて PNG を作る HTML（ブラウザで動作確認済み）
-- `probe.tsx`：調査用スクリプト。この iPhone の Scripting で使える API を調べます。
+- `make.ts`：今の時刻の壁紙を UIImage として作る（iPhone で動作確認済み）
+- `intent.tsx`：ショートカットから実行されたときの入口。画像をショートカットに返す
+- `probe.tsx`：調査用スクリプト（第2弾）。使える API を調べ、壁紙のプレビューを出します。
+
+## 第1回の調査でわかったこと
+
+- `WebViewController.loadHTML` → `evaluateJavaScript("return ...")` で、PNG の data URL が取れました（約0.03秒）。
+- `UIImage.fromBase64String` で画像に変換できました。
+- `Intent` と `Script` はグローバルにはなく、`"scripting"` から import するものです。
 
 ## 調査のしかた
 
