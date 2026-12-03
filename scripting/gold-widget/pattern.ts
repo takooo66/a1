@@ -7,7 +7,7 @@ export type Theme = {
 }
 
 // 色の決め方
-//   "silverTime"（標準）: 銀のまま、時間帯で色味だけ少し変わる（深夜は青み、明け方は薄紫、昼は真っさら、夕方はシャンパン、夜は鋼）
+//   "silverTime"（標準）: 銀のまま、時間帯で色味だけ少し変わる（深夜は青み、明け方は真珠色、昼は真っさら、夕方はシャンパン、夜は鋼。紫っぽくならないように、赤みより緑みを少し多くしている）
 //   "silver": いつも同じ銀
 //   "time": 壁紙と同じ金系のテーマ
 export const COLOR_MODE: "silverTime" | "silver" | "time" = "silverTime"
@@ -22,16 +22,16 @@ export const SILVER: Theme = {
 
 // 時間帯ごとの銀（地はどれも暗いまま。線と星の色味だけ変える）
 export const SILVER_THEMES: Theme[] = [
-  { name: "midnight", from: 0, to: 5, outer: "#000000", panel: "#090b12", ink: "#9ea8bb", ...SILVER_WEIGHTS,
-    chrome: ["#eef2fa", "#8792a6", "#dde3ee", "#565e6e", "#c2c9d6"] },
-  { name: "dawn", from: 5, to: 10, outer: "#000000", panel: "#0c0b10", ink: "#b3afba", ...SILVER_WEIGHTS,
-    chrome: ["#f7f4f8", "#9a94a2", "#e9e4ec", "#625d68", "#cfc9d3"] },
+  { name: "midnight", from: 0, to: 5, outer: "#000000", panel: "#080a0e", ink: "#98a3b0", ...SILVER_WEIGHTS,
+    chrome: ["#eef2f6", "#8a96a3", "#dde4ea", "#56606b", "#c2cad3"] },
+  { name: "dawn", from: 5, to: 10, outer: "#000000", panel: "#0b0b0c", ink: "#b5b3ae", ...SILVER_WEIGHTS,
+    chrome: ["#f6f5f2", "#9a9893", "#e8e6e1", "#62605b", "#cfccc6"] },
   { name: "day", from: 10, to: 16, outer: "#000000", panel: "#0b0b0d", ink: "#b8bbc2", ...SILVER_WEIGHTS,
     chrome: ["#ffffff", "#979ba3", "#ebedf0", "#60646b", "#d0d3d8"] },
   { name: "dusk", from: 16, to: 19, outer: "#000000", panel: "#0d0b0b", ink: "#bdb3a8", ...SILVER_WEIGHTS,
     chrome: ["#faf5ef", "#a0968b", "#ece4da", "#675f57", "#d4cbc0"] },
-  { name: "night", from: 19, to: 24, outer: "#000000", panel: "#08090c", ink: "#8d93a0", ...SILVER_WEIGHTS,
-    chrome: ["#e3e6ec", "#7a808c", "#ccd1d9", "#4c515b", "#b0b6c1"] },
+  { name: "night", from: 19, to: 24, outer: "#000000", panel: "#08090b", ink: "#8c949e", ...SILVER_WEIGHTS,
+    chrome: ["#e2e6ea", "#7b838d", "#ccd2d8", "#4c535b", "#b0b8c0"] },
 ]
 
 // 時間帯ごとのテーマ（scripting/wallpaper/render.ts と同じ）
