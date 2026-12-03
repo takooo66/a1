@@ -1,4 +1,4 @@
-// 調査用スクリプト（第7弾）
+// 調査用スクリプト（第8弾）
 // ロック画面で動いた Live Photos（intoLive で作ったもの）を選んでもらい、
 // 動画と静止画の中身を全部書き出す。自分で作ったものと比べるため
 // 第6弾で、Photos.pick の結果に videoPath / imagePath が直接入っていると分かった
@@ -165,15 +165,21 @@ async function probe(): Promise<Row[]> {
   if (!one) return rows
 
   // 2. 選んだものに入っているファイルをそのまま調べる
-  for (const k of ["videoPath", "imagePath"]) rows.push({ label: k, value: String(one?.[k]) })
-  await step(rows, "livePhoto の中身", () => one?.livePhoto)
-  if (typeof one?.videoPath === "string") {
-    await step(rows, "動画のボックス構造", async () => boxTree(await G.FileManager.readAsBytes(one.videoPath)))
-    try { await dumpVideo(rows, "動画", one.videoPath) } catch (e: any) { rows.push({ label: "動画", value: `失敗 ${e?.message ?? e}` }) }
+  // 第7弾で videoPath / imagePath / livePhoto は関数だと分かったので、呼び出して結果を見る
+  const lp = await step(rows, "livePhoto()", () => one.livePhoto())
+  const v = await step(rows, "videoPath()", () => one.videoPath())
+  const i = await step(rows, "imagePath()", () => one.imagePath())
+  let videoPath: any = v.value
+  let imagePath: any = i.value
+  if (typeof videoPath !== "string" && typeof lp.value?.videoPath === "string") videoPath = lp.value.videoPath
+  if (typeof imagePath !== "string" && typeof lp.value?.imagePath === "string") imagePath = lp.value.imagePath
+  if (typeof videoPath === "string") {
+    await step(rows, "動画のボックス構造", async () => boxTree(await G.FileManager.readAsBytes(videoPath)))
+    try { await dumpVideo(rows, "動画", videoPath) } catch (e: any) { rows.push({ label: "動画", value: `失敗 ${e?.message ?? e}` }) }
   }
-  if (typeof one?.imagePath === "string") {
-    await step(rows, "静止画の先頭バイト", async () => head(await G.FileManager.readAsBytes(one.imagePath)))
-    await step(rows, "静止画のメタデータ", async () => JSON.stringify(await G.ImageIO.readMetadata(one.imagePath)))
+  if (typeof imagePath === "string") {
+    await step(rows, "静止画の先頭バイト", async () => head(await G.FileManager.readAsBytes(imagePath)))
+    await step(rows, "静止画のメタデータ", async () => JSON.stringify(await G.ImageIO.readMetadata(imagePath)))
   }
   return rows
 }
@@ -181,7 +187,7 @@ async function probe(): Promise<Row[]> {
 function ResultView({ rows }: { rows: Row[] }) {
   return (
     <NavigationStack>
-      <List navigationTitle="Live 調査 7">
+      <List navigationTitle="Live 調査 8">
         <Section footer={<Text>この内容はクリップボードにコピー済みです</Text>}>
           {rows.map((r) => (
             <Text font="footnote">{`${r.label}: ${r.value}`}</Text>
