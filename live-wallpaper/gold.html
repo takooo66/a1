@@ -369,11 +369,6 @@
       ctx.strokeStyle = INK; ctx.lineWidth = lw;
       ctx.strokeRect(cl.x, cl.y, cl.w, cl.h);
       ctx.globalAlpha = 1;
-      // マスの枠も、少し遅れて控えめになぞる
-      var qb = RIPPLE ? clamp01(0.6 - d * 0.3) : 0;
-      if (qb > 0 && qb < 1) {
-        traceStroke(qb, 2 * (cl.w + cl.h), cl.inClock ? 0.35 : 0.65, function () { ctx.strokeRect(cl.x, cl.y, cl.w, cl.h); });
-      }
     }
     INK = baseInk; lw = u;
     // 帯そのものの淡い光
