@@ -2171,14 +2171,20 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // ---- コマを 1 枚ずつ描いて動画にする（WebCodecs の VideoEncoder ＋ mp4-muxer） ----
   // リアルタイムの録画と違い、描画が間引かれてもコマが抜けない
   // 結果は window.__recResult に入る
-  window.encodeVideo = function (seed, w, h, seconds, fps) {
+  // opts.scale: 動画 1 秒あたりに進めるアニメーションの秒数（既定 1）
+  // opts.hevc: true なら HEVC（H.265）を先に試す
+  window.encodeVideo = function (seed, w, h, seconds, fps, opts) {
+    opts = opts || {};
+    var scale = opts.scale || 1;
     window.__recResult = null;
     (async function () {
       try {
         if (typeof VideoEncoder === "undefined") throw new Error("VideoEncoder がありません");
         if (typeof Mp4Muxer === "undefined") throw new Error("mp4-muxer がありません");
         setup(seed, w, h);
-        var codecs = ["avc1.640033", "avc1.4d0033", "avc1.42003e", "avc1.640028"];
+        var avc = ["avc1.640033", "avc1.4d0033", "avc1.42003e", "avc1.640028"];
+        var hevc = ["hvc1.1.6.L123.B0", "hev1.1.6.L123.B0", "hvc1.1.6.L120.90", "hvc1.1.6.L150.90"];
+        var codecs = opts.hevc ? hevc.concat(avc) : avc;
         var config = null;
         for (var i = 0; i < codecs.length; i++) {
           var c = { codec: codecs[i], width: w, height: h, bitrate: 12000000, framerate: fps };
@@ -2188,7 +2194,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         if (!config) throw new Error("H.264 で書き出せません");
         var muxer = new Mp4Muxer.Muxer({
           target: new Mp4Muxer.ArrayBufferTarget(),
-          video: { codec: "avc", width: w, height: h, frameRate: fps },
+          video: { codec: config.codec.indexOf("avc") === 0 ? "avc" : "hevc", width: w, height: h, frameRate: fps },
           fastStart: "in-memory"
         });
         var encError = null;
@@ -2199,7 +2205,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         encoder.configure(config);
         var total = Math.round(seconds * fps);
         for (var f = 0; f < total; f++) {
-          drawFrame(f / fps, true);
+          drawFrame((f / fps) * scale, true);
           var frame = new VideoFrame(canvas, { timestamp: Math.round((f * 1e6) / fps), duration: Math.round(1e6 / fps) });
           encoder.encode(frame, { keyFrame: f === 0 });
           frame.close();
@@ -2210,7 +2216,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         if (encError) throw encError;
         muxer.finalize();
         var buf = muxer.target.buffer;
-        drawFrame(seconds, true);
+        drawFrame(seconds * scale, true);
         var still = canvas.toDataURL("image/png").split(",")[1];
         var b64 = await blobToBase64(new Blob([buf], { type: "video/mp4" }));
         window.__recResult = JSON.stringify({ ok: true, mime: "video/mp4; " + config.codec, size: buf.byteLength, frames: total, video: b64, still: still });

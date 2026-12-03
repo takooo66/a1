@@ -67,3 +67,15 @@
 - 90コマ・30fps・3秒の動画から A（そのまま）と B（vitality を書き足し）を作って保存できたが、どちらもロック画面の Live 壁紙には使えなかった。
 - `stillTime` は 1.5（動画の真ん中）になっていた。
 - 第6弾では、動いた intoLive の Live Photos を選んで、中身を比べる。
+
+### 第8〜10弾: ロック画面で動く Live Photos（intoLive）の中身
+
+- `Photos.pick({ mode: "livePhotos" })` の結果は `livePhoto()` / `imagePath()` などの関数を持つ。
+  `livePhoto().getAssetResources()` で元ファイル（`.heic` と `.mov`）の `data` が取れる
+- 静止画: HEIC 1080x1920、makerApple 17 = content identifier
+- 動画: QuickTime（ftyp `qt`）、HEVC（hvc1）1080x1920、**60fps・60 コマ・1 秒**
+  - メタデータトラックが 2 本（57 サンプルの mebx と、still-image-time ＋ live-photo-still-image-transform）
+  - moov/meta: content.identifier, make, model, software, creationdate
+- こちらの 1080x1920・3 秒・30fps・H.264（C）はロック画面で動かなかった
+
+### 第11弾: 1 秒・60fps で D（H.264）と E（HEVC）を作って試す

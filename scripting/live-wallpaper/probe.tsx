@@ -1,7 +1,6 @@
-// 調査用スクリプト（第10弾）
-// ロック画面で動いた Live Photos（intoLive で作ったもの）を選んでもらい、
-// 動画と静止画の中身を全部書き出す。自分で作ったものと比べるため
-// 第6弾で、Photos.pick の結果に videoPath / imagePath が直接入っていると分かった
+// 調査用スクリプト（第11弾）
+// 第10弾で、ロック画面で動く intoLive の動画は 1 秒・60 コマ・HEVC だと分かった
+// （こちらは 3 秒・30 コマ・H.264）。同じ条件で D（H.264）と E（HEVC）を作って保存する
 
 import * as S from "scripting"
 import { HTML } from "./pattern"
@@ -156,17 +155,18 @@ function boxTree(x: any): string {
   return out.join("\n")
 }
 
-// intoLive と同じ 1080x1920 で Live Photos を 1 枚作って保存する（C、第9弾で使用。今回は呼ばない）
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms))
 }
-async function makeC(rows: Row[]) {
+
+// intoLive に合わせて 1080x1920・1 秒・60 コマで作る。アニメーションは 3 倍速で 3 秒分
+async function makeLive(rows: Row[], name: string, hevc: boolean): Promise<any> {
   const c = new G.WebViewController()
   let r: any
   try {
     await c.loadHTML(HTML)
     await sleep(300)
-    await c.evaluateJavaScript(`return encodeVideo(${Math.floor(Math.random() * 1e9)}, 1080, 1920, 3, 30)`)
+    await c.evaluateJavaScript(`return encodeVideo(${Math.floor(Math.random() * 1e9)}, 1080, 1920, 1, 60, { scale: 3, hevc: ${hevc} })`)
     const t0 = Date.now()
     let raw: any = null
     while (!raw && Date.now() - t0 < 60000) {
@@ -174,64 +174,33 @@ async function makeC(rows: Row[]) {
       raw = await c.evaluateJavaScript("return window.__recResult")
     }
     r = raw ? JSON.parse(raw) : { ok: false, error: "時間切れ" }
-    rows.push({ label: "C: 動画づくり", value: r.ok ? `OK ${r.frames}コマ ${(r.size / 1e6).toFixed(2)}MB` : `失敗 ${r.error}` })
+    rows.push({ label: `${name}: 動画づくり`, value: r.ok ? `OK ${r.mime} ${r.frames}コマ ${(r.size / 1e6).toFixed(2)}MB` : `失敗 ${r.error}` })
   } finally {
     try { c.dispose() } catch {}
   }
   if (!r?.ok) return
-  const videoPath = `${G.FileManager.temporaryDirectory}/live_probe9.mp4`
+  const videoPath = `${G.FileManager.temporaryDirectory}/live_probe11_${name}.mp4`
   await G.FileManager.writeAsData(videoPath, G.Data.fromBase64String(r.video))
-  const lp = await step(rows, "C: createFromVideo", () => G.LivePhoto.createFromVideo({ videoPath }))
-  if (lp.value) await step(rows, "C を写真に保存", () => G.Photos.saveLivePhoto(lp.value))
+  const lp = await step(rows, `${name}: createFromVideo`, () => G.LivePhoto.createFromVideo({ videoPath }))
+  if (!lp.value) return
+  await step(rows, `${name}: できた動画のボックス構造`, async () => boxTree(await G.FileManager.readAsBytes(lp.value.videoPath)).split("\nmdat")[0])
+  return lp.value
 }
 
 async function probe(): Promise<Row[]> {
   const rows: Row[] = []
-
-  // 1. 写真を 1 枚選んでもらう
-  await G.Dialog?.alert?.({ title: "写真を選んでください", message: "ロック画面で動いた Live Photos（intoLive で作ったもの）を 1 枚選んでください" })
-  const r = await step(rows, "Photos.pick({ mode: \"livePhotos\", limit: 1 })", () => G.Photos.pick({ mode: "livePhotos", limit: 1 }))
-  const one = Array.isArray(r.value) ? r.value[0] : r.value
-  if (!one) return rows
-
-  // 2. 選んだものに入っているファイルをそのまま調べる
-  // 第8弾: livePhoto() は getAssetResources を持つ。静止画は 1080x1920 の JPEG だった
-  const lp = await step(rows, "livePhoto()", () => one.livePhoto())
-  const live = lp.value
-  if (live) {
-    await step(rows, "livePhoto.size", () => live.size)
-    const res = await step(rows, "getAssetResources()", () => live.getAssetResources())
-    const list = Array.isArray(res.value) ? res.value : res.value ? [res.value] : []
-    for (const [n, item] of list.entries()) {
-      rows.push({ label: `リソース${n}`, value: show(item) })
-      for (const k of members(item)) {
-        let v: any
-        try { v = item[k] } catch (e: any) { v = `読めない ${e?.message ?? e}` }
-        rows.push({ label: `リソース${n}.${k}`, value: typeof v === "function" ? "関数" : show(v) })
-      }
-    }
-    // 第9弾: リソースの data が Data なので、そこから中身を取り出す
-    for (const item of list) {
-      const bytes: Uint8Array = item.data.toUint8Array()
-      const ext = String(item.originalFilename).split(".").pop()
-      const path = `${G.FileManager.temporaryDirectory}/probe10_${Date.now()}.${ext}`
-      await G.FileManager.writeAsData(path, item.data)
-      if (/movie/.test(item.contentType)) {
-        await step(rows, "動画のボックス構造", () => boxTree(bytes))
-        try { await dumpVideo(rows, "動画", path) } catch (e: any) { rows.push({ label: "動画", value: `失敗 ${e?.message ?? e}` }) }
-      } else {
-        await step(rows, "静止画の先頭バイト", () => head(bytes))
-        await step(rows, "静止画のメタデータ", async () => JSON.stringify(await G.ImageIO.readMetadata(path)))
-      }
-    }
-  }
+  const d = await makeLive(rows, "D(H.264)", false)
+  const e = await makeLive(rows, "E(HEVC)", true)
+  // D を先に保存するので、一番新しいのが E、その前が D
+  if (d) await step(rows, "D を写真に保存", () => G.Photos.saveLivePhoto(d))
+  if (e) await step(rows, "E を写真に保存", () => G.Photos.saveLivePhoto(e))
   return rows
 }
 
 function ResultView({ rows }: { rows: Row[] }) {
   return (
     <NavigationStack>
-      <List navigationTitle="Live 調査 10">
+      <List navigationTitle="Live 調査 11">
         <Section footer={<Text>この内容はクリップボードにコピー済みです</Text>}>
           {rows.map((r) => (
             <Text font="footnote">{`${r.label}: ${r.value}`}</Text>
