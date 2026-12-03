@@ -32,3 +32,9 @@
 - `pattern.html` に、Web ビューの中で canvas を録画する `startRecording` を追加しました（Chromium で 1170×2532・3秒の H.264 になることを確認）。
 - `build.cjs`：`pattern.html` を Scripting 用の `scripting/live-wallpaper/pattern.ts` に変換します。
 - `scripting/live-wallpaper/probe.tsx`：iPhone で ①② を試す調査スクリプトです。
+
+## 第1回の調査（iPhone 14 / iOS 18.7）
+
+- ① Web ビューの MediaRecorder で、3秒の動画（video/mp4、avc1）を作れた（約5秒）。
+- ② `Photos.saveLivePhoto({ imagePath, videoPath })` の形で受け付けられたが、PHPhotosErrorDomain 3302 で失敗。静止画と動画にペアの印（content identifier）がないのが原因と思われる。
+- グローバルに `LivePhoto`、`AVAssetWriter`、`AVMetadataItem`、`ImageIO`、`VideoEditor` などがある。第2弾でこれらの中身を調べる。
