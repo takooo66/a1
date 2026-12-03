@@ -7,7 +7,7 @@ export type Theme = {
 }
 
 // 色の決め方
-//   "silverTime"（標準）: 銀のまま、時間帯で色味だけ少し変わる（深夜は青み、明け方は薄紫、昼は真っさら、夕方はシャンパン、夜は鋼）
+//   "silverTime"（標準）: 銀のまま、時間帯で色味だけ少し変わる（深夜は青み、明け方は真珠色、昼は真っさら、夕方はシャンパン、夜は鋼。紫っぽくならないように、赤みより緑みを少し多くしている）
 //   "silver": いつも同じ銀
 //   "time": 壁紙と同じ金系のテーマ
 export const COLOR_MODE: "silverTime" | "silver" | "time" = "silverTime"
@@ -22,16 +22,16 @@ export const SILVER: Theme = {
 
 // 時間帯ごとの銀（地はどれも暗いまま。線と星の色味だけ変える）
 export const SILVER_THEMES: Theme[] = [
-  { name: "midnight", from: 0, to: 5, outer: "#000000", panel: "#090b12", ink: "#9ea8bb", ...SILVER_WEIGHTS,
-    chrome: ["#eef2fa", "#8792a6", "#dde3ee", "#565e6e", "#c2c9d6"] },
-  { name: "dawn", from: 5, to: 10, outer: "#000000", panel: "#0c0b10", ink: "#b3afba", ...SILVER_WEIGHTS,
-    chrome: ["#f7f4f8", "#9a94a2", "#e9e4ec", "#625d68", "#cfc9d3"] },
+  { name: "midnight", from: 0, to: 5, outer: "#000000", panel: "#080a0e", ink: "#98a3b0", ...SILVER_WEIGHTS,
+    chrome: ["#eef2f6", "#8a96a3", "#dde4ea", "#56606b", "#c2cad3"] },
+  { name: "dawn", from: 5, to: 10, outer: "#000000", panel: "#0b0b0c", ink: "#b5b3ae", ...SILVER_WEIGHTS,
+    chrome: ["#f6f5f2", "#9a9893", "#e8e6e1", "#62605b", "#cfccc6"] },
   { name: "day", from: 10, to: 16, outer: "#000000", panel: "#0b0b0d", ink: "#b8bbc2", ...SILVER_WEIGHTS,
     chrome: ["#ffffff", "#979ba3", "#ebedf0", "#60646b", "#d0d3d8"] },
   { name: "dusk", from: 16, to: 19, outer: "#000000", panel: "#0d0b0b", ink: "#bdb3a8", ...SILVER_WEIGHTS,
     chrome: ["#faf5ef", "#a0968b", "#ece4da", "#675f57", "#d4cbc0"] },
-  { name: "night", from: 19, to: 24, outer: "#000000", panel: "#08090c", ink: "#8d93a0", ...SILVER_WEIGHTS,
-    chrome: ["#e3e6ec", "#7a808c", "#ccd1d9", "#4c515b", "#b0b6c1"] },
+  { name: "night", from: 19, to: 24, outer: "#000000", panel: "#08090b", ink: "#8c949e", ...SILVER_WEIGHTS,
+    chrome: ["#e2e6ea", "#7b838d", "#ccd2d8", "#4c535b", "#b0b8c0"] },
 ]
 
 // 時間帯ごとのテーマ（scripting/wallpaper/render.ts と同じ）
@@ -60,14 +60,19 @@ export type Cmd =
   | { t: "C"; cx: number; cy: number; r: number } // 円（独立した図形）
   | { t: "R"; x: number; y: number; w: number; h: number } // 長方形（独立した図形）
 
-// 回る図形 1 つ（星・ふたつの輪・小さな丸）。cmds は (0,0)〜(size,size) の中で描く
+// 動く図形 1 つ（星・ふたつの輪・小さな丸・輪の上の点・線）。cmds は (0,0)〜(w,h) の中で描く
+// w・h がなければ size×size
 export type Star = {
   x: number // 中心
   y: number
   size: number
+  w?: number
+  h?: number
+  swing?: { axis: "x" | "y"; distance: number; duration: number } // 回らずに、行き来する
   fill: Cmd[] // 塗る形
   stroke: Cmd[] // 線（star6 の外形）
   strokeWidth: number
+  dash?: number[] // 点線にする（線の長さ, すきま）
   color: "ink" | "bg"
   spin: 1 | -1 // 回る向き
   period: number // 1 周する秒数
@@ -76,7 +81,9 @@ export type Star = {
 }
 
 // 1 周する秒数。星は種類ごとに少しずらす（軽い形は速く、重い形はゆっくり）
-export const PERIOD = { sparkle: 12, star8: 15, star6: 20, twoRings: 24, dot: 36 }
+export const PERIOD = { sparkle: 12, star8: 15, star6: 20, twoRings: 24, dot: 36, satellite: 30 }
+// 線が行き来する 1 往復の秒数（となりどうしで少しずらす）
+export const SWING = [7, 9]
 
 export type Drawing = {
   theme: Theme
@@ -103,6 +110,10 @@ const BASE_1: W = [
 ]
 const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3]]
 const BASE_2V: W = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3]]
+// 4 マス分の大きな図形（ほとんどは大きな輪。衛星の点も回る）
+// bigRing: 大きな輪の中に、点線の輪・小さな輪・まん中の星が入れ子になって、それぞれの速さで回る
+const BASE_BIG: W = [["bigRing", 5], ["star8ring", 1], ["twoRings", 0.6]]
+const BIG_CHANCE = 0.85
 
 function weighted(list: W, th: Theme): W {
   return list.map(([k, w]) => {
@@ -223,13 +234,26 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
   const used: boolean[][] = []
   for (let r = 0; r < ROWS; r++) used.push(new Array(COLS).fill(false))
 
+  // 4 マス分（2×2）の大きな図形をひとつ、ちゃんと見える場所に置く（たまに置かない）
+  let big: { r: number; c: number } | null = null
+  if (ROWS >= 4 && COLS >= 4 && rnd() < BIG_CHANCE) {
+    big = { r: 1 + Math.floor(rnd() * (ROWS - 3)), c: 1 + Math.floor(rnd() * (COLS - 3)) }
+    for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) used[big.r + dr][big.c + dc] = true
+  }
+
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
+      if (big && r === big.r && c === big.c) {
+        const x = OX + c * S, y = OY + r * S
+        addShape(d, pick(BASE_BIG), Math.floor(rnd() * 4), rnd() * (PI / 4), x, y, 2 * S, 2 * S, (r + c) % 2 === 0 ? 1 : -1)
+        d.grid.push({ t: "R", x, y, w: 2 * S, h: 2 * S })
+        continue
+      }
       if (used[r][c]) continue
       let w = 1, h = 1
       const xr = rnd()
       if (xr < 0.09 && c + 1 < COLS && !used[r][c + 1]) w = 2
-      else if (xr < 0.16 && r + 1 < ROWS) h = 2
+      else if (xr < 0.16 && r + 1 < ROWS && !used[r + 1][c]) h = 2
       for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) used[r + dr][c + dc] = true
       const list = w === 2 ? S2H : h === 2 ? S2V : S1
       const kind = pick(list)
@@ -252,9 +276,16 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
     case "fill":
       F.push({ t: "R", x, y, w, h })
       return
-    case "ring":
+    case "ring": {
       St.push({ t: "C", cx, cy, r: R })
+      // 輪の上を、小さな点が衛星のように回る
+      const c0 = s / 2
+      d.stars.push({
+        x: cx, y: cy, size: s, fill: [{ t: "C", cx: c0, cy: c0 - R, r: Math.max(2, s * 0.06) }], stroke: [], strokeWidth: 0,
+        color: "ink", spin, period: PERIOD.satellite, clip: false, chrome: false,
+      })
       return
+    }
     case "disc":
       F.push({ t: "C", cx, cy, r: R })
       return
@@ -285,11 +316,19 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       St.push(...arc(mm[0], mm[1], R, b0, PI))
       return
     }
-    case "split":
-      if (w > h || rot % 2 === 0) St.push({ t: "M", x, y: cy }, { t: "L", x: x + w, y: cy })
-      if (w <= h && rot % 2 === 1) St.push({ t: "M", x: cx, y }, { t: "L", x: cx, y: y + h })
-      if (rot === 3 && w === h) St.push({ t: "M", x, y: cy }, { t: "L", x: cx, y: cy })
+    case "split": {
+      // 線がマスの中をゆっくり行き来する（横線は上下、縦線は左右）。マスの外は切る
+      const lines: Cmd[] = []
+      const horizontal = w > h || rot % 2 === 0
+      if (horizontal) lines.push({ t: "M", x: 0, y: h / 2 }, { t: "L", x: w, y: h / 2 })
+      if (w <= h && rot % 2 === 1) lines.push({ t: "M", x: w / 2, y: 0 }, { t: "L", x: w / 2, y: h })
+      if (rot === 3 && w === h) lines.push({ t: "M", x: 0, y: h / 2 }, { t: "L", x: w / 2, y: h / 2 })
+      d.stars.push({
+        x: cx, y: cy, size: s, w, h, fill: [], stroke: lines, strokeWidth: d.lineWidth, color: "ink", spin, period: 0, clip: true, chrome: false,
+        swing: { axis: horizontal ? "y" : "x", distance: (horizontal ? h : w) * 0.3, duration: SWING[spin > 0 ? 0 : 1] },
+      })
       return
+    }
     case "triangle":
       if (rot % 2 === 0) {
         F.push({ t: "M", x, y }, { t: "L", x: x + w, y: y + h }, { t: "L", x: x + w, y }, { t: "Z" })
@@ -324,6 +363,10 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       return
     }
   }
+  if (k === "bigRing") {
+    addBigRing(d, cx, cy, s, ang, spin)
+    return
+  }
   // 星（回るので別に持つ。形はマスの中心を (size/2, size/2) にして作る）
   if (STAR[k]) {
     const size = s, c0 = size / 2
@@ -347,4 +390,41 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
     }
     d.stars.push(star)
   }
+}
+
+// 大きな輪（天体の模型のように、輪が入れ子になって回る）
+//   外の輪（止まっている）とその上の衛星 → 点線の輪（逆回り）→ 小さな輪とその上の衛星（逆回り）→ まん中のクロームの星
+function addBigRing(d: Drawing, cx: number, cy: number, s: number, ang: number, spin: 1 | -1) {
+  const R = s / 2, c0 = s / 2, lw = d.lineWidth
+  const rev = (spin * -1) as 1 | -1
+  const dot = (r: number, size: number): Cmd => ({ t: "C", cx: c0, cy: c0 - r, r: size })
+  const mover = (fill: Cmd[], stroke: Cmd[], period: number, sp: 1 | -1, extra: Partial<Star> = {}): Star => ({
+    x: cx, y: cy, size: s, fill, stroke, strokeWidth: lw, color: "ink", spin: sp, period, clip: false, chrome: false, ...extra,
+  })
+  const r1 = R * 0.74, r2 = R * 0.44
+  // 外の輪と衛星
+  d.strokes.push({ t: "C", cx, cy, r: R })
+  d.stars.push(mover([dot(R, Math.max(2.2, s * 0.035))], [], PERIOD.satellite, spin))
+  // 点線の輪（時計の目盛りのように、ゆっくり逆回り）
+  d.stars.push(mover([], [{ t: "C", cx: c0, cy: c0, r: r1 }], 60, rev, { dash: [2, 6], strokeWidth: lw * 1.3 }))
+  // 小さな輪と、その上の衛星（速めに逆回り）
+  d.strokes.push({ t: "C", cx, cy, r: r2 })
+  d.stars.push(mover([dot(r2, Math.max(1.8, s * 0.025))], [], 14, rev))
+  // まん中の星
+  const R3 = r2 * 0.62
+  const pickStar = Math.floor((ang / (PI / 4)) * 3) % 3
+  const star = mover([], [], PERIOD.star8, spin, { chrome: true })
+  if (pickStar === 0) {
+    star.fill = sparkle(c0, c0, R3, 0)
+    star.period = PERIOD.sparkle
+  } else if (pickStar === 1) {
+    star.fill = star8(c0, c0, R3, 0)
+  } else {
+    const s6 = star6(c0, c0, R3 * 0.9, 0)
+    star.fill = s6.fill
+    star.stroke = s6.stroke
+    star.strokeWidth = lw * 1.4
+    star.period = PERIOD.star6
+  }
+  d.stars.push(star)
 }
