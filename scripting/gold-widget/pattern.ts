@@ -6,15 +6,33 @@ export type Theme = {
   chrome?: string[] // 回る図形をクロームのようなグラデーションにする（上から下への色）
 }
 
-// 色の決め方。"silver"（いつも銀。暗いホーム画面向け）か "time"（時間帯で変わる。壁紙と同じ）
-export const COLOR_MODE: "silver" | "time" = "silver"
+// 色の決め方
+//   "silverTime"（標準）: 銀のまま、時間帯で色味だけ少し変わる（深夜は青み、明け方は薄紫、昼は真っさら、夕方はシャンパン、夜は鋼）
+//   "silver": いつも同じ銀
+//   "time": 壁紙と同じ金系のテーマ
+export const COLOR_MODE: "silverTime" | "silver" | "time" = "silverTime"
 
-// 銀（黒に近い紺の地に、銀の線。回る図形はクロームのように光る）
+const SILVER_WEIGHTS = { stars: 2.2, fills: 0.35, empty: 1.4 }
+
+// 銀（黒に近い紺の地に、銀の線。回る星はクロームのように光る）
 export const SILVER: Theme = {
-  name: "silver", from: 0, to: 24, outer: "#000000", panel: "#0a0b10", ink: "#aab0bc",
-  stars: 2.2, fills: 0.35, empty: 1.4,
+  name: "silver", from: 0, to: 24, outer: "#000000", panel: "#0a0b10", ink: "#aab0bc", ...SILVER_WEIGHTS,
   chrome: ["#f5f6f8", "#9097a3", "#e4e7ec", "#5f646e", "#c9cdd4"],
 }
+
+// 時間帯ごとの銀（地はどれも暗いまま。線と星の色味だけ変える）
+export const SILVER_THEMES: Theme[] = [
+  { name: "midnight", from: 0, to: 5, outer: "#000000", panel: "#090b12", ink: "#9ea8bb", ...SILVER_WEIGHTS,
+    chrome: ["#eef2fa", "#8792a6", "#dde3ee", "#565e6e", "#c2c9d6"] },
+  { name: "dawn", from: 5, to: 10, outer: "#000000", panel: "#0c0b10", ink: "#b3afba", ...SILVER_WEIGHTS,
+    chrome: ["#f7f4f8", "#9a94a2", "#e9e4ec", "#625d68", "#cfc9d3"] },
+  { name: "day", from: 10, to: 16, outer: "#000000", panel: "#0b0b0d", ink: "#b8bbc2", ...SILVER_WEIGHTS,
+    chrome: ["#ffffff", "#979ba3", "#ebedf0", "#60646b", "#d0d3d8"] },
+  { name: "dusk", from: 16, to: 19, outer: "#000000", panel: "#0d0b0b", ink: "#bdb3a8", ...SILVER_WEIGHTS,
+    chrome: ["#faf5ef", "#a0968b", "#ece4da", "#675f57", "#d4cbc0"] },
+  { name: "night", from: 19, to: 24, outer: "#000000", panel: "#08090c", ink: "#8d93a0", ...SILVER_WEIGHTS,
+    chrome: ["#e3e6ec", "#7a808c", "#ccd1d9", "#4c515b", "#b0b6c1"] },
+]
 
 // 時間帯ごとのテーマ（scripting/wallpaper/render.ts と同じ）
 export const THEMES: Theme[] = [
@@ -27,6 +45,7 @@ export const THEMES: Theme[] = [
 
 export function themeFor(hour: number): Theme {
   if (COLOR_MODE === "silver") return SILVER
+  if (COLOR_MODE === "silverTime") return SILVER_THEMES.find((t) => hour >= t.from && hour < t.to) ?? SILVER
   return THEMES.find((t) => hour >= t.from && hour < t.to) ?? THEMES[2]
 }
 
@@ -56,8 +75,8 @@ export type Star = {
   chrome: boolean // クロームのグラデーションにする（テーマにあれば）
 }
 
-// 1 周する秒数
-export const PERIOD = { star: 10, twoRings: 16, dot: 24 }
+// 1 周する秒数。星は種類ごとに少しずらす（軽い形は速く、重い形はゆっくり）
+export const PERIOD = { sparkle: 12, star8: 15, star6: 20, twoRings: 24, dot: 36 }
 
 export type Drawing = {
   theme: Theme
@@ -308,7 +327,7 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
   // 星（回るので別に持つ。形はマスの中心を (size/2, size/2) にして作る）
   if (STAR[k]) {
     const size = s, c0 = size / 2
-    const star: Star = { x: cx, y: cy, size, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin, period: PERIOD.star, clip: false, chrome: true }
+    const star: Star = { x: cx, y: cy, size, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin, period: k === "sparkle" ? PERIOD.sparkle : k === "star6" ? PERIOD.star6 : PERIOD.star8, clip: false, chrome: true }
     if (k === "star8") star.fill = star8(c0, c0, R * 0.95, ang)
     if (k === "star8inv") {
       F.push({ t: "R", x, y, w, h })
