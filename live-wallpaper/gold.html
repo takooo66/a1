@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;background:#000">
+<canvas id="c" style="width:100%;display:block"></canvas>
+<script>
+// 金の線の幾何学模様（scripting/wallpaper の模様）が「組み上がって止まる」アニメーション
+// setup(seed, W, H, opts) で模様を決め、drawFrame(t) で t 秒時点のコマを描く
+//   opts.hour: 色のテーマを決める時（0〜23）。なければ今の時刻
+//   opts.motion: "shimmer" なら、組み上がりではなく「完成した模様に光の帯が上から下へ通る」動きにする。
+//                "stars" なら、光らせずに、星だけが上から順に回る
+//                このとき drawFrame の t は 0〜1 の進み具合で、0 と 1 のコマは完成した模様とまったく同じ
+// 組み上がり: 線は描き順どおりに伸び、塗りと星は中心から広がる（星は少し回りながら）
+(function () {
+  // ---- 時間帯ごとのテーマ（scripting/wallpaper/render.ts と同じ） ----
+  var THEMES = [
+    { name: "midnight", from: 0,  to: 5,  outer: "#000000", panel: "#0d0f14", ink: "#9aa3b5", stars: 2.2, fills: 0.35, empty: 1.5 },
+    { name: "dawn",     from: 5,  to: 10, outer: "#e6ddcd", panel: "#f2ebdf", ink: "#b08a57", stars: 0.8, fills: 0.9,  empty: 1.1 },
+    { name: "day",      from: 10, to: 16, outer: "#050505", panel: "#1c1c1c", ink: "#bf9f74", stars: 1.0, fills: 1.0,  empty: 1.0 },
+    { name: "dusk",     from: 16, to: 19, outer: "#0a0812", panel: "#1d1a2b", ink: "#d08c5a", stars: 1.0, fills: 1.2,  empty: 0.9 },
+    { name: "night",    from: 19, to: 24, outer: "#000000", panel: "#121212", ink: "#d4b98c", stars: 2.5, fills: 0.6,  empty: 1.2 }
+  ];
+  function themeFor(hour) {
+    for (var i = 0; i < THEMES.length; i++) if (hour >= THEMES[i].from && hour < THEMES[i].to) return THEMES[i];
+    return THEMES[2];
+  }
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  var STAR = { star8: 1, star8inv: 1, star8ring: 1, star6: 1, sparkle: 1 };
+  var FILL = { fill: 1, disc: 1, quarterFill: 1, pillFill: 1, discInv: 1, triangle: 1 };
+  // 線だけの図形（描き順どおりに伸ばす）
+  var LINE = { ring: 1, quarter: 1, half: 1, split: 1, twoRings: 1, twoRingsV: 1, pill: 1 };
+
+  var BASE_1 = [
+    ["empty", 16], ["ring", 5], ["disc", 1.5], ["quarter", 4], ["quarterFill", 1.2],
+    ["half", 3], ["dot", 2], ["split", 4], ["fill", 1.2], ["triangle", 1],
+    ["star8", 1.2], ["star8inv", 0.8], ["star8ring", 0.8], ["star6", 1.2], ["sparkle", 1.2],
+    ["twoRings", 1.5], ["discInv", 0.8]
+  ];
+  var BASE_2H = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3]];
+  var BASE_2V = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3]];
+
+  function quiet(list) {
+    return list.map(function (e) {
+      var k = e[0], w = e[1];
+      if (STAR[k] || FILL[k] || k === "dot") w = 0;
+      if (k === "ring" || k === "twoRings" || k === "twoRingsV") w *= 0.3;
+      if (k === "empty") w *= 3;
+      return [k, w];
+    });
+  }
+  function weighted(list, th) {
+    return list.map(function (e) {
+      var k = e[0], w = e[1];
+      if (STAR[k]) w *= th.stars;
+      if (FILL[k]) w *= th.fills;
+      if (k === "empty") w *= th.empty;
+      return [k, w];
+    });
+  }
+
+  function clamp01(p) { return p < 0 ? 0 : p > 1 ? 1 : p; }
+  function outCubic(p) { p = clamp01(p); return 1 - Math.pow(1 - p, 3); }
+  function outBack(p) { p = clamp01(p); var c = 1.4; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); }
+
+  var canvas = document.getElementById("c");
+  var ctx = canvas.getContext("2d");
+  var PW, PH, th, INK, BG, u, lw, P, cells = [], MOTION = null;
+
+  // ---- 図形の形（パスを作るだけ） ----
+  function circle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); }
+
+  function panelPath() {
+    ctx.beginPath();
+    ctx.moveTo(P.x + P.n, P.y);
+    ctx.lineTo(P.x + P.w - P.n, P.y);
+    ctx.arc(P.x + P.w, P.y, P.n, Math.PI, Math.PI / 2, true);
+    ctx.lineTo(P.x + P.w, P.y + P.h - P.n);
+    ctx.arc(P.x + P.w, P.y + P.h, P.n, -Math.PI / 2, Math.PI, true);
+    ctx.lineTo(P.x + P.n, P.y + P.h);
+    ctx.arc(P.x, P.y + P.h, P.n, 0, -Math.PI / 2, true);
+    ctx.lineTo(P.x, P.y + P.n);
+    ctx.arc(P.x, P.y, P.n, Math.PI / 2, 0, true);
+    ctx.closePath();
+  }
+
+  function star8Path(cx, cy, R, ang) {
+    ctx.beginPath();
+    for (var i = 0; i < 16; i++) {
+      var a = ang + (i * Math.PI) / 8 - Math.PI / 2;
+      var len = i % 2 === 1 ? R * 0.2 : (i % 4 === 0 ? R : R * 0.55);
+      var px = cx + Math.cos(a) * len, py = cy + Math.sin(a) * len;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function sparklePath(cx, cy, R, ang) {
+    ctx.beginPath();
+    for (var i = 0; i < 4; i++) {
+      var a = ang + (i * Math.PI) / 2 - Math.PI / 2, b = a + Math.PI / 2;
+      var px = cx + Math.cos(a) * R, py = cy + Math.sin(a) * R;
+      var qx = cx + Math.cos(b) * R, qy = cy + Math.sin(b) * R;
+      if (i === 0) ctx.moveTo(px, py);
+      ctx.quadraticCurveTo(cx + Math.cos(a + Math.PI / 4) * R * 0.12, cy + Math.sin(a + Math.PI / 4) * R * 0.12, qx, qy);
+    }
+    ctx.closePath();
+  }
+
+  function star6(cx, cy, R, ang) {
+    var pts = [], i, a;
+    for (i = 0; i < 12; i++) {
+      a = ang + (i * Math.PI) / 6 - Math.PI / 2;
+      var len = i % 2 === 0 ? R : R * 0.5;
+      pts.push([cx + Math.cos(a) * len, cy + Math.sin(a) * len]);
+    }
+    ctx.fillStyle = INK;
+    for (i = 0; i < 12; i += 2) {
+      var tip = pts[i], side = pts[(i + 1) % 12];
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tip[0], tip[1]); ctx.lineTo(side[0], side[1]); ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = INK; ctx.lineWidth = lw * 1.6;
+    ctx.beginPath();
+    for (i = 0; i < 12; i++) { if (i === 0) ctx.moveTo(pts[i][0], pts[i][1]); else ctx.lineTo(pts[i][0], pts[i][1]); }
+    ctx.closePath(); ctx.stroke();
+    ctx.lineWidth = lw;
+  }
+
+  // 完成形を描く（render.ts の drawShape と同じ。ang は回転を足したもの）
+  function drawShape(sh, x, y, w, h, ang) {
+    var cx = x + w / 2, cy = y + h / 2, s = Math.min(w, h), R = s / 2, k = sh.kind;
+    ctx.lineWidth = lw; ctx.strokeStyle = INK; ctx.fillStyle = INK;
+    if (k === "empty") return;
+    if (k === "fill") { ctx.fillRect(x, y, w, h); return; }
+    if (k === "ring") { circle(cx, cy, R); ctx.stroke(); return; }
+    if (k === "disc") { circle(cx, cy, R); ctx.fill(); return; }
+    if (k === "discInv") { ctx.fillRect(x, y, w, h); ctx.strokeStyle = BG; circle(cx, cy, R); ctx.stroke(); return; }
+    if (k === "dot") {
+      var qx = sh.rot % 2 === 0 ? x + w * 0.5 : x, qy = sh.rot < 2 ? y : y + h * 0.5;
+      circle(qx + w * 0.25, qy + h * 0.25, s * 0.24);
+      if (sh.rot === 3) ctx.fill(); else ctx.stroke();
+      return;
+    }
+    if (k === "quarter" || k === "quarterFill") {
+      var corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], p = corners[sh.rot];
+      var a0 = [0, 0.5, 1, 1.5][sh.rot] * Math.PI;
+      ctx.beginPath();
+      if (k === "quarterFill") { ctx.moveTo(p[0], p[1]); ctx.arc(p[0], p[1], s, a0, a0 + Math.PI / 2); ctx.closePath(); ctx.fill(); }
+      else { ctx.arc(p[0], p[1], s, a0, a0 + Math.PI / 2); ctx.stroke(); }
+      return;
+    }
+    if (k === "half") {
+      var mids = [[cx, y], [x + w, cy], [cx, y + h], [x, cy]], mm = mids[sh.rot], b0 = [0, 0.5, 1, 1.5][sh.rot] * Math.PI;
+      ctx.beginPath(); ctx.arc(mm[0], mm[1], R, b0, b0 + Math.PI); ctx.stroke();
+      return;
+    }
+    if (k === "split") {
+      ctx.beginPath();
+      if (w > h || sh.rot % 2 === 0) { ctx.moveTo(x, cy); ctx.lineTo(x + w, cy); }
+      if (w <= h && sh.rot % 2 === 1) { ctx.moveTo(cx, y); ctx.lineTo(cx, y + h); }
+      if (sh.rot === 3 && w === h) { ctx.moveTo(x, cy); ctx.lineTo(cx, cy); }
+      ctx.stroke();
+      return;
+    }
+    if (k === "triangle") {
+      ctx.beginPath();
+      if (sh.rot % 2 === 0) { ctx.moveTo(x, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y); }
+      else { ctx.moveTo(x, y + h); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h); }
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = BG; ctx.beginPath();
+      if (sh.rot % 2 === 0) { ctx.moveTo(x, y); ctx.lineTo(x + w, y + h); } else { ctx.moveTo(x, y + h); ctx.lineTo(x + w, y); }
+      ctx.stroke();
+      return;
+    }
+    if (k === "twoRings") {
+      var rr = s / 4;
+      if (sh.rot % 2 === 0) { circle(cx, y + rr, rr); ctx.stroke(); circle(cx, y + h - rr, rr); ctx.stroke(); }
+      else { circle(x + rr, cy, rr); ctx.stroke(); circle(x + w - rr, cy, rr); ctx.stroke(); }
+      return;
+    }
+    if (k === "twoRingsV") { circle(cx, y + h / 4, w / 2); ctx.stroke(); circle(cx, y + (3 * h) / 4, w / 2); ctx.stroke(); return; }
+    if (k === "pill" || k === "pillFill") {
+      var rad = h / 2;
+      ctx.beginPath();
+      if (sh.rot % 2 === 0) { ctx.moveTo(x + w, y); ctx.lineTo(x + rad, y); ctx.arc(x + rad, cy, rad, -Math.PI / 2, Math.PI / 2, true); ctx.lineTo(x + w, y + h); }
+      else { ctx.moveTo(x, y); ctx.lineTo(x + w - rad, y); ctx.arc(x + w - rad, cy, rad, -Math.PI / 2, Math.PI / 2); ctx.lineTo(x, y + h); }
+      if (k === "pillFill") { ctx.closePath(); ctx.fill(); } else ctx.stroke();
+      return;
+    }
+    if (k === "star8") { star8Path(cx, cy, R * 0.95, ang); ctx.fill(); return; }
+    if (k === "star8inv") { ctx.fillRect(x, y, w, h); ctx.fillStyle = BG; star8Path(cx, cy, R * 0.95, ang); ctx.fill(); return; }
+    if (k === "star8ring") { circle(cx, cy, R); ctx.stroke(); star8Path(cx, cy, R * 0.92, ang); ctx.fill(); return; }
+    if (k === "sparkle") { sparklePath(cx, cy, R * 0.95, ang); ctx.fill(); return; }
+    if (k === "star6") { star6(cx, cy, R * 0.8, ang); return; }
+  }
+
+  // 途中のコマを描く。p は 0（まだ）〜 1（完成）
+  function drawShapeAt(sh, x, y, w, h, p) {
+    if (p <= 0 || sh.kind === "empty") return;
+    if (p >= 1) { drawShape(sh, x, y, w, h, sh.ang); return; }
+    var cx = x + w / 2, cy = y + h / 2;
+    if (LINE[sh.kind] || (sh.kind === "dot" && sh.rot !== 3)) {
+      // 線は描き順どおりに伸ばす（どの図形もこの長さより短い）
+      var L = Math.PI * 2 * Math.max(w, h);
+      ctx.setLineDash([L * outCubic(p), L * 4]);
+      drawShape(sh, x, y, w, h, sh.ang);
+      ctx.setLineDash([]);
+      return;
+    }
+    // 塗りと星は中心から広がる。星は回りながら
+    var e = STAR[sh.kind] ? outBack(p) : outCubic(p);
+    ctx.save();
+    ctx.globalAlpha = clamp01(p * 2.5);
+    ctx.translate(cx, cy); ctx.scale(e, e); ctx.translate(-cx, -cy);
+    drawShape(sh, x, y, w, h, sh.ang + (STAR[sh.kind] ? (1 - outCubic(p)) * Math.PI / 2 : 0));
+    ctx.restore();
+  }
+
+  // ---- 模様を決める ----
+  window.setup = function (seed, W, H, opts) {
+    opts = opts || {};
+    var rnd = mulberry32(seed);
+    function rand(a, b) { return a + rnd() * (b - a); }
+    function pick(list) {
+      var total = 0, i;
+      for (i = 0; i < list.length; i++) total += list[i][1];
+      var x = rnd() * total;
+      for (i = 0; i < list.length; i++) { x -= list[i][1]; if (x <= 0) return list[i][0]; }
+      return list[0][0];
+    }
+    PW = W; PH = H;
+    canvas.width = PW; canvas.height = PH;
+    th = themeFor(opts.hour !== undefined ? opts.hour : new Date().getHours());
+    MOTION = opts.motion || null;
+    INK = th.ink; BG = th.panel;
+    var S1 = weighted(BASE_1, th), S2H = weighted(BASE_2H, th), S2V = weighted(BASE_2V, th);
+    var Q1 = quiet(S1), Q2H = quiet(S2H), Q2V = quiet(S2V);
+
+    // ロック画面は縦長（19.5:9）なので、9:16 の動画は左右が切れる。見える幅の中に額縁を置く
+    var visibleW = Math.min(PW, PH * (1170 / 2532));
+    var sideX = (PW - visibleW) / 2;
+    u = visibleW / 390;
+    lw = 1 * u;
+    var CLEAR_BOTTOM = 300 * u; // 時計・日付・ウィジェットのあたり（上から 300pt）
+    var m = Math.round(390 * 0.035 * u);
+    P = { x: sideX + m, y: m + 6 * u, w: visibleW - 2 * m, h: PH - 2 * m - 12 * u, n: 390 * 0.04 * u };
+    var S = P.w / 6.4;
+    var COLS = Math.ceil(P.w / S) + 1, ROWS = Math.ceil(P.h / S) + 1;
+    var OX = P.x + (P.w - COLS * S) / 2, OY = P.y + (P.h - ROWS * S) / 2;
+
+    cells = [];
+    var used = [], r, c;
+    for (r = 0; r < ROWS; r++) { used.push([]); for (c = 0; c < COLS; c++) used[r].push(false); }
+    for (r = 0; r < ROWS; r++) {
+      for (c = 0; c < COLS; c++) {
+        if (used[r][c]) continue;
+        var w = 1, h = 1, xr = rnd();
+        if (xr < 0.09 && c + 1 < COLS && !used[r][c + 1]) w = 2;
+        else if (xr < 0.16 && r + 1 < ROWS) h = 2;
+        for (var dr = 0; dr < h; dr++) for (var dc = 0; dc < w; dc++) used[r + dr][c + dc] = true;
+        var inClock = OY + r * S < CLEAR_BOTTOM;
+        var list = inClock ? (w === 2 ? Q2H : h === 2 ? Q2V : Q1) : (w === 2 ? S2H : h === 2 ? S2V : S1);
+        var sh = { kind: pick(list), rot: Math.floor(rnd() * 4), ang: rand(0, Math.PI / 4) };
+        // 上から下へ、波のように組み上がる（少しばらつかせる）
+        var delay = 0.9 * (r / ROWS) + 0.15 * (c / COLS) + rnd() * 0.25;
+        cells.push({ sh: sh, x: OX + c * S, y: OY + r * S, w: w * S, h: h * S, inClock: inClock, delay: delay, spin: (r + c) % 2 === 0 ? 1 : -1 });
+      }
+    }
+  };
+
+  // マスの枠が引かれてから、0.25 秒あとに中の図形が出る。どちらも 1 秒かける
+  var SHAPE_LAG = 0.25, DURATION = 1.0;
+  window.finishTime = function () {
+    var end = 0;
+    for (var i = 0; i < cells.length; i++) end = Math.max(end, cells[i].delay + SHAPE_LAG + DURATION);
+    return end;
+  };
+
+  // ---- 光の帯が通る動き（完成した模様のまま） ----
+  // 星が回る角度（形が同じに戻る角度）。8 本の星は長い角と短い角が交互なので 90 度
+  var SYM = { star8: Math.PI / 2, star8inv: Math.PI / 2, star8ring: Math.PI / 2, star6: Math.PI / 3, sparkle: Math.PI / 2 };
+  function hexToRgb(h) { return [parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)]; }
+  function mix(a, b, k) {
+    var A = hexToRgb(a), B = hexToRgb(b);
+    return "rgb(" + Math.round(A[0] + (B[0] - A[0]) * k) + "," + Math.round(A[1] + (B[1] - A[1]) * k) + "," + Math.round(A[2] + (B[2] - A[2]) * k) + ")";
+  }
+  function smooth(x) { x = clamp01(x); return x * x * (3 - 2 * x); }
+  // ゆっくり動き出し、目標を 15% ほど行きすぎてから戻る
+  function overshoot(x) {
+    x = clamp01(x);
+    var a = smooth(Math.min(1, x / 0.7));      // 0〜0.7: 0 → 1
+    var b = Math.sin(Math.min(1, x / 0.7) * Math.PI / 2); // 行きすぎの山
+    if (x <= 0.7) return a + 0.15 * Math.pow(b, 6) * a;
+    var k = (x - 0.7) / 0.3;                   // 0.7〜1: 1.15 → 1
+    return 1 + 0.15 * (1 - smooth(k));
+  }
+
+  function drawShimmer(t) {
+    var baseInk = th.ink;
+    // 帯の中心は画面の上の外から下の外まで動く（t = 0 と 1 では画面の外）
+    // ロック画面では 1 秒で通り過ぎるので、太めで明るくして目に入るようにする
+    var width = 0.2 * PH, band = -2.6 * width + t * (PH + 5.2 * width);
+    // "ripple" は時計のあたりから波紋のように星が回る（帯の代わりに、時計からの距離で進み具合を決める）
+    var RIPPLE = MOTION === "ripple";
+    var ox = PW / 2, oy = 170 * u, far = 0;
+    if (RIPPLE) {
+      far = Math.max(Math.hypot(P.x - ox, P.y + P.h - oy), Math.hypot(P.x + P.w - ox, P.y + P.h - oy));
+      band = -2.6 * width + t * (far + 5.2 * width);
+    }
+    var light = th.name === "dawn" ? "#5a3f20" : "#fff6e6";
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    ctx.fillStyle = th.outer; ctx.fillRect(0, 0, PW, PH);
+    ctx.save();
+    panelPath(); ctx.fillStyle = BG; ctx.fill(); ctx.clip();
+    for (var i = 0; i < cells.length; i++) {
+      var cl = cells[i], cy = cl.y + cl.h / 2, cx = cl.x + cl.w / 2;
+      var d = ((RIPPLE ? Math.hypot(cx - ox, cy - oy) : cy) - band) / width;
+      var g = Math.exp(-d * d * 1.4); // 帯の明るさ（0〜1）
+      if (g < 0.003) g = 0;
+      var passed = clamp01(0.5 - d * 0.22); // 帯が通り過ぎた割合（0 → 1）。ゆっくり回るよう広めにとる
+      // 星は少し回りすぎてから戻って止まる（0 と 1 ではぴったり 0 と 1）
+      var turn = overshoot(passed);
+      if (MOTION !== "shimmer") g = 0; // "stars" は光らせず、星が回るだけ
+      INK = g ? mix(baseInk, light, 0.85 * g) : baseInk;
+      lw = u * (1 + 2.2 * g);
+      // となりのマスどうしで回る向きを逆にする（市松模様）。歯車がかみ合うように見せる
+      var sh = cl.sh, ang = sh.ang + (SYM[sh.kind] ? cl.spin * SYM[sh.kind] * turn : 0);
+      ctx.save(); ctx.beginPath(); ctx.rect(cl.x, cl.y, cl.w, cl.h); ctx.clip();
+      if (g && (FILL[sh.kind] || STAR[sh.kind] || sh.kind === "dot")) {
+        // 塗りと星は少しふくらむ
+        var e = 1 + 0.08 * g;
+        ctx.translate(cx, cy); ctx.scale(e, e); ctx.translate(-cx, -cy);
+      }
+      drawShape(sh, cl.x, cl.y, cl.w, cl.h, ang);
+      ctx.restore();
+      ctx.globalAlpha = cl.inClock ? 0.5 : 1;
+      ctx.strokeStyle = INK; ctx.lineWidth = lw;
+      ctx.strokeRect(cl.x, cl.y, cl.w, cl.h);
+      ctx.globalAlpha = 1;
+    }
+    INK = baseInk; lw = u;
+    // 帯そのものの淡い光
+    var grad = ctx.createLinearGradient(0, band - width * 1.6, 0, band + width * 1.6);
+    var glow = th.name === "dawn" ? "rgba(176,138,87," : "rgba(255,240,210,";
+    grad.addColorStop(0, glow + "0)");
+    grad.addColorStop(0.5, glow + "0.16)");
+    grad.addColorStop(1, glow + "0)");
+    if (MOTION === "shimmer" && band > -width * 1.6 && band < PH + width * 1.6) { ctx.fillStyle = grad; ctx.fillRect(0, band - width * 1.6, PW, width * 3.2); }
+    ctx.restore();
+    ctx.globalAlpha = 0.35; ctx.strokeStyle = INK; ctx.lineWidth = lw;
+    panelPath(); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  window.drawFrame = function (time, skipExport) {
+    if (MOTION === "shimmer" || MOTION === "stars" || MOTION === "ripple") {
+      drawShimmer(clamp01(time));
+      return skipExport ? null : canvas.toDataURL("image/png");
+    }
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = th.outer;
+    ctx.fillRect(0, 0, PW, PH);
+    ctx.save();
+    panelPath(); ctx.fillStyle = BG; ctx.fill(); ctx.clip();
+    for (var i = 0; i < cells.length; i++) {
+      var cl = cells[i];
+      var pb = (time - cl.delay) / DURATION;
+      var ps = (time - cl.delay - SHAPE_LAG) / DURATION;
+      ctx.save(); ctx.beginPath(); ctx.rect(cl.x, cl.y, cl.w, cl.h); ctx.clip();
+      drawShapeAt(cl.sh, cl.x, cl.y, cl.w, cl.h, ps);
+      ctx.restore();
+      if (pb > 0) {
+        // マスの枠を左上から一筆で引く
+        var L = 2 * (cl.w + cl.h);
+        ctx.globalAlpha = cl.inClock ? 0.5 : 1;
+        ctx.strokeStyle = INK; ctx.lineWidth = lw;
+        if (pb < 1) ctx.setLineDash([L * outCubic(pb), L * 2]);
+        ctx.strokeRect(cl.x, cl.y, cl.w, cl.h);
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
+    }
+    ctx.restore();
+    // 額縁の線はゆっくり浮かび上がる
+    ctx.globalAlpha = 0.35 * clamp01(time / 1.2); ctx.strokeStyle = INK; ctx.lineWidth = lw;
+    panelPath(); ctx.stroke();
+    ctx.globalAlpha = 1;
+    return skipExport ? null : canvas.toDataURL("image/png");
+  };
+
+  // ブラウザで直接開いたときはループ再生（?hour=19 などで時間帯を変えられる）
+  if (!window.__RENDERING__) {
+    var q = /hour=(\d+)/.exec(location.search);
+    var mm = /motion=(\w+)/.exec(location.search);
+    var shimmer = !!mm || /shimmer/.test(location.search);
+    setup(Math.floor(Math.random() * 1e9), 1080, 1920, { hour: q ? Number(q[1]) : undefined, motion: mm ? mm[1] : shimmer ? "shimmer" : null });
+    var t0 = performance.now();
+    (function loop(now) {
+      var t = shimmer ? (((now - t0) / 1000) % 2) / 1.5 : ((now - t0) / 1000) % (finishTime() + 1.5);
+      drawFrame(t);
+      requestAnimationFrame(loop);
+    })(t0);
+  }
+})();
+</script>
+</body>
+</html>
