@@ -1,6 +1,7 @@
 // ロック画面の Live 壁紙で動く Live Photos を作る
 //   1. pattern.ts の HTML で、模様のアニメーションを 1080x1920・1 秒・60 コマの mp4 にする
 //   2. LivePhoto.createFromVideo で、静止画（ペアの印つき）と識別子を作ってもらう
+//      静止画は動画の最後のほう（完成した模様）から取る
 //   3. 動画だけ、ひな形の .mov（ロック画面で動いた Live Photos）のメタデータのトラック付きに作り直す
 //      （movbuild.ts。ひな形は最初の 1 回だけ写真から選んで保存する）
 
@@ -13,7 +14,8 @@ const WIDTH = 1080
 const HEIGHT = 1920
 const SECONDS = 1
 const FPS = 60
-const SPEED = 3 // 1 秒の動画に、アニメーション 3 秒分を入れる
+const FIT = 0.85 // 動画の 85% までに模様が組み上がり、残りは完成した模様のまま
+const STILL_TIME = 0.95 // 静止画（止まっているときに見える絵）の位置。完成した模様にする
 
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms))
@@ -65,7 +67,7 @@ async function encode(seed: number): Promise<Uint8Array> {
   try {
     await c.loadHTML(HTML)
     await sleep(300)
-    await c.evaluateJavaScript(`return encodeVideo(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS}, { scale: ${SPEED} })`)
+    await c.evaluateJavaScript(`return encodeVideo(${seed}, ${WIDTH}, ${HEIGHT}, ${SECONDS}, ${FPS}, { fit: ${FIT} })`)
     const t0 = Date.now()
     let raw: any = null
     while (!raw && Date.now() - t0 < 60000) {
@@ -80,7 +82,7 @@ async function encode(seed: number): Promise<Uint8Array> {
   }
 }
 
-export type LiveResult = { seed: number; imagePath: string; videoPath: string; livePhoto: any }
+export type LiveResult = { seed: number; imagePath: string; videoPath: string; stillTime: number; livePhoto: any }
 
 // Live Photos を 1 つ作る（写真への保存はしない）
 export async function makeLive(seed = Math.floor(Math.random() * 0x100000000)): Promise<LiveResult> {
@@ -91,10 +93,11 @@ export async function makeLive(seed = Math.floor(Math.random() * 0x100000000)): 
   const mp4 = await encode(seed)
   const mp4Path = `${G.FileManager.temporaryDirectory}/live-wallpaper.mp4`
   await writeBytes(mp4Path, mp4)
-  const lp = await G.LivePhoto.createFromVideo({ videoPath: mp4Path })
-  const built = buildLiveMov(template, mp4, lp.assetIdentifier)
+  const lp = await G.LivePhoto.createFromVideo({ videoPath: mp4Path, stillTime: STILL_TIME })
+  const stillTime = typeof lp.stillTime === "number" ? lp.stillTime : STILL_TIME
+  const built = buildLiveMov(template, mp4, lp.assetIdentifier, stillTime)
   await writeBytes(lp.videoPath, built.bytes)
-  return { seed, imagePath: lp.imagePath, videoPath: lp.videoPath, livePhoto: lp }
+  return { seed, imagePath: lp.imagePath, videoPath: lp.videoPath, stillTime, livePhoto: lp }
 }
 
 // 作って写真に保存する

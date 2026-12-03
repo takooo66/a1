@@ -38,6 +38,7 @@ async function run() {
     const r = await makeAndSave()
     lines.push(`写真に保存しました（${((Date.now() - t0) / 1000).toFixed(1)}秒）`)
     lines.push(`模様の番号: ${r.seed}`)
+    lines.push(`静止画の位置: ${r.stillTime} 秒（0.9 秒くらいなら完成した模様）`)
     lines.push("写真アプリの一番新しい写真を、ロック画面の Live 壁紙にできます")
   } catch (e: any) {
     lines.push(`エラー: ${e?.message ?? e}`)

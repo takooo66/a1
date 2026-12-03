@@ -171,12 +171,34 @@ function rewriteIdentifier(b: Uint8Array, meta: Box, identifier: string): Uint8A
   return makeBox("meta", concat([head, ...parts]))
 }
 
-export type BuildInfo = { templateTracks: string[]; videoTrackId: number; durationSeconds: number }
+// still-image-time のトラックなら、編集リストの「空白」の長さを変えて、サンプルの位置を at（ムービーの時間単位）へ動かす
+// 空白（media_time = -1）→ 中身 1 サンプル、という 2 つの並びのときだけ書き換える
+function setStillTime(trak: Uint8Array, at: number, movieDuration: number) {
+  const stsd = path(trak, { type: "trak", start: 0, size: trak.length, header: 8 }, ["mdia", "minf", "stbl", "stsd"])
+  if (!stsd) return
+  let text = ""
+  for (let i = stsd.start; i < stsd.start + stsd.size; i++) text += String.fromCharCode(trak[i])
+  if (!text.includes("still-image-time")) return
+  const elst = path(trak, { type: "trak", start: 0, size: trak.length, header: 8 }, ["edts", "elst"])
+  if (!elst || trak[elst.start + 8] !== 0 || u32(trak, elst.start + 12) !== 2) return
+  const e0 = elst.start + 16
+  const e1 = e0 + 12
+  if (u32(trak, e0 + 4) !== 0xffffffff) return
+  const len = u32(trak, e1)
+  const v = Math.max(0, Math.min(at, movieDuration - len))
+  setU32(trak, e0, v)
+  // tkhd の長さ（空白＋中身）も合わせる
+  const tkhd = find(children(trak, 8, trak.length), "tkhd")
+  if (tkhd && trak[tkhd.start + 8] === 0) setU32(trak, tkhd.start + 8 + 20, v + len)
+}
+
+export type BuildInfo ={ templateTracks: string[]; videoTrackId: number; durationSeconds: number }
 
 // template: ロック画面で動いた Live Photos の .mov
 // video: 自分で作った動画（mp4、映像トラック 1 本）
 // identifier: 静止画の makerApple 17 と同じ文字列
-export function buildLiveMov(template: Uint8Array, video: Uint8Array, identifier: string): { bytes: Uint8Array; info: BuildInfo } {
+// stillTime（秒）を渡すと、静止画の位置（still-image-time）をそこへ動かす
+export function buildLiveMov(template: Uint8Array, video: Uint8Array, identifier: string, stillTime?: number): { bytes: Uint8Array; info: BuildInfo } {
   const tTop = children(template, 0, template.length)
   const vTop = children(video, 0, video.length)
   const tMoov = find(tTop, "moov")
@@ -264,7 +286,9 @@ export function buildLiveMov(template: Uint8Array, video: Uint8Array, identifier
         if (!videoPlaced) moovParts.push(newVideo)
         videoPlaced = true
       } else {
-        moovParts.push(remapTrak(template, k, tMapper))
+        const trak = remapTrak(template, k, tMapper)
+        if (stillTime !== undefined) setStillTime(trak, Math.round(stillTime * tScale), movieDuration)
+        moovParts.push(trak)
       }
       continue
     }

@@ -2117,6 +2117,17 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
     }
   }
 
+  // すべてのタイルが組み上がり終わる時刻（秒）
+  window.finishTime = function () {
+    var end = 0;
+    for (var i = 0; i < tiles.length; i++) {
+      var t = tiles[i], extra = 0.3; // 2 つ目の図形は最大 0.3 遅れて始まる
+      if (t.subs) for (var j = 0; j < t.subs.length; j++) extra = Math.max(extra, t.subs[j].delay);
+      end = Math.max(end, t.delay + 1 + extra);
+    }
+    return end;
+  };
+
   window.setup = function (seed, w, h) {
     W = w; H = h;
     canvas.width = W; canvas.height = H;
@@ -2172,6 +2183,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
   // リアルタイムの録画と違い、描画が間引かれてもコマが抜けない
   // 結果は window.__recResult に入る
   // opts.scale: 動画 1 秒あたりに進めるアニメーションの秒数（既定 1）
+  // opts.fit: 0〜1 の数。動画のこの割合までに組み上がりが終わるように scale を決める（後ろは完成した模様のまま）
   // opts.hevc: true なら HEVC（H.265）を先に試す
   window.encodeVideo = function (seed, w, h, seconds, fps, opts) {
     opts = opts || {};
@@ -2182,6 +2194,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         if (typeof VideoEncoder === "undefined") throw new Error("VideoEncoder がありません");
         if (typeof Mp4Muxer === "undefined") throw new Error("mp4-muxer がありません");
         setup(seed, w, h);
+        if (opts.fit) scale = finishTime() / (seconds * opts.fit);
         var avc = ["avc1.640033", "avc1.4d0033", "avc1.42003e", "avc1.640028"];
         var hevc = ["hvc1.1.6.L123.B0", "hev1.1.6.L123.B0", "hvc1.1.6.L120.90", "hvc1.1.6.L150.90"];
         var codecs = opts.hevc ? hevc.concat(avc) : avc;
@@ -2219,7 +2232,7 @@ if (typeof module === "object" && typeof module.exports === "object") Object.ass
         drawFrame(seconds * scale, true);
         var still = canvas.toDataURL("image/png").split(",")[1];
         var b64 = await blobToBase64(new Blob([buf], { type: "video/mp4" }));
-        window.__recResult = JSON.stringify({ ok: true, mime: "video/mp4; " + config.codec, size: buf.byteLength, frames: total, video: b64, still: still });
+        window.__recResult = JSON.stringify({ ok: true, scale: scale, mime: "video/mp4; " + config.codec, size: buf.byteLength, frames: total, video: b64, still: still });
       } catch (e) {
         window.__recResult = JSON.stringify({ ok: false, error: String(e && e.message || e) });
       }
