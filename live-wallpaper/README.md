@@ -43,3 +43,9 @@
 
 - `LivePhoto` に `createFromVideo` と `from` がある。`ImageIO` に `readMetadata` / `writeImage`、`AVAssetWriter` もある。
 - 第3弾で、録画 → `LivePhoto.createFromVideo` → `Photos.saveLivePhoto` を、書き方を変えながら試す。
+
+## 第3回の調査
+
+- `LivePhoto.createFromVideo({ videoPath })` で Live Photos ができた（約30秒。動画を作り直している）。結果は assetIdentifier, duration, height, imagePath, reencoded, stillTime, videoPath, width。
+- `Photos.saveLivePhoto(LivePhoto)` で写真に保存できた。
+- ただし、ロック画面の Live 壁紙としては使えなかった。intoLive で作ったものとの違い（動画のメタデータ）を第4弾で調べる。

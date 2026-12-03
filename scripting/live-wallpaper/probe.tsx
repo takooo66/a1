@@ -1,5 +1,5 @@
-// 調査用スクリプト（第3弾）: 録画 → LivePhoto.createFromVideo / LivePhoto.from → 写真に保存
-// 書き方を何通りか試し、結果を一覧で表示してクリップボードにもコピーする
+// 調査用スクリプト（第4弾）: 録画 → LivePhoto.createFromVideo → 中身の情報（メタデータ）を書き出す
+// 写真への保存はしない。結果は一覧で表示してクリップボードにもコピーする
 
 import * as S from "scripting"
 import { HTML } from "./pattern"
@@ -94,44 +94,59 @@ async function probe(): Promise<Row[]> {
     return info
   })
 
-  // LivePhoto を作る（書き方を順に試す）
-  const attempts: [string, () => any][] = [
-    ["createFromVideo(動画パス)", () => G.LivePhoto.createFromVideo(videoPath)],
-    ["createFromVideo({ videoPath })", () => G.LivePhoto.createFromVideo({ videoPath })],
-    ["createFromVideo({ path })", () => G.LivePhoto.createFromVideo({ path: videoPath })],
-    ["from({ imagePath, videoPath })", () => G.LivePhoto.from({ imagePath, videoPath })],
-    ["from(画像パス, 動画パス)", () => G.LivePhoto.from(imagePath, videoPath)],
-  ]
-  let live: any
-  for (const [label, fn] of attempts) {
-    const r = await step(rows, `LivePhoto.${label}`, fn)
-    if (r.ok && r.value) { live = r.value; break }
-  }
-  if (!live) return rows
+  // LivePhoto を作る（第3弾で動いた書き方）
+  const r = await step(rows, "LivePhoto.createFromVideo({ videoPath })", () => G.LivePhoto.createFromVideo({ videoPath }))
+  if (!r.ok || !r.value) return rows
+  const live = r.value
+  rows.push({
+    label: "LivePhoto の値",
+    value: JSON.stringify({
+      width: live.width, height: live.height, duration: live.duration, stillTime: live.stillTime,
+      reencoded: live.reencoded, assetIdentifier: live.assetIdentifier,
+      image: String(live.imagePath).split("/").pop(), video: String(live.videoPath).split("/").pop(),
+    }),
+  })
 
-  // 写真に保存（書き方を順に試す）
-  const saves: [string, () => any][] = [
-    ["saveLivePhoto(LivePhoto)", () => G.Photos.saveLivePhoto(live)],
-    ["saveLivePhoto({ livePhoto })", () => G.Photos.saveLivePhoto({ livePhoto: live })],
-  ]
-  // LivePhoto にファイルの場所が入っていれば、それでも試す
-  const ip = live.imagePath ?? live.photoPath ?? live.image
-  const vp = live.videoPath ?? live.pairedVideoPath ?? live.video
-  if (typeof ip === "string" && typeof vp === "string") {
-    saves.push(["saveLivePhoto({ imagePath, videoPath })（LivePhoto の中のパス）", () => G.Photos.saveLivePhoto({ imagePath: ip, videoPath: vp })])
-  }
-  for (const [label, fn] of saves) {
-    const r = await step(rows, label, fn)
-    if (r.ok && r.value !== false) break
-  }
+  // 動画（.mov）に入っているメタデータ
+  await step(rows, "動画のメタデータ", async () => {
+    const a = new G.AVAsset(live.videoPath)
+    const meta = await a.loadMetadata()
+    const tracks = await a.loadTracks()
+    const out: any = {
+      metadata: (meta ?? []).map((m: any) => {
+        const o: any = {}
+        for (const k of members(m)) {
+          try { const v = m[k]; if (typeof v !== "function") o[k] = v } catch {}
+        }
+        return o
+      }),
+      tracks: [],
+    }
+    for (const t of tracks ?? []) {
+      const info: any = { type: t.mediaType }
+      try { info.size = await t.loadNaturalSize() } catch {}
+      try { info.fps = await t.loadNominalFrameRate() } catch {}
+      out.tracks.push(info)
+    }
+    try { a.dispose() } catch {}
+    rows.push({ label: "動画のメタデータ（全文）", value: JSON.stringify(out) })
+    return `${out.metadata.length} 件、トラック ${out.tracks.length} 本`
+  })
+
+  // 静止画に入っているメタデータ
+  await step(rows, "静止画のメタデータ", async () => {
+    const md = await G.ImageIO.readMetadata(live.imagePath)
+    rows.push({ label: "静止画のメタデータ（全文）", value: JSON.stringify(md) })
+    return "OK"
+  })
   return rows
 }
 
 function ResultView({ rows }: { rows: Row[] }) {
   return (
     <NavigationStack>
-      <List navigationTitle="Live 調査 3">
-        <Section footer={<Text>この内容はクリップボードにコピー済みです。写真アプリに LIVE の写真が増えたかも確認してください。</Text>}>
+      <List navigationTitle="Live 調査 4">
+        <Section footer={<Text>この内容はクリップボードにコピー済みです</Text>}>
           {rows.map((r) => (
             <Text font="footnote">{`${r.label}: ${r.value}`}</Text>
           ))}
