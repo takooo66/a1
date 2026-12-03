@@ -1,6 +1,7 @@
-// 調査用スクリプト（第6弾）
+// 調査用スクリプト（第7弾）
 // ロック画面で動いた Live Photos（intoLive で作ったもの）を選んでもらい、
-// 動画と静止画のメタデータを全部書き出す。自分で作ったものと比べるため
+// 動画と静止画の中身を全部書き出す。自分で作ったものと比べるため
+// 第6弾で、Photos.pick の結果に videoPath / imagePath が直接入っていると分かった
 
 import * as S from "scripting"
 
@@ -25,11 +26,11 @@ function members(obj: any): string[] {
 function show(v: any): string {
   if (v === undefined) return "undefined"
   if (v === null) return "null"
-  if (typeof v !== "object") return `${typeof v} ${String(v).slice(0, 120)}`
+  if (typeof v !== "object") return `${typeof v} ${String(v).slice(0, 3000)}`
   let json = ""
   try { json = JSON.stringify(v).slice(0, 300) } catch {}
   const arr = Array.isArray(v) ? ` 配列(${v.length})` : ""
-  return `object${arr} [${members(v).join(", ")}] ${json}`
+  return `object${arr} [${Array.isArray(v) ? "" : members(v).join(", ")}] ${json}`
 }
 
 async function step(rows: Row[], label: string, fn: () => any): Promise<{ ok: boolean; value?: any }> {
@@ -84,54 +85,95 @@ async function dumpVideo(rows: Row[], label: string, path: string) {
   }
 }
 
+// ---- バイト列を調べる道具 ----
+function bytesOf(x: any): Uint8Array {
+  if (x instanceof Uint8Array) return x
+  if (x instanceof ArrayBuffer) return new Uint8Array(x)
+  if (Array.isArray(x)) return Uint8Array.from(x)
+  if (x && typeof x.length === "number") return Uint8Array.from(x as ArrayLike<number>)
+  throw new Error("バイト列ではない: " + show(x))
+}
+
+function hex(b: Uint8Array): string {
+  return [...b].map((v) => v.toString(16).padStart(2, "0")).join("")
+}
+
+function head(x: any): string {
+  const b = bytesOf(x)
+  return `${b.length} バイト / 先頭 ${hex(b.subarray(0, 16))} / ${String.fromCharCode(...b.subarray(4, 12))}`
+}
+
+const CONTAINERS = new Set(["moov", "trak", "mdia", "minf", "stbl", "udta", "edts", "dinf", "meta", "ilst", "tref"])
+
+// MOV のボックス構造を、大事な値と一緒に書き出す
+function boxTree(x: any): string {
+  const b = bytesOf(x)
+  const u32 = (o: number) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0
+  const cc = (o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3])
+  const out: string[] = [`全体 ${b.length} バイト`]
+  const walk = (from: number, to: number, depth: number, parent: string) => {
+    let o = from
+    while (o + 8 <= to && out.length < 400) {
+      let size = u32(o)
+      let hdr = 8
+      if (size === 1) { size = u32(o + 12); hdr = 16 } else if (size === 0) size = to - o
+      if (size < 8 || o + size > to) { out.push(`${"  ".repeat(depth)}?? @${o}`); break }
+      const t = cc(o + 4)
+      let extra = ""
+      if (t === "ftyp") extra = " " + cc(o + 8) + " " + Array.from({ length: Math.max(0, (size - 16) / 4) }, (_, i) => cc(o + 16 + i * 4)).join(",")
+      if (t === "keys") {
+        const n = u32(o + 12)
+        let k = o + 16
+        const names: string[] = []
+        for (let i = 0; i < n && k < o + size; i++) { const s = u32(k); names.push(new TextDecoder().decode(b.subarray(k + 8, k + s))); k += s }
+        extra = " " + names.join(" | ")
+      }
+      if (parent === "ilst" && cc(o + 12) === "data") {
+        // ilst の中身: 型と値
+        const type = u32(o + 16)
+        const val = b.subarray(o + 24, o + size)
+        extra = ` 型${type} ` + (type === 1 ? new TextDecoder().decode(val) : hex(val))
+      }
+      if (t === "hdlr") extra = " " + cc(o + 16)
+      if (t === "stsd") extra = " " + cc(o + 20)
+      if (t === "tkhd") extra = ` w=${u32(o + size - 8) / 65536} h=${u32(o + size - 4) / 65536}`
+      if (t === "mvhd" || t === "mdhd") extra = b[o + 8] === 0 ? ` scale=${u32(o + 20)} dur=${u32(o + 24)}` : " v1"
+      if (t === "stts") extra = ` n=${u32(o + 12)} ` + Array.from({ length: Math.min(u32(o + 12), 4) }, (_, i) => `${u32(o + 16 + i * 8)}x${u32(o + 20 + i * 8)}`).join(",")
+      if (t === "stsz") extra = ` count=${u32(o + 16)}`
+      if (t === "elst") extra = " " + hex(b.subarray(o + 8, o + size))
+      if (t === "stsd" && size < 400) extra += " " + hex(b.subarray(o + 16, o + size)).slice(0, 600)
+      out.push(`${"  ".repeat(depth)}${t} ${size}${extra}`)
+      if (CONTAINERS.has(t) && parent !== "ilst") {
+        let start = o + hdr
+        if (t === "meta") { const f = cc(o + hdr + 4); if (f !== "hdlr" && f !== "keys") start += 4 }
+        walk(start, o + size, depth + 1, t)
+      }
+      o += size
+    }
+  }
+  walk(0, b.length, 0, "")
+  return out.join("\n")
+}
+
 async function probe(): Promise<Row[]> {
   const rows: Row[] = []
 
-  // 1. わざと空で呼んで、必要な引数をエラーメッセージから探る（何も作られない）
-  await step(rows, "ヒント: LivePhoto.from()", () => G.LivePhoto.from())
-  await step(rows, "ヒント: LivePhoto.from({})", () => G.LivePhoto.from({}))
-  await step(rows, "ヒント: Photos.fetchAssets({})", () => G.Photos.fetchAssets({}))
-
-  // 2. 写真を 1 枚選んでもらう
+  // 1. 写真を 1 枚選んでもらう
   await G.Dialog?.alert?.({ title: "写真を選んでください", message: "ロック画面で動いた Live Photos（intoLive で作ったもの）を 1 枚選んでください" })
-  let picked: any
-  for (const [label, fn] of [
-    ["Photos.pick({ mode: \"livePhotos\", limit: 1 })", () => G.Photos.pick({ mode: "livePhotos", limit: 1 })],
-    ["Photos.pick()", () => G.Photos.pick()],
-    ["Photos.pickPhotos(1)", () => G.Photos.pickPhotos(1)],
-  ] as [string, () => any][]) {
-    const r = await step(rows, label, fn)
-    if (r.ok && r.value && (!Array.isArray(r.value) || r.value.length)) { picked = r.value; break }
-  }
-  if (!picked) return rows
-  const one = Array.isArray(picked) ? picked[0] : picked
-  rows.push({ label: "選んだもの", value: show(one) })
+  const r = await step(rows, "Photos.pick({ mode: \"livePhotos\", limit: 1 })", () => G.Photos.pick({ mode: "livePhotos", limit: 1 }))
+  const one = Array.isArray(r.value) ? r.value[0] : r.value
+  if (!one) return rows
 
-  // 3. 選んだものから LivePhoto を取り出す（書き方を順に試す）
-  const id = one?.assetIdentifier ?? one?.localIdentifier ?? one?.identifier
-  const tries: [string, () => any][] = [
-    ["LivePhoto.from(選んだもの)", () => G.LivePhoto.from(one)],
-    ["LivePhoto.from({ pickerResult })", () => G.LivePhoto.from({ pickerResult: one })],
-    ["LivePhoto.from({ result })", () => G.LivePhoto.from({ result: one })],
-  ]
-  if (id) {
-    tries.push(["LivePhoto.from(識別子)", () => G.LivePhoto.from(id)])
-    tries.push(["LivePhoto.from({ assetIdentifier })", () => G.LivePhoto.from({ assetIdentifier: id })])
-    tries.push(["LivePhoto.from({ localIdentifier })", () => G.LivePhoto.from({ localIdentifier: id })])
+  // 2. 選んだものに入っているファイルをそのまま調べる
+  for (const k of ["videoPath", "imagePath"]) rows.push({ label: k, value: String(one?.[k]) })
+  await step(rows, "livePhoto の中身", () => one?.livePhoto)
+  if (typeof one?.videoPath === "string") {
+    await step(rows, "動画のボックス構造", async () => boxTree(await G.FileManager.readAsBytes(one.videoPath)))
+    try { await dumpVideo(rows, "動画", one.videoPath) } catch (e: any) { rows.push({ label: "動画", value: `失敗 ${e?.message ?? e}` }) }
   }
-  if (one?.itemProvider) tries.push(["LivePhoto.from(itemProvider)", () => G.LivePhoto.from(one.itemProvider)])
-  let live: any
-  for (const [label, fn] of tries) {
-    const r = await step(rows, label, fn)
-    if (r.ok && r.value) { live = r.value; break }
-  }
-  if (!live) return rows
-  rows.push({ label: "LivePhoto の値", value: show(live) })
-
-  // 4. 中身を書き出す
-  if (typeof live.videoPath === "string") await dumpVideo(rows, "動画", live.videoPath)
-  if (typeof live.imagePath === "string") {
-    await step(rows, "静止画のメタデータ", async () => JSON.stringify(await G.ImageIO.readMetadata(live.imagePath)))
+  if (typeof one?.imagePath === "string") {
+    await step(rows, "静止画の先頭バイト", async () => head(await G.FileManager.readAsBytes(one.imagePath)))
+    await step(rows, "静止画のメタデータ", async () => JSON.stringify(await G.ImageIO.readMetadata(one.imagePath)))
   }
   return rows
 }
@@ -139,7 +181,7 @@ async function probe(): Promise<Row[]> {
 function ResultView({ rows }: { rows: Row[] }) {
   return (
     <NavigationStack>
-      <List navigationTitle="Live 調査 6">
+      <List navigationTitle="Live 調査 7">
         <Section footer={<Text>この内容はクリップボードにコピー済みです</Text>}>
           {rows.map((r) => (
             <Text font="footnote">{`${r.label}: ${r.value}`}</Text>
