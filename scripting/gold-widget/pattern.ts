@@ -76,7 +76,7 @@ export type Star = {
 }
 
 // 1 周する秒数。星は種類ごとに少しずらす（軽い形は速く、重い形はゆっくり）
-export const PERIOD = { sparkle: 8, star8: 10, star6: 13, twoRings: 16, dot: 24 }
+export const PERIOD = { sparkle: 12, star8: 15, star6: 20, twoRings: 24, dot: 36 }
 
 export type Drawing = {
   theme: Theme
