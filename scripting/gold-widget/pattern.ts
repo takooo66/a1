@@ -470,7 +470,13 @@ function addBigRing(d: Drawing, cx: number, cy: number, s: number, ang: number, 
 
 // ---- またたく星くず（空いているマスに、小さな点がふわっと明るくなったり消えたりする） ----
 export const STARDUST_MAX = 9 // 1 つのウィジェットに入れる数の上限
-const TWINKLE = [0.12, 0.12, 0.15, 0.25, 0.45, 0.75, 1, 0.75, 0.45, 0.25, 0.15, 0.12, 0.12, 0.12]
+// 1 周のコマごとの濃さ。半分はじっと暗いまま、残りでゆっくり明るくなって消える
+const TWINKLE = [
+  0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12,
+  0.16, 0.26, 0.42, 0.62, 0.84, 1, 0.84, 0.62, 0.42, 0.26, 0.16, 0.12,
+]
+// 1 周の秒数（星くずごとに、この範囲でばらす）
+export const TWINKLE_SECONDS = [9, 15]
 
 function addStardust(d: Drawing, x: number, y: number, w: number, h: number, rot: number, ang: number) {
   // rot と ang（このマスの乱数）から、入れるかどうか・場所・速さを決める
@@ -487,7 +493,7 @@ function addStardust(d: Drawing, x: number, y: number, w: number, h: number, rot
     const dot: Cmd[] = [{ t: "C", cx: box / 2, cy: box / 2, r }]
     d.stars.push({
       x: px, y: py, size: box, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
-      frames: TWINKLE.map(() => dot), frameOpacity, frameDuration: 3 + ((u * 17 + i * 3) % 1) * 3,
+      frames: TWINKLE.map(() => dot), frameOpacity, frameDuration: TWINKLE_SECONDS[0] + ((u * 17 + i * 3) % 1) * (TWINKLE_SECONDS[1] - TWINKLE_SECONDS[0]),
     })
     d.stardust++
   }
