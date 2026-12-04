@@ -125,6 +125,7 @@ export type Drawing = {
   stars: Star[]
   lineWidth: number
   stardust: number // 入れた星くずの数
+  dividers: number // 入れた飾り罫の数
 }
 
 const STAR: Record<string, number> = { star8: 1, star8inv: 1, star8ring: 1, star6: 1, sparkle: 1 }
@@ -137,7 +138,7 @@ const BASE_1: W = [
   ["star8", 1.2], ["star8inv", 0.8], ["star8ring", 0.8], ["star6", 1.2], ["sparkle", 1.2],
   ["twoRings", 1.5], ["discInv", 0.8], ["pendant", 3],
 ]
-const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3]]
+const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3], ["divider", 2]]
 const BASE_2V: W = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3], ["pendant", 2.5]]
 // 4 マス分の大きな図形（ほとんどは大きな輪。衛星の点も回る）
 // bigRing: 大きな輪の中に、点線の輪・小さな輪・まん中の星が入れ子になって、それぞれの速さで回る
@@ -257,7 +258,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
   const d: Drawing = {
     theme: th, width, height,
     panel: panelPath(P.x, P.y, P.w, P.h, P.n),
-    fills: [], strokes: [], bgStrokes: [], grid: [], stars: [], stardust: 0,
+    fills: [], strokes: [], bgStrokes: [], grid: [], stars: [], stardust: 0, dividers: 0,
     lineWidth: 1,
   }
   const used: boolean[][] = []
@@ -351,17 +352,29 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
     }
     case "split": {
       // 線がマスの中をゆっくり行き来する（横線は上下、縦線は左右）。マスの外は切る
-      const lines: Cmd[] = []
+      // 線の両端は枠から少し離して、小さな玉で終わらせる
+      const lines: Cmd[] = [], beads: Cmd[] = []
+      const e = BEAD.inset, br = BEAD.r
+      const seg = (x1: number, y1: number, x2: number, y2: number, bead1: boolean, bead2: boolean) => {
+        lines.push({ t: "M", x: x1, y: y1 }, { t: "L", x: x2, y: y2 })
+        if (bead1) beads.push({ t: "C", cx: x1, cy: y1, r: br })
+        if (bead2) beads.push({ t: "C", cx: x2, cy: y2, r: br })
+      }
       const horizontal = w > h || rot % 2 === 0
-      if (horizontal) lines.push({ t: "M", x: 0, y: h / 2 }, { t: "L", x: w, y: h / 2 })
-      if (w <= h && rot % 2 === 1) lines.push({ t: "M", x: w / 2, y: 0 }, { t: "L", x: w / 2, y: h })
-      if (rot === 3 && w === h) lines.push({ t: "M", x: 0, y: h / 2 }, { t: "L", x: w / 2, y: h / 2 })
+      if (horizontal) seg(e, h / 2, w - e, h / 2, true, true)
+      if (w <= h && rot % 2 === 1) seg(w / 2, e, w / 2, h - e, true, true)
+      if (rot === 3 && w === h) seg(e, h / 2, w / 2, h / 2, true, false) // 縦線につながる側には玉を付けない
       d.stars.push({
-        x: cx, y: cy, size: s, w, h, fill: [], stroke: lines, strokeWidth: d.lineWidth, color: "ink", spin, period: 0, clip: true, chrome: false,
+        x: cx, y: cy, size: s, w, h, fill: beads, stroke: lines, strokeWidth: d.lineWidth, color: "ink", spin, period: 0, clip: true, chrome: false,
         swing: { axis: horizontal ? "y" : "x", distance: (horizontal ? h : w) * 0.3, duration: SWING[spin > 0 ? 0 : 1] },
       })
       return
     }
+    case "divider":
+      // 飾り罫は 1 枚に 1 本まで。2 本目からはふつうの線にする
+      if (d.dividers >= DIVIDER_MAX) return addShape(d, "split", 0, ang, x, y, w, h, spin, rnd)
+      addDivider(d, x, y, w, h, rnd)
+      return
     case "triangle":
       if (rot % 2 === 0) {
         F.push({ t: "M", x, y }, { t: "L", x: x + w, y: y + h }, { t: "L", x: x + w, y }, { t: "Z" })
@@ -545,6 +558,39 @@ function addPendants(d: Drawing, x: number, y: number, w: number, h: number, rnd
       frameDuration: duration,
     })
   }
+}
+
+// ---- 線の先の玉 ----
+export const BEAD = { inset: 3, r: 1.3 }
+
+// ---- 飾り罫（真ん中に十字のきらめき、両側へ細くなって消えていく線。線は止めて、きらめきだけまたたく） ----
+export const DIVIDER_MAX = 1
+
+function addDivider(d: Drawing, x: number, y: number, w: number, h: number, rnd: () => number) {
+  d.dividers++
+  const cx = x + w / 2, cy = y + h / 2
+  const e = 5, g = 10, t = 1.5 // 端の余白・真ん中のすきま・いちばん太いところの太さ
+  // 左右の線（真ん中寄りが太く、外へ行くほど細くなって消える）
+  d.fills.push(
+    { t: "M", x: x + e, y: cy }, { t: "L", x: cx - g, y: cy - t / 2 }, { t: "L", x: cx - g, y: cy + t / 2 }, { t: "Z" },
+    { t: "M", x: x + w - e, y: cy }, { t: "L", x: cx + g, y: cy - t / 2 }, { t: "L", x: cx + g, y: cy + t / 2 }, { t: "Z" },
+  )
+  // 線の途中の小さな玉
+  for (const k of [0.45, 0.7]) {
+    const off = g + (w / 2 - g - e) * k
+    const r = k < 0.5 ? 1.2 : 0.9
+    d.fills.push({ t: "C", cx: cx - off, cy, r }, { t: "C", cx: cx + off, cy, r })
+  }
+  // 真ん中のきらめき（ずっと見えるように、暗いときも半分の濃さは残す）
+  const box = 22
+  const shift = Math.floor(rnd() * TWINKLE.length)
+  const cross = hairCross(box / 2, box / 2, 7)
+  d.stars.push({
+    x: cx, y: cy, size: box, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
+    frames: TWINKLE.map(() => cross),
+    frameOpacity: TWINKLE.map((_, k) => 0.5 + 0.5 * TWINKLE[(k + shift) % TWINKLE.length]),
+    frameDuration: TWINKLE_SECONDS[0] + rnd() * (TWINKLE_SECONDS[1] - TWINKLE_SECONDS[0]),
+  })
 }
 
 // ---- またたく星くず（空いているマスに、十字のきらめきがふわっと明るくなったり消えたりする） ----
