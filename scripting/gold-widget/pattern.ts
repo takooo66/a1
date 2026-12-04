@@ -134,10 +134,10 @@ const BASE_1: W = [
   ["empty", 16], ["ring", 5], ["disc", 1.5], ["quarter", 4], ["quarterFill", 1.2],
   ["half", 3], ["dot", 2], ["split", 4], ["fill", 1.2], ["triangle", 1],
   ["star8", 1.2], ["star8inv", 0.8], ["star8ring", 0.8], ["star6", 1.2], ["sparkle", 1.2],
-  ["twoRings", 1.5], ["discInv", 0.8],
+  ["twoRings", 1.5], ["discInv", 0.8], ["pendant", 3],
 ]
 const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3]]
-const BASE_2V: W = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3]]
+const BASE_2V: W = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3], ["pendant", 2.5]]
 // 4 マス分の大きな図形（ほとんどは大きな輪。衛星の点も回る）
 // bigRing: 大きな輪の中に、点線の輪・小さな輪・まん中の星が入れ子になって、それぞれの速さで回る
 const BASE_BIG: W = [["bigRing", 5], ["star8ring", 1], ["twoRings", 0.6]]
@@ -273,7 +273,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     for (let c = 0; c < COLS; c++) {
       if (big && r === big.r && c === big.c) {
         const x = OX + c * S, y = OY + r * S
-        addShape(d, pick(BASE_BIG), Math.floor(rnd() * 4), rnd() * (PI / 4), x, y, 2 * S, 2 * S, (r + c) % 2 === 0 ? 1 : -1)
+        addShape(d, pick(BASE_BIG), Math.floor(rnd() * 4), rnd() * (PI / 4), x, y, 2 * S, 2 * S, (r + c) % 2 === 0 ? 1 : -1, rnd)
         d.grid.push({ t: "R", x, y, w: 2 * S, h: 2 * S })
         continue
       }
@@ -288,19 +288,22 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       const rot = Math.floor(rnd() * 4)
       const ang = rnd() * (PI / 4)
       const x = OX + c * S, y = OY + r * S
-      addShape(d, kind, rot, ang, x, y, w * S, h * S, (r + c) % 2 === 0 ? 1 : -1)
+      addShape(d, kind, rot, ang, x, y, w * S, h * S, (r + c) % 2 === 0 ? 1 : -1, rnd)
       d.grid.push({ t: "R", x, y, w: w * S, h: h * S })
     }
   }
   return d
 }
 
-function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y: number, w: number, h: number, spin: 1 | -1) {
+function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y: number, w: number, h: number, spin: 1 | -1, rnd: () => number = Math.random) {
   const cx = x + w / 2, cy = y + h / 2, s = Math.min(w, h), R = s / 2
   const F = d.fills, St = d.strokes
   switch (k) {
     case "empty":
       addStardust(d, x, y, w, h, rot, ang)
+      return
+    case "pendant":
+      addPendants(d, x, y, w, h, rnd)
       return
     case "fill":
       F.push({ t: "R", x, y, w, h })
@@ -468,7 +471,64 @@ function addBigRing(d: Drawing, cx: number, cy: number, s: number, ang: number, 
   d.stars.push(star)
 }
 
-// ---- またたく星くず（空いているマスに、小さな点がふわっと明るくなったり消えたりする） ----
+// ---- 極細の十字のきらめき（縦長。腕は髪の毛くらいの細さ） ----
+export function hairCross(cx: number, cy: number, L: number): Cmd[] {
+  const w = 0.32, Lh = L * 0.72
+  return [
+    { t: "M", x: cx, y: cy - L },
+    { t: "L", x: cx + w, y: cy - w },
+    { t: "L", x: cx + Lh, y: cy },
+    { t: "L", x: cx + w, y: cy + w },
+    { t: "L", x: cx, y: cy + L },
+    { t: "L", x: cx - w, y: cy + w },
+    { t: "L", x: cx - Lh, y: cy },
+    { t: "L", x: cx - w, y: cy - w },
+    { t: "Z" },
+  ]
+}
+
+// ---- 吊り飾りの線（マスの上の枠から細い線が垂れ下がり、先に点・小さな輪・十字のきらめきが付く。ゆっくり揺れる） ----
+export const PENDANT_SWAY = { distance: [1.5, 3], seconds: [5, 9] }
+
+function addPendants(d: Drawing, x: number, y: number, w: number, h: number, rnd: () => number) {
+  const n = 1 + Math.floor(rnd() * 3)
+  const lw = d.lineWidth * 0.8
+  for (let i = 0; i < n; i++) {
+    const px = x + (w * (i + 1)) / (n + 1) + (rnd() - 0.5) * (w / (n + 1)) * 0.5
+    const L = h * (0.3 + rnd() * 0.45)
+    const bw = 14, c = bw / 2 // 揺れても切れないよう、細長い箱に描く
+    const stroke: Cmd[] = []
+    const fill: Cmd[] = []
+    const kind = Math.floor(rnd() * 3)
+    if (kind === 0) {
+      // 点
+      stroke.push({ t: "M", x: c, y: 0 }, { t: "L", x: c, y: L })
+      fill.push({ t: "C", cx: c, cy: L + 1.2, r: 1.7 })
+    } else if (kind === 1) {
+      // 小さな輪
+      const rr = 2.3
+      stroke.push({ t: "M", x: c, y: 0 }, { t: "L", x: c, y: L }, { t: "C", cx: c, cy: L + rr, r: rr })
+    } else {
+      // 十字のきらめき（線から少し離して吊る）
+      stroke.push({ t: "M", x: c, y: 0 }, { t: "L", x: c, y: L })
+      fill.push(...hairCross(c, L + 6, 4.5))
+    }
+    // ときどき、線の途中に小さな玉
+    if (rnd() < 0.4) fill.push({ t: "C", cx: c, cy: L * (0.35 + rnd() * 0.25), r: 1.1 })
+    const bh = L + 12
+    const sw = PENDANT_SWAY
+    d.stars.push({
+      x: px, y: y + bh / 2, size: bw, w: bw, h: bh, fill, stroke, strokeWidth: lw, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
+      swing: {
+        axis: "x",
+        distance: sw.distance[0] + rnd() * (sw.distance[1] - sw.distance[0]),
+        duration: sw.seconds[0] + rnd() * (sw.seconds[1] - sw.seconds[0]),
+      },
+    })
+  }
+}
+
+// ---- またたく星くず（空いているマスに、十字のきらめきがふわっと明るくなったり消えたりする） ----
 export const STARDUST_MAX = 9 // 1 つのウィジェットに入れる数の上限
 // 1 周のコマごとの濃さ。半分はじっと暗いまま、残りでゆっくり明るくなって消える
 const TWINKLE = [
@@ -486,11 +546,11 @@ function addStardust(d: Drawing, x: number, y: number, w: number, h: number, rot
   for (let i = 0; i < n && d.stardust < STARDUST_MAX; i++) {
     const fx = (u * 7.3 + i * 0.37 + rot * 0.21) % 1, fy = (u * 3.1 + i * 0.61 + rot * 0.13) % 1
     const px = x + w * (0.18 + 0.64 * fx), py = y + h * (0.18 + 0.64 * fy)
-    const r = 0.8 + ((u * 13 + i) % 1) * 0.7
-    const box = 8
+    const size = 2.6 + ((u * 13 + i) % 1) * 1.8
+    const box = 12
     const shift = Math.floor(((u * 29 + i * 5 + rot) % 1) * TWINKLE.length)
     const frameOpacity = TWINKLE.map((_, k) => TWINKLE[(k + shift) % TWINKLE.length])
-    const dot: Cmd[] = [{ t: "C", cx: box / 2, cy: box / 2, r }]
+    const dot: Cmd[] = hairCross(box / 2, box / 2, size)
     d.stars.push({
       x: px, y: py, size: box, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
       frames: TWINKLE.map(() => dot), frameOpacity, frameDuration: TWINKLE_SECONDS[0] + ((u * 17 + i * 3) % 1) * (TWINKLE_SECONDS[1] - TWINKLE_SECONDS[0]),
