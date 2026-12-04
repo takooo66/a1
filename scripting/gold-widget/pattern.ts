@@ -510,6 +510,11 @@ function addPendants(d: Drawing, x: number, y: number, w: number, h: number, rnd
   const n = 1 + Math.floor(rnd() * 3)
   const lw = d.lineWidth * 0.8
   const sw = PENDANT_SWAY
+  // 同じマスの吊り飾りは、そろって揺れる（振れ幅・速さ・位相を共通にする。マスごとには変える）
+  const amp = ((sw.degrees[0] + rnd() * (sw.degrees[1] - sw.degrees[0])) * PI) / 180
+  const phase = rnd() * 2 * PI
+  const angles = Array.from({ length: sw.frames }, (_, k) => amp * Math.sin(phase + (2 * PI * k) / sw.frames))
+  const duration = sw.seconds[0] + rnd() * (sw.seconds[1] - sw.seconds[0])
   for (let i = 0; i < n; i++) {
     const px = x + (w * (i + 1)) / (n + 1) + (rnd() - 0.5) * (w / (n + 1)) * 0.5
     const L = h * (0.3 + rnd() * 0.45)
@@ -533,15 +538,11 @@ function addPendants(d: Drawing, x: number, y: number, w: number, h: number, rnd
     // ときどき、線の途中に小さな玉
     if (rnd() < 0.4) fill.push({ t: "C", cx: c, cy: L * (0.35 + rnd() * 0.25), r: 1.1 })
     const bh = L + 12
-    // 振り子：角度 = 振れ幅 × sin。始まりの位置（位相）は 1 本ずつずらす
-    const amp = ((sw.degrees[0] + rnd() * (sw.degrees[1] - sw.degrees[0])) * PI) / 180
-    const phase = rnd() * 2 * PI
-    const angles = Array.from({ length: sw.frames }, (_, k) => amp * Math.sin(phase + (2 * PI * k) / sw.frames))
     d.stars.push({
       x: px, y: y + bh / 2, size: bw, w: bw, h: bh, fill: [], stroke: [], strokeWidth: lw, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
       frames: angles.map((a) => rotateCmds(fill, c, 0, a)),
       frameStrokes: angles.map((a) => rotateCmds(stroke, c, 0, a)),
-      frameDuration: sw.seconds[0] + rnd() * (sw.seconds[1] - sw.seconds[0]),
+      frameDuration: duration,
     })
   }
 }
