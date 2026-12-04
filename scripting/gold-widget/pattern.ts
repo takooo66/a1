@@ -71,6 +71,7 @@ export type Star = {
   swing?: { axis: "x" | "y"; distance: number; duration: number } // 回らずに、行き来する
   frames?: Cmd[][] // コマ送り（AnimatedFrames）で動かす。各コマの塗る形。回転はしない
   frameDuration?: number // コマ送り 1 周の秒数
+  frameOpacity?: number[] // コマごとの濃さ（またたく星くず）
   epicycle?: { cx: number; cy: number; rho: number; period: number; dotR: number } // 衛星を小さな回転の上に乗せる（速さに緩急が出る）
   fill: Cmd[] // 塗る形
   stroke: Cmd[] // 線（star6 の外形）
@@ -84,6 +85,8 @@ export type Star = {
 }
 
 // 1 周する秒数。星は種類ごとに少しずらす（軽い形は速く、重い形はゆっくり）
+// 大きな輪の惑星が 1 周する秒数（外の大きな惑星・点線の輪の中くらいの惑星・内の小さな惑星）
+export const PLANETS = [48, 26, 13]
 export const PERIOD = { sparkle: 12, star8: 15, star6: 20, twoRings: 24, dot: 36, satellite: 30 }
 // チクタク回転（4 本の星）：止まって待つ → ゆっくり回って、ほんの少し行きすぎて戻る、を 1 コマずつの角度で表す（90 度 = 1）
 // 36 コマを TICK 秒で 1 周（となりどうしで少しずらす）。止まっている 16 コマ + 動く 20 コマ
@@ -120,6 +123,7 @@ export type Drawing = {
   grid: Cmd[] // マスの枠
   stars: Star[]
   lineWidth: number
+  stardust: number // 入れた星くずの数
 }
 
 const STAR: Record<string, number> = { star8: 1, star8inv: 1, star8ring: 1, star6: 1, sparkle: 1 }
@@ -252,7 +256,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
   const d: Drawing = {
     theme: th, width, height,
     panel: panelPath(P.x, P.y, P.w, P.h, P.n),
-    fills: [], strokes: [], bgStrokes: [], grid: [], stars: [],
+    fills: [], strokes: [], bgStrokes: [], grid: [], stars: [], stardust: 0,
     lineWidth: 1,
   }
   const used: boolean[][] = []
@@ -296,6 +300,7 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
   const F = d.fills, St = d.strokes
   switch (k) {
     case "empty":
+      addStardust(d, x, y, w, h, rot, ang)
       return
     case "fill":
       F.push({ t: "R", x, y, w, h })
@@ -430,15 +435,20 @@ function addBigRing(d: Drawing, cx: number, cy: number, s: number, ang: number, 
     x: cx, y: cy, size: s, fill, stroke, strokeWidth: lw, color: "ink", spin: sp, period, clip: false, chrome: false, ...extra,
   })
   const r1 = R * 0.74, r2 = R * 0.44
-  // 外の輪と衛星
+  // 輪：外の輪（止まっている）・点線の輪（ゆっくり逆回り）・小さな輪（止まっている）
   d.strokes.push({ t: "C", cx, cy, r: R })
-  // 衛星は小さな回転（周転円）に乗せる。輪のまわりを少し揺れながら、速くなったり遅くなったりして進む
-  d.stars.push(mover([], [], PERIOD.satellite, spin, { epicycle: { cx: c0, cy: c0 - R, rho: Math.max(3, s * 0.045), period: 3.5, dotR: Math.max(2.2, s * 0.035) } }))
-  // 点線の輪（時計の目盛りのように、ゆっくり逆回り）
   d.stars.push(mover([], [{ t: "C", cx: c0, cy: c0, r: r1 }], 60, rev, { dash: [2, 6], strokeWidth: lw * 1.3 }))
-  // 小さな輪と、その上の衛星（速めに逆回り）
   d.strokes.push({ t: "C", cx, cy, r: r2 })
-  d.stars.push(mover([], [], 14, rev, { epicycle: { cx: c0, cy: c0 - r2, rho: Math.max(2.2, s * 0.03), period: 2.5, dotR: Math.max(1.8, s * 0.025) } }))
+  // 惑星：大きいほどゆっくり、小さいほど速い。それぞれ別の輪にのせ、始まりの位置もずらす
+  // どれも小さな回転（周転円）に乗せてあり、ふわふわ揺れながら速くなったり遅くなったりして進む
+  const th0 = ang * 8
+  const planet = (r: number, theta: number, dotR: number, period: number, sp: 1 | -1, rho: number, wobble: number) =>
+    mover([], [], period, sp, {
+      epicycle: { cx: c0 + Math.sin(theta) * r, cy: c0 - Math.cos(theta) * r, rho, period: wobble, dotR },
+    })
+  d.stars.push(planet(R, th0, Math.max(3.2, s * 0.05), PLANETS[0], spin, Math.max(2.6, s * 0.035), 4.5))
+  d.stars.push(planet(r1, th0 + 2.1, Math.max(2.3, s * 0.034), PLANETS[1], rev, Math.max(2.2, s * 0.03), 3.5))
+  d.stars.push(planet(r2, th0 + 4.2, Math.max(1.6, s * 0.022), PLANETS[2], spin, Math.max(1.8, s * 0.025), 2.5))
   // まん中の星
   const R3 = r2 * 0.62
   const pickStar = Math.floor((ang / (PI / 4)) * 3) % 3
@@ -456,4 +466,29 @@ function addBigRing(d: Drawing, cx: number, cy: number, s: number, ang: number, 
     star.period = PERIOD.star6
   }
   d.stars.push(star)
+}
+
+// ---- またたく星くず（空いているマスに、小さな点がふわっと明るくなったり消えたりする） ----
+export const STARDUST_MAX = 9 // 1 つのウィジェットに入れる数の上限
+const TWINKLE = [0.12, 0.12, 0.15, 0.25, 0.45, 0.75, 1, 0.75, 0.45, 0.25, 0.15, 0.12, 0.12, 0.12]
+
+function addStardust(d: Drawing, x: number, y: number, w: number, h: number, rot: number, ang: number) {
+  // rot と ang（このマスの乱数）から、入れるかどうか・場所・速さを決める
+  const u = ang / (PI / 4) // 0〜1
+  if (d.stardust >= STARDUST_MAX || u > 0.45) return
+  const n = rot === 0 ? 2 : 1
+  for (let i = 0; i < n && d.stardust < STARDUST_MAX; i++) {
+    const fx = (u * 7.3 + i * 0.37 + rot * 0.21) % 1, fy = (u * 3.1 + i * 0.61 + rot * 0.13) % 1
+    const px = x + w * (0.18 + 0.64 * fx), py = y + h * (0.18 + 0.64 * fy)
+    const r = 0.8 + ((u * 13 + i) % 1) * 0.7
+    const box = 8
+    const shift = Math.floor(((u * 29 + i * 5 + rot) % 1) * TWINKLE.length)
+    const frameOpacity = TWINKLE.map((_, k) => TWINKLE[(k + shift) % TWINKLE.length])
+    const dot: Cmd[] = [{ t: "C", cx: box / 2, cy: box / 2, r }]
+    d.stars.push({
+      x: px, y: py, size: box, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
+      frames: TWINKLE.map(() => dot), frameOpacity, frameDuration: 3 + ((u * 17 + i * 3) % 1) * 3,
+    })
+    d.stardust++
+  }
 }
