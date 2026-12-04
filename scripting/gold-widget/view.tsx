@@ -1,7 +1,7 @@
 // ウィジェットの見た目（widget.tsx から使う）
 // 星・ふたつの輪・小さな丸・輪の上の点は clockHandRotationEffect でずっと回り続ける（となりどうしで逆回り）
 // 線は swingAnimation でマスの中を行き来する
-// 4 本の星は AnimatedFrames のコマ送りでチクタク回り、空いているマスの星くずはコマ送りでまたたく
+// 4 本の星は AnimatedFrames のコマ送りでチクタク回り、星くずはまたたき、吊り飾りは振り子のように揺れる
 // 大きな輪の惑星は回転を 2 重にして、ふわふわ揺れながら速さに緩急を出す
 
 import * as S from "scripting"
@@ -71,9 +71,16 @@ export function PatternView({ d }: { d: Drawing }) {
                   <ZStack frame={box} {...motion}>
                     {st.frames ? (
                       <AnimatedFrames duration={st.frameDuration}>
-                        {st.frames.map((f, i) => (
-                          <PathShape path={toPath(f)} fill={color} frame={box} opacity={st.frameOpacity?.[i] ?? 1} />
-                        ))}
+                        {st.frames.map((f, i) =>
+                          st.frameStrokes ? (
+                            <ZStack frame={box}>
+                              <PathShape path={toPath(st.frameStrokes[i])} stroke={line(color, st.strokeWidth)} frame={box} />
+                              {f.length ? <PathShape path={toPath(f)} fill={color} frame={box} /> : null}
+                            </ZStack>
+                          ) : (
+                            <PathShape path={toPath(f)} fill={color} frame={box} opacity={st.frameOpacity?.[i] ?? 1} />
+                          ),
+                        )}
                       </AnimatedFrames>
                     ) : null}
                     {ep && epBox ? (

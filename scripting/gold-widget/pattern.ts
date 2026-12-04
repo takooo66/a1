@@ -72,6 +72,7 @@ export type Star = {
   frames?: Cmd[][] // コマ送り（AnimatedFrames）で動かす。各コマの塗る形。回転はしない
   frameDuration?: number // コマ送り 1 周の秒数
   frameOpacity?: number[] // コマごとの濃さ（またたく星くず）
+  frameStrokes?: Cmd[][] // コマごとの線（吊り飾り）
   epicycle?: { cx: number; cy: number; rho: number; period: number; dotR: number } // 衛星を小さな回転の上に乗せる（速さに緩急が出る）
   fill: Cmd[] // 塗る形
   stroke: Cmd[] // 線（star6 の外形）
@@ -487,16 +488,32 @@ export function hairCross(cx: number, cy: number, L: number): Cmd[] {
   ]
 }
 
-// ---- 吊り飾りの線（マスの上の枠から細い線が垂れ下がり、先に点・小さな輪・十字のきらめきが付く。ゆっくり揺れる） ----
-export const PENDANT_SWAY = { distance: [1.5, 3], seconds: [5, 9] }
+// ---- 吊り飾りの線（マスの上の枠から細い線が垂れ下がり、先に点・小さな輪・十字のきらめきが付く） ----
+// 上の端を支点に、振り子のようにゆっくり揺れる。角度を変えた絵をコマ送りで並べる（AnimatedFrames）
+export const PENDANT_SWAY = { degrees: [2.5, 4.5], seconds: [5, 8], frames: 16 }
+
+// (px, py) を中心に、命令の点を角度 a だけ回す
+function rotateCmds(cmds: Cmd[], px: number, py: number, a: number): Cmd[] {
+  const cos = Math.cos(a), sin = Math.sin(a)
+  const rx = (x: number, y: number) => px + (x - px) * cos - (y - py) * sin
+  const ry = (x: number, y: number) => py + (x - px) * sin + (y - py) * cos
+  return cmds.map((c) => {
+    if (c.t === "M" || c.t === "L") return { t: c.t, x: rx(c.x, c.y), y: ry(c.x, c.y) }
+    if (c.t === "Q") return { t: "Q", x: rx(c.x, c.y), y: ry(c.x, c.y), cx: rx(c.cx, c.cy), cy: ry(c.cx, c.cy) }
+    if (c.t === "A") return { t: "A", cx: rx(c.cx, c.cy), cy: ry(c.cx, c.cy), r: c.r, a0: c.a0 + a, da: c.da }
+    if (c.t === "C") return { t: "C", cx: rx(c.cx, c.cy), cy: ry(c.cx, c.cy), r: c.r }
+    return c
+  }) as Cmd[]
+}
 
 function addPendants(d: Drawing, x: number, y: number, w: number, h: number, rnd: () => number) {
   const n = 1 + Math.floor(rnd() * 3)
   const lw = d.lineWidth * 0.8
+  const sw = PENDANT_SWAY
   for (let i = 0; i < n; i++) {
     const px = x + (w * (i + 1)) / (n + 1) + (rnd() - 0.5) * (w / (n + 1)) * 0.5
     const L = h * (0.3 + rnd() * 0.45)
-    const bw = 14, c = bw / 2 // 揺れても切れないよう、細長い箱に描く
+    const bw = 26, c = bw / 2 // 揺れても切れないよう、幅に余裕をもたせた箱に描く
     const stroke: Cmd[] = []
     const fill: Cmd[] = []
     const kind = Math.floor(rnd() * 3)
@@ -516,14 +533,15 @@ function addPendants(d: Drawing, x: number, y: number, w: number, h: number, rnd
     // ときどき、線の途中に小さな玉
     if (rnd() < 0.4) fill.push({ t: "C", cx: c, cy: L * (0.35 + rnd() * 0.25), r: 1.1 })
     const bh = L + 12
-    const sw = PENDANT_SWAY
+    // 振り子：角度 = 振れ幅 × sin。始まりの位置（位相）は 1 本ずつずらす
+    const amp = ((sw.degrees[0] + rnd() * (sw.degrees[1] - sw.degrees[0])) * PI) / 180
+    const phase = rnd() * 2 * PI
+    const angles = Array.from({ length: sw.frames }, (_, k) => amp * Math.sin(phase + (2 * PI * k) / sw.frames))
     d.stars.push({
-      x: px, y: y + bh / 2, size: bw, w: bw, h: bh, fill, stroke, strokeWidth: lw, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
-      swing: {
-        axis: "x",
-        distance: sw.distance[0] + rnd() * (sw.distance[1] - sw.distance[0]),
-        duration: sw.seconds[0] + rnd() * (sw.seconds[1] - sw.seconds[0]),
-      },
+      x: px, y: y + bh / 2, size: bw, w: bw, h: bh, fill: [], stroke: [], strokeWidth: lw, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
+      frames: angles.map((a) => rotateCmds(fill, c, 0, a)),
+      frameStrokes: angles.map((a) => rotateCmds(stroke, c, 0, a)),
+      frameDuration: sw.seconds[0] + rnd() * (sw.seconds[1] - sw.seconds[0]),
     })
   }
 }
