@@ -73,6 +73,7 @@ export type Star = {
   frameDuration?: number // コマ送り 1 周の秒数
   frameOpacity?: number[] // コマごとの濃さ（またたく星くず）
   frameStrokes?: Cmd[][] // コマごとの線（吊り飾り）
+  frameLayers?: { cmds: Cmd[]; opacity: number }[][] // コマごとに、濃さ別にまとめた塗り（時間差の波。ひし形をひとつずつ部品にすると重すぎて表示されないため）
   epicycle?: { cx: number; cy: number; rho: number; period: number; dotR: number } // 衛星を小さな回転の上に乗せる（速さに緩急が出る）
   fill: Cmd[] // 塗る形
   stroke: Cmd[] // 線（star6 の外形）
@@ -216,8 +217,8 @@ export const SPACE = { emptyBoost: 1, rows: 3.6, stardust: 9, inset: 0, maxEmpty
 // ---- 時間差の波（マス目の交点の小さなひし形が、大きな輪から外へ順番に光る） ----
 // on: false で止める / frames: 1 周のコマ数 / seconds: 1 周の秒数（波が 1 回通る間隔）
 // spread: 波が端まで届くのにかかる時間（1 周のうちの割合）/ rest: 光っていないときの濃さ（0 で見えない）/ r: ひし形の大きさ
-export const WAVE = { on: true, frames: 40, seconds: 12, spread: 0.4, rest: 0.18, r: 2.1 }
-const WAVE_PULSE = [0.35, 0.7, 1, 0.8, 0.55, 0.3] // 波が通るときの明るさ（rest との間を補う）
+export const WAVE = { on: true, frames: 36, seconds: 12, spread: 0.4, rest: 0.18, r: 2.1 }
+const WAVE_PULSE = [0.5, 1, 0.7, 0.4] // 波が通るときの明るさ（rest との間を補う）
 
 
 function weighted(list: W, th: Theme): W {
@@ -837,12 +838,14 @@ function addWave(
   d: Drawing, OX: number, OY: number, S: number, COLS: number, ROWS: number,
   P: { x: number; y: number; w: number; h: number; n: number }, big: { r: number; c: number } | null,
 ) {
-  const n = WAVE.frames, r = WAVE.r, box = 10, c0 = box / 2
-  // 縦に少し長いひし形。光るときに少しだけ大きくなる
-  const diamond = (k: number): Cmd[] => [
-    { t: "M", x: c0, y: c0 - r * 1.5 * k }, { t: "L", x: c0 + r * k, y: c0 }, { t: "L", x: c0, y: c0 + r * 1.5 * k }, { t: "L", x: c0 - r * k, y: c0 }, { t: "Z" },
+  // ひし形をひとつずつ AnimatedFrames にすると部品が 1000 を超えてウィジェットが表示されなくなる（2026-12-05 実機）。
+  // そこで、全部のひし形をひとつのコマ送りにまとめ、コマごとに同じ濃さのひし形を 1 つの形にまとめて描く
+  const n = WAVE.frames, r = WAVE.r
+  const diamond = (cx: number, cy: number, k: number): Cmd[] => [
+    { t: "M", x: cx, y: cy - r * 1.5 * k }, { t: "L", x: cx + r * k, y: cy }, { t: "L", x: cx, y: cy + r * 1.5 * k }, { t: "L", x: cx - r * k, y: cy }, { t: "Z" },
   ]
   const edge = P.n + 2 // 枠の角のへこみや、枠の線の上には置かない
+  const points: { x: number; y: number; delay: number }[] = []
   for (let rr = 0; rr <= ROWS; rr++) {
     for (let cc = 0; cc <= COLS; cc++) {
       if (big && rr === big.r + 1 && cc === big.c + 1) continue // 大きな輪のまん中（月）には置かない
@@ -850,17 +853,24 @@ function addWave(
       if (px < P.x + 3 || px > P.x + P.w - 3 || py < P.y + 3 || py > P.y + P.h - 3) continue
       const nearCorner = (px < P.x + edge || px > P.x + P.w - edge) && (py < P.y + edge || py > P.y + P.h - edge)
       if (nearCorner) continue
-      const delay = waveDelay(d, px, py, WAVE.spread, n)
-      const level = Array.from({ length: n }, (_, k) => {
-        const i = (k - delay + n) % n
-        return i < WAVE_PULSE.length ? Math.max(WAVE.rest, WAVE_PULSE[i]) : WAVE.rest
-      })
-      d.stars.push({
-        x: px, y: py, size: box, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
-        frames: forDevice(level.map((v) => diamond(0.8 + 0.35 * v))),
-        frameOpacity: forDevice(level),
-        frameDuration: WAVE.seconds,
-      })
+      points.push({ x: px, y: py, delay: waveDelay(d, px, py, WAVE.spread, n) })
     }
   }
+  if (!points.length) return
+  const layers: { cmds: Cmd[]; opacity: number }[][] = []
+  for (let k = 0; k < n; k++) {
+    const byLevel = new Map<number, Cmd[]>()
+    for (const p of points) {
+      const i = (k - p.delay + n) % n
+      const v = i < WAVE_PULSE.length ? Math.max(WAVE.rest, WAVE_PULSE[i]) : WAVE.rest
+      if (!byLevel.has(v)) byLevel.set(v, [])
+      byLevel.get(v)!.push(...diamond(p.x, p.y, 0.8 + 0.35 * v))
+    }
+    layers.push([...byLevel.entries()].map(([opacity, cmds]) => ({ cmds, opacity })))
+  }
+  // 箱はウィジェット全体（左上が 0,0 なので、座標はそのまま使える）
+  d.stars.push({
+    x: d.width / 2, y: d.height / 2, size: d.width, w: d.width, h: d.height, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
+    frames: layers.map(() => []), frameLayers: forDevice(layers), frameDuration: WAVE.seconds,
+  })
 }
