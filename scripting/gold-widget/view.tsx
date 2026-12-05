@@ -53,15 +53,22 @@ function wrapFrames(fb: any, fbox: any, fpos: any, el: any) {
 
 // レールの玉：マスの角を軸に回る腕の先に、背景色で塗った小さな輪を乗せる（マスの形で切るので、レールの弧の上だけに見える）
 function riderView(rd: NonNullable<Drawing["stars"][number]["rider"]>, color: any, bg: any, width: number) {
-  const n = 2 * (rd.r + rd.ballR) + 2
+  const maxR = Math.max(...rd.balls.map((b) => b.r))
+  const n = 2 * (rd.r + maxR) + 2
   const rb = { width: n, height: n }
-  const ball: Cmd[] = [{ t: "C", cx: n / 2 + rd.r * Math.sin(rd.a0), cy: n / 2 - rd.r * Math.cos(rd.a0), r: rd.ballR }]
+  const at = (b: { da: number; r: number }): Cmd[] => {
+    const a = rd.a0 + b.da
+    return [{ t: "C", cx: n / 2 + rd.r * Math.sin(a), cy: n / 2 - rd.r * Math.cos(a), r: b.r }]
+  }
+  const rings = rd.balls.filter((b) => !b.fill).flatMap(at)
+  const dots = rd.balls.filter((b) => b.fill).flatMap(at)
   return (
     <ZStack frame={rb} position={{ x: rd.cx, y: rd.cy }}>
       <ZStack frame={rb} scaleEffect={rd.ccw ? { x: -1, y: 1 } : 1}>
         <ZStack frame={rb} clockHandRotationEffect={rd.period}>
-          <PathShape path={toPath(ball)} fill={bg} frame={rb} />
-          <PathShape path={toPath(ball)} stroke={line(color, width)} frame={rb} />
+          {rings.length ? <PathShape path={toPath(rings)} fill={bg} frame={rb} /> : null}
+          {rings.length ? <PathShape path={toPath(rings)} stroke={line(color, width)} frame={rb} /> : null}
+          {dots.length ? <PathShape path={toPath(dots)} fill={color} frame={rb} /> : null}
         </ZStack>
       </ZStack>
     </ZStack>

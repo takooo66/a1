@@ -87,7 +87,7 @@ export type Star = {
   clip: boolean // マスの外にはみ出す分を切る
   chrome: boolean // クロームのグラデーションにする（テーマにあれば）
   still?: boolean // 回さずに止めておく（月）
-  rider?: { cx: number; cy: number; r: number; a0: number; ccw: boolean; period: number; ballR: number } // レールの玉：(cx,cy) を軸に回る腕の先の玉（a0 は上から時計回りの角度）
+  rider?: { cx: number; cy: number; r: number; a0: number; ccw: boolean; period: number; balls: { da: number; r: number; fill: boolean }[] } // レールの玉：(cx,cy) を軸に回る腕の先の玉（a0 は上から時計回りの角度）
 }
 
 // ---- 外の様子（天気・月） ----
@@ -405,13 +405,34 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     o.far = Math.max(...[[P.x, P.y], [P.x + P.w, P.y], [P.x, P.y + P.h], [P.x + P.w, P.y + P.h]].map(([px, py]) => Math.hypot(px - o.x, py - o.y)))
   }
   // 玉が流れるレール（マスをまたいで曲がりくねる）。通るマスは used にして、ほかの図形を置かない
+  // 2 本目は 1 本目と同じマスを通ってもよい（そのマスの反対の角を回る弧にして、すれ違う）
   if (TRACK.on && rnd() < TRACK.chance) {
-    const inside = (r: number, c: number) =>
-      r >= 0 && r < ROWS && c >= 0 && c < COLS && !used[r][c] && insidePanel(d, OX + c * S, OY + r * S, S, S)
-    const path = findTrack(ROWS, COLS, inside, rnd)
-    if (path) {
-      addTrack(d, path, OX, OY, S)
-      for (const p of path) used[p.r][p.c] = true
+    const onTrack = new Map<string, string>() // レールが通ったマス → その弧の中心の角（"TL" など）
+    const periods = TRACK.periods.slice()
+    for (let t = 0; t < 2; t++) {
+      if (t === 1 && rnd() >= TRACK.second) break
+      const key = (r: number, c: number) => r + "," + c
+      const outside = (r: number, c: number) => r < 0 || r >= ROWS || c < 0 || c >= COLS || !insidePanel(d, OX + c * S, OY + r * S, S, S)
+      const isBig = (r: number, c: number) => !!big && r >= big.r && r < big.r + 2 && c >= big.c && c < big.c + 2
+      // 玉の出入り口：左右の枠の下と、大きな輪（どの向きからでも。玉が輪から出てきたり、輪に吸い込まれたりする）
+      const edge = (r: number, c: number, side: Side) => isBig(r, c) || ((side === "L" || side === "R") && outside(r, c))
+      const free = (r: number, c: number) => !outside(r, c) && !isBig(r, c) && (!used[r][c] || onTrack.has(key(r, c)))
+      const allow = (r: number, c: number, enter: Side, exit: Side) => {
+        const k = onTrack.get(key(r, c))
+        return k === undefined || (k !== "x" && k === oppositeCorner(cornerOf(enter, exit)))
+      }
+      const [lo, hi] = t === 0 ? TRACK.len : TRACK.len2
+      const fresh = (r: number, c: number) => !onTrack.has(key(r, c))
+      const path = findTrack(ROWS, COLS, free, fresh, edge, allow, lo, hi, rnd) ?? findTrack(ROWS, COLS, free, fresh, edge, allow, 4, lo - 1, rnd)
+      if (!path) continue
+      const period = periods.splice(Math.floor(rnd() * periods.length), 1)[0]
+      addTrack(d, path, OX, OY, S, period, pick(TRACK.balls).split(","))
+      for (const p of path)
+        for (const q of p.cells) {
+          // 2 本が通ったマスと、大きな弧のマスには、もう別のレールを通さない
+          onTrack.set(key(q.r, q.c), onTrack.has(key(q.r, q.c)) || p.R > 1 ? "x" : cornerOf(p.enter, p.exit))
+          used[q.r][q.c] = true
+        }
     }
   }
 
@@ -885,15 +906,68 @@ export const BEAD = { inset: 3, r: 1.3 }
 // 同じ周期の回転は時計に合わせてそろって回るので、となりのマスへ玉が受け渡されて見える（4 マスごとに 1 つの玉が流れる）
 // on: false で止める / chance: レールを入れる割合 / period: 腕が 1 周する秒数（玉は 1 マスを period/4 秒で通る）
 // minLen・maxLen: レールが通るマスの数 / ball: 玉（輪）の半径
-export const TRACK = { on: true, chance: 1, period: 8, minLen: 8, maxLen: 16, ball: 2.6 }
+// second: 2 本目のレールを入れる割合 / periods: 腕が 1 周する秒数の候補（レールごとにちがう値を選ぶ。玉は 1 マスを 1/4 の秒数で通る）
+// len・len2: 1 本目・2 本目のレールが通るマスの数 / balls: 腕 1 本に乗せる玉の並び（数が多いほど間隔がつまる。重さで選ぶ）
+export const TRACK = {
+  on: true, chance: 1, second: 0.8,
+  big: 0.4, // 2×2 マスにまたがる大きな弧を先に試す割合（大きな弧では玉が 3 倍速く走る）
+  periods: [6, 8, 10, 12],
+  len: [8, 14] as [number, number], len2: [6, 12] as [number, number],
+  balls: [["ring", 2], ["ring,dot", 3], ["big,dot,dot", 2], ["pearl", 1], ["ring,ring,dot", 1.5], ["big", 1], ["pearl,ring", 1.5]] as W,
+}
+// 玉の見た目（r: 半径 / fill: true なら塗った点、false なら背景色で塗った輪）
+export const BALL: Record<string, { r: number; fill: boolean }> = {
+  ring: { r: 2.6, fill: false }, dot: { r: 1.6, fill: true }, big: { r: 3.4, fill: false }, pearl: { r: 2.2, fill: true },
+}
+
+function cornerOf(a: Side, b: Side): string {
+  const v = a === "T" || a === "B" ? a : b
+  const h = a === "L" || a === "R" ? a : b
+  return v + h
+}
+function oppositeCorner(k: string): string {
+  return OPPOSITE[k[0] as Side] + OPPOSITE[k[1] as Side]
+}
 
 type Side = "L" | "R" | "T" | "B"
-type TrackCell = { r: number; c: number; enter: Side; exit: Side }
+type Pt = { x: number; y: number }
+// レールのひと区切り（弧 1 本）。座標はマスの大きさを 1 にしたマス目の単位
+// 小さな弧：1 マスの中で、半径 1/2。大きな弧：2×2 マスにまたがる半径 3/2（3 マスを通る。同じ時間で通るので、玉は 3 倍速い）
+type Piece = { cells: { r: number; c: number }[]; C: Pt; R: number; a0: number; da: number; enter: Side; exit: Side; next: { r: number; c: number } }
+const DIR: Record<Side, Pt> = { L: { x: -1, y: 0 }, R: { x: 1, y: 0 }, T: { x: 0, y: -1 }, B: { x: 0, y: 1 } }
 const SIDE_STEP: Record<Side, [number, number]> = { L: [0, -1], R: [0, 1], T: [-1, 0], B: [1, 0] }
 const OPPOSITE: Record<Side, Side> = { L: "R", R: "L", T: "B", B: "T" }
 
-// 左か右の枠から入って、左か右の枠へ抜ける道を探す。弧しか使わないので、どのマスでも 90 度曲がる（横から入ったら上か下へ出る）
-function findTrack(ROWS: number, COLS: number, inside: (r: number, c: number) => boolean, rnd: () => number): TrackCell[] | null {
+function makePiece(r: number, c: number, enter: Side, exit: Side, big: boolean): Piece {
+  const M = { x: c + 0.5 + 0.5 * DIR[enter].x, y: r + 0.5 + 0.5 * DIR[enter].y } // 入口（辺のまん中）
+  const R = big ? 1.5 : 0.5
+  const C = { x: M.x + R * DIR[exit].x, y: M.y + R * DIR[exit].y } // 弧の中心
+  const B = { x: C.x - R * DIR[enter].x, y: C.y - R * DIR[enter].y } // 出口
+  const a0 = Math.atan2(M.y - C.y, M.x - C.x)
+  let da = Math.atan2(B.y - C.y, B.x - C.x) - a0
+  while (da > PI) da -= 2 * PI
+  while (da <= -PI) da += 2 * PI
+  // 弧が通るマス（弧の上の点をたどって集める）
+  const cells: { r: number; c: number }[] = []
+  for (let i = 1; i < 24; i++) {
+    const a = a0 + (da * i) / 24
+    const cc = Math.floor(C.x + R * Math.cos(a)), rr = Math.floor(C.y + R * Math.sin(a))
+    if (!cells.some((q) => q.r === rr && q.c === cc)) cells.push({ r: rr, c: cc })
+  }
+  const last = cells[cells.length - 1]
+  const [dr, dc] = SIDE_STEP[exit]
+  return { cells, C, R, a0, da, enter, exit, next: { r: last.r + dr, c: last.c + dc } }
+}
+
+// 玉の出入り口から入って、出入り口へ抜ける道を探す。弧しか使わないので、どの区切りでも 90 度曲がる（横から入ったら上か下へ出る）
+function findTrack(
+  ROWS: number, COLS: number,
+  inside: (r: number, c: number) => boolean, // レールを通せるマス
+  fresh: (r: number, c: number) => boolean, // まだレールが通っていないマス（大きな弧はここだけ）
+  edge: (r: number, c: number, side: Side) => boolean, // 玉の出入り口（side の向きへ抜けてそのマスに入ると、玉が消える）
+  allow: (r: number, c: number, enter: Side, exit: Side) => boolean, // そのマスでその曲がり方をしてよいか（小さな弧）
+  minLen: number, maxLen: number, rnd: () => number,
+): Piece[] | null {
   const shuffle = <T,>(a: T[]): T[] => {
     for (let i = a.length - 1; i > 0; i--) {
       const j = Math.floor(rnd() * (i + 1))
@@ -901,36 +975,48 @@ function findTrack(ROWS: number, COLS: number, inside: (r: number, c: number) =>
     }
     return a
   }
-  const starts: TrackCell[] = []
+  const starts: { r: number; c: number; enter: Side }[] = []
   for (let r = 0; r < ROWS; r++)
     for (let c = 0; c < COLS; c++) {
       if (!inside(r, c)) continue
-      if (!inside(r, c - 1)) starts.push({ r, c, enter: "L", exit: "T" })
-      if (!inside(r, c + 1)) starts.push({ r, c, enter: "R", exit: "T" })
+      for (const sd of ["L", "R", "T", "B"] as Side[]) {
+        const [dr, dc] = SIDE_STEP[sd]
+        if (edge(r + dr, c + dc, sd)) starts.push({ r, c, enter: sd })
+      }
     }
-  const want = TRACK.minLen + Math.floor(rnd() * (TRACK.maxLen - TRACK.minLen + 1))
-  let best: TrackCell[] | null = null
+  const want = minLen + Math.floor(rnd() * (maxLen - minLen + 1))
+  const size = (p: Piece[]) => p.reduce((n, q) => n + q.cells.length, 0)
+  let best: Piece[] | null = null
   let budget = 4000
   const seen = new Set<string>()
-  const path: TrackCell[] = []
+  const path: Piece[] = []
   const go = (r: number, c: number, enter: Side): boolean => {
     if (--budget < 0) return true
-    const exits: Side[] = shuffle(enter === "L" || enter === "R" ? ["T", "B"] : ["L", "R"])
-    seen.add(r + "," + c)
-    for (const exit of exits) {
-      path.push({ r, c, enter, exit })
-      const [dr, dc] = SIDE_STEP[exit]
-      const nr = r + dr, nc = c + dc
-      if ((exit === "L" || exit === "R") && !inside(nr, nc)) {
-        // 枠へ抜ける
-        if (path.length >= TRACK.minLen && (!best || Math.abs(path.length - want) < Math.abs(best.length - want))) best = path.slice()
-        if (best && best.length === want) return true
-      } else if (inside(nr, nc) && !seen.has(nr + "," + nc) && path.length < TRACK.maxLen) {
-        if (go(nr, nc, OPPOSITE[exit])) return true
+    const sides: Side[] = enter === "L" || enter === "R" ? ["T", "B"] : ["L", "R"]
+    // 大きな弧を先に試すこともある（TRACK.big の割合で）
+    const smalls = shuffle(sides.map((x) => ({ exit: x, big: false })))
+    const bigs = shuffle(sides.map((x) => ({ exit: x, big: true })))
+    const opts = rnd() < TRACK.big ? bigs.concat(smalls) : smalls.concat(bigs)
+    for (const o of opts) {
+      const p = makePiece(r, c, enter, o.exit, o.big)
+      const ok = o.big
+        ? p.cells.every((q) => inside(q.r, q.c) && fresh(q.r, q.c) && !seen.has(q.r + "," + q.c)) && size(path) + p.cells.length <= maxLen
+        : allow(r, c, enter, o.exit)
+      if (!ok) continue
+      for (const q of p.cells) seen.add(q.r + "," + q.c)
+      path.push(p)
+      const { r: nr, c: nc } = p.next
+      const n = size(path)
+      if (edge(nr, nc, o.exit)) {
+        // 出入り口へ抜ける
+        if (n >= minLen && (!best || Math.abs(n - want) < Math.abs(size(best) - want))) best = path.slice()
+        if (best && size(best) === want) return true
+      } else if (inside(nr, nc) && !seen.has(nr + "," + nc) && n < maxLen) {
+        if (go(nr, nc, OPPOSITE[o.exit])) return true
       }
       path.pop()
+      for (const q of p.cells) seen.delete(q.r + "," + q.c)
     }
-    seen.delete(r + "," + c)
     return false
   }
   for (const st of shuffle(starts)) {
@@ -940,30 +1026,24 @@ function findTrack(ROWS: number, COLS: number, inside: (r: number, c: number) =>
   return best
 }
 
-function addTrack(d: Drawing, path: TrackCell[], OX: number, OY: number, S: number) {
-  const R = S / 2
-  path.forEach((cell, k) => {
-    const x = OX + cell.c * S, y = OY + cell.r * S
-    const mid = (sd: Side) =>
-      sd === "L" ? { x, y: y + R } : sd === "R" ? { x: x + S, y: y + R } : sd === "T" ? { x: x + R, y } : { x: x + R, y: y + S }
-    const hz = cell.enter === "L" || cell.enter === "R" ? cell.enter : cell.exit
-    const vt = cell.enter === "T" || cell.enter === "B" ? cell.enter : cell.exit
-    const C = { x: hz === "L" ? x : x + S, y: vt === "T" ? y : y + S } // 弧の中心（入口と出口の辺が出会う角）
-    const A = mid(cell.enter), B = mid(cell.exit)
-    const aIn = Math.atan2(A.y - C.y, A.x - C.x), aOut = Math.atan2(B.y - C.y, B.x - C.x)
-    let da = aOut - aIn
-    while (da > PI) da -= 2 * PI
-    while (da <= -PI) da += 2 * PI
-    d.strokes.push(...arc(C.x, C.y, R, aIn, da))
-    d.grid.push({ t: "R", x, y, w: S, h: S })
-    // 玉：腕の角度は「上から時計回り」。k 番目のマスは、1 周の k/4 のところで玉が入ってくるようにずらす
-    const cw = da > 0
-    const up = aIn + PI / 2
+function addTrack(d: Drawing, path: Piece[], OX: number, OY: number, S: number, period: number, balls: string[]) {
+  // 腕 1 本に玉を等しい間隔で並べる（玉 i は腕の角度 i/n 周ぶん後ろ）。どのマスでも同じ並びなので、同じ玉が次のマスへ渡っていく
+  const ride = balls.map((b, i) => ({ da: (-2 * PI * i) / balls.length, r: BALL[b].r, fill: BALL[b].fill }))
+  path.forEach((p, k) => {
+    const C = { x: OX + p.C.x * S, y: OY + p.C.y * S }, R = p.R * S
+    d.strokes.push(...arc(C.x, C.y, R, p.a0, p.da))
+    // 玉：腕の角度は「上から時計回り」。k 番目の区切りは、1 周の k/4 のところで玉が入ってくるようにずらす
+    const cw = p.da > 0
+    const up = p.a0 + PI / 2
     const a0 = (cw ? up : -up) - (k * PI) / 2
-    d.stars.push({
-      x: x + R, y: y + R, size: S, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: true, chrome: false, still: true,
-      rider: { cx: C.x - x, cy: C.y - y, r: R, a0, ccw: !cw, period: TRACK.period, ballR: TRACK.ball },
-    })
+    for (const q of p.cells) {
+      const x = OX + q.c * S, y = OY + q.r * S
+      d.grid.push({ t: "R", x, y, w: S, h: S })
+      d.stars.push({
+        x: x + S / 2, y: y + S / 2, size: S, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: true, chrome: false, still: true,
+        rider: { cx: C.x - x, cy: C.y - y, r: R, a0, ccw: !cw, period, balls: ride },
+      })
+    }
   })
 }
 
