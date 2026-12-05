@@ -562,8 +562,8 @@ function addPendants(d: Drawing, x: number, y: number, w: number, h: number, rnd
 
 // ---- 流れ星（尾の長い 4 本の星を横に寝かせ、反対側に小さな星を 2 つ。小さな星だけまたたく） ----
 export const COMET_MAX = 1
-// 動きのコマ数（飛んでくる・止まって光る・消えていく・見えない間）と、1 周の秒数
-export const COMET_MOTION = { fly: 7, stay: 26, fade: 6, gap: 9, seconds: [8, 11] }
+// 動きのコマ数（現れる・止まって光る・飛び去る・見えない間）と、1 周の秒数
+export const COMET_MOTION = { appear: 5, stay: 26, fly: 6, gap: 11, seconds: [8, 11] }
 
 // ふちが内側にくぼんだ 4 本の星
 function star4(cx: number, cy: number, r: number, k: number): Cmd[] {
@@ -590,7 +590,8 @@ function addComet(d: Drawing, x: number, y: number, w: number, h: number, rnd: (
   const cy = y + h / 2
   const r = h * 0.136, sx = h * 0.32 // 大きな星の半径と、止まる位置
   const far = w - h * 0.2 // 尾の先（飛んでくる側の端）
-  // 大きな星と尾は、コマ送りで動かす：反対の端から飛んできて止まり、しばらく光ってから消える。少し間をおいてくり返す
+  // 大きな星と尾は、コマ送りで動かす：止まって光っている星が、星の向きへ速くなりながら飛び去り、消える。
+  // 少し間をおいて、元の場所にふわっと現れてくり返す
   const lx = (u: number) => (dir === 1 ? u : w - u) // マスの箱の中での x
   const ly = h / 2
   const shape = (head: number, tail: number): Cmd[] => [
@@ -599,16 +600,19 @@ function addComet(d: Drawing, x: number, y: number, w: number, h: number, rnd: (
   ]
   const frames: Cmd[][] = [], opacity: number[] = []
   const C = COMET_MOTION
+  const rest = shape(sx, far)
+  for (let k = 0; k < C.appear; k++) { frames.push(rest); opacity.push((k + 1) / (C.appear + 1)) }
+  for (let k = 0; k < C.stay; k++) { frames.push(rest); opacity.push(1) }
+  const out = sx + r * 3 // 星がマスの外へ出きるまでの距離
   for (let k = 0; k < C.fly; k++) {
     const t = (k + 1) / C.fly
-    const e = 1 - (1 - t) * (1 - t) * (1 - t) // 速く飛んできて、ゆっくり止まる
-    const head = far - (far - sx) * e
-    frames.push(shape(head, Math.min(far, head + (far - sx) * Math.min(1, t * 1.6))))
-    opacity.push(0.35 + 0.65 * t)
+    const e = t * t // ゆっくり動き出して、速くなりながら飛び去る
+    const head = sx - out * e
+    const tail = far - (far - sx + out) * Math.min(1, e * 1.15) // 尾も追いかけて縮んでいく
+    frames.push(shape(head, tail))
+    opacity.push(1 - 0.75 * t)
   }
-  for (let k = 0; k < C.stay; k++) { frames.push(shape(sx, far)); opacity.push(1) }
-  for (let k = 0; k < C.fade; k++) { frames.push(shape(sx, far)); opacity.push(1 - (k + 1) / (C.fade + 1)) }
-  for (let k = 0; k < C.gap; k++) { frames.push(shape(sx, far)); opacity.push(0) } // 見えない間（形は置いて、濃さだけ 0）
+  for (let k = 0; k < C.gap; k++) { frames.push(rest); opacity.push(0) } // 見えない間（形は置いて、濃さだけ 0）
   d.stars.push({
     x: x + w / 2, y: cy, size: w, w, h, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: true, chrome: false,
     frames, frameOpacity: opacity, frameDuration: C.seconds[0] + rnd() * (C.seconds[1] - C.seconds[0]),
