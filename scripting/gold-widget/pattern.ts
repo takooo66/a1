@@ -696,12 +696,11 @@ function addPendants(d: Drawing, x: number, y: number, w: number, h: number, rnd
   // 角度はプラスで時計回り（下の端が左へ動く）なので、右へ傾けるときはマイナスにする
   const angles = Array.from({ length: sw.frames }, (_, k) => -d.windLean + amp * Math.sin(phase + (2 * PI * k) / sw.frames))
   const duration = sw.seconds[0] + rnd() * (sw.seconds[1] - sw.seconds[0])
-  // 同じマスの吊り飾りはそろって揺れるので、まとめて 1 つのコマ送りにする（部品を減らして表示を軽くする）
-  const items: { px: number; stroke: Cmd[]; fill: Cmd[]; L: number }[] = []
   for (let i = 0; i < n; i++) {
     const px = x + (w * (i + 1)) / (n + 1) + (rnd() - 0.5) * (w / (n + 1)) * 0.5
     const L = h * (0.3 + rnd() * 0.45)
-    const c = 0 // 支点を (0, 0) にして描き、あとで箱の中の位置へずらす
+    // 揺れても切れないよう、幅に余裕をもたせた箱に描く（風が強いときは広げる）
+    const bw = Math.max(26, Math.ceil(2 * ((L + 12) * Math.sin(amp + Math.abs(d.windLean)) + 6))), c = bw / 2
     const stroke: Cmd[] = []
     const fill: Cmd[] = []
     const kind = Math.floor(rnd() * 3)
@@ -720,26 +719,14 @@ function addPendants(d: Drawing, x: number, y: number, w: number, h: number, rnd
     }
     // ときどき、線の途中に小さな玉
     if (rnd() < 0.4) fill.push({ t: "C", cx: c, cy: L * (0.35 + rnd() * 0.25), r: 1.1 })
-    items.push({ px, stroke, fill, L })
+    const bh = L + 12
+    d.stars.push({
+      x: px, y: y + bh / 2, size: bw, w: bw, h: bh, fill: [], stroke: [], strokeWidth: lw, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
+      frames: angles.map((a) => rotateCmds(fill, c, 0, a)),
+      frameStrokes: angles.map((a) => rotateCmds(stroke, c, 0, a)),
+      frameDuration: duration,
+    })
   }
-  // 揺れても切れないよう、左右に余裕をもたせた箱（風が強いときは広げる）
-  const maxL = Math.max(...items.map((it) => it.L))
-  const m = Math.ceil((maxL + 12) * Math.sin(amp + Math.abs(d.windLean)) + 6)
-  const bw = w + 2 * m, bh = maxL + 12
-  const shift = (cmds: Cmd[], dx: number): Cmd[] => rotateCmds(cmds, 0, 0, 0).map((c) => {
-    if (c.t === "M" || c.t === "L") return { ...c, x: c.x + dx }
-    if (c.t === "Q") return { ...c, x: c.x + dx, cx: c.cx + dx }
-    if (c.t === "A" || c.t === "C") return { ...c, cx: c.cx + dx }
-    return c
-  }) as Cmd[]
-  const frameAt = (a: number, pick: (it: (typeof items)[number]) => Cmd[]) =>
-    items.flatMap((it) => shift(rotateCmds(pick(it), 0, 0, a), it.px - x + m))
-  d.stars.push({
-    x: x + w / 2, y: y + bh / 2, size: bw, w: bw, h: bh, fill: [], stroke: [], strokeWidth: lw, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
-    frames: angles.map((a) => frameAt(a, (it) => it.fill)),
-    frameStrokes: angles.map((a) => frameAt(a, (it) => it.stroke)),
-    frameDuration: duration,
-  })
 }
 
 // ---- 流れ星（尾の長い 4 本の星を横に寝かせ、反対側に小さな星を 2 つ。小さな星だけまたたく） ----
