@@ -75,20 +75,17 @@ function riderView(rd: NonNullable<Drawing["stars"][number]["rider"]>, color: an
   )
 }
 
-// まっすぐ往復する玉：時計回りに回る腕（長さ len/2）の先に、絶対で逆回りになる腕（長さ len/2）をつなぐと、先の点はまっすぐ行き来する
-// 位置 = a + len·sin(ψ)·u（ψ = φ − phi0、u は beta の向き）= a + (len/2)·e^{i(beta − π/2 + ψ)} + (len/2)·e^{i(beta + π/2 − ψ)}
+// 2 本の腕を逆向きに回して重ねた先の玉：時計回りに回る腕（h1）の先に、絶対で逆回りになる腕（h2）をつなぐ。
+// 位置 = a + h1·e^{i(a1+φ)} + h2·e^{i(a2−φ)}（同じ長さならまっすぐ往復、ちがう長さならだ円）
 function shuttleView(sh: NonNullable<Drawing["stars"][number]["shuttle"]>, color: any) {
-  const h = sh.len / 2
-  const a1 = sh.beta - PI / 2 - sh.phi0 // φ = 0 のときの 1 本目の腕の角度（画面の角度。右が 0、時計回りがプラス）
-  const a2 = sh.beta + PI / 2 + sh.phi0 // 2 本目の腕
-  const n1 = 2 * (h * 2 + sh.ballR) + 4 // 1 本目の回転の箱
-  const n2 = 2 * (h + sh.ballR) + 4 // 2 本目の回転の箱
-  // 2 本目の腕は左右反転した中で回すので、点も反転して置く
-  const dot: Cmd[] = [{ t: "C", cx: n2 / 2 - h * Math.cos(a2), cy: n2 / 2 + h * Math.sin(a2), r: sh.ballR }]
+  const n1 = 2 * (sh.h1 + sh.h2 + sh.ballR) + 4 // 1 本目の回転の箱
+  const n2 = 2 * (sh.h2 + sh.ballR) + 4 // 2 本目の回転の箱
+  // 2 本目の腕は左右反転した中で 2 倍の速さで回すので、点も反転して置く
+  const dot: Cmd[] = [{ t: "C", cx: n2 / 2 - sh.h2 * Math.cos(sh.a2), cy: n2 / 2 + sh.h2 * Math.sin(sh.a2), r: sh.ballR }]
   return (
     <ZStack frame={{ width: n1, height: n1 }} position={{ x: sh.ax, y: sh.ay }}>
       <ZStack frame={{ width: n1, height: n1 }} clockHandRotationEffect={sh.period}>
-        <ZStack frame={{ width: n2, height: n2 }} position={{ x: n1 / 2 + h * Math.cos(a1), y: n1 / 2 + h * Math.sin(a1) }}>
+        <ZStack frame={{ width: n2, height: n2 }} position={{ x: n1 / 2 + sh.h1 * Math.cos(sh.a1), y: n1 / 2 + sh.h1 * Math.sin(sh.a1) }}>
           <ZStack frame={{ width: n2, height: n2 }} scaleEffect={{ x: -1, y: 1 }}>
             <ZStack frame={{ width: n2, height: n2 }} clockHandRotationEffect={sh.period / 2}>
               <PathShape path={toPath(dot)} fill={color} frame={{ width: n2, height: n2 }} />
