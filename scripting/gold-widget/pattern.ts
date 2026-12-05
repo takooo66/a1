@@ -368,6 +368,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     d.windLean = (toEast * d.wind * WIND_SWAY.lean * PI) / 180
   }
   let empties = 0 // 何も置かなかったマスの数
+  let pendants = 0 // 吊り飾りのマスの数
   const used: boolean[][] = []
   for (let r = 0; r < ROWS; r++) used.push(new Array(COLS).fill(false))
 
@@ -402,6 +403,12 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) used[r + dr][c + dc] = true
       const list = w === 2 ? S2H : h === 2 ? S2V : S1
       let kind = pick(list)
+      if (kind === "pendant") {
+        if (pendants >= PENDANT_MAX) {
+          const rest = list.filter((e) => e[0] !== "pendant" && e[0] !== "empty")
+          if (rest.length) kind = pick(rest)
+        } else pendants++
+      }
       if (kind === "empty") {
         if (empties >= SPACE.maxEmpty) {
           const rest = list.filter((e) => e[0] !== "empty")
@@ -660,6 +667,8 @@ export function hairCross(cx: number, cy: number, L: number): Cmd[] {
 
 // ---- 吊り飾りの線（マスの上の枠から細い線が垂れ下がり、先に点・小さな輪・十字のきらめきが付く） ----
 // 上の端を支点に、振り子のようにゆっくり揺れる。角度を変えた絵をコマ送りで並べる（AnimatedFrames）
+// 吊り飾りのマスは 1 枚に PENDANT_MAX マスまで（部品が多くて表示が重くなるので。2026-12-05、5 マス入ると 7 秒ほどかかった）
+export const PENDANT_MAX = 2
 export const PENDANT_SWAY = { degrees: [2.5, 4.5], seconds: [5, 8], frames: 16 }
 
 // (px, py) を中心に、命令の点を角度 a だけ回す
