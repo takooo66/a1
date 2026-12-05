@@ -465,7 +465,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
         const dl = (2 * PI * k) / tempo.streams
         for (const st of flowStars) {
           if (st.rider) st.rider.balls.push(...st.rider.balls.filter((b) => b.da === 0).map((b) => ({ ...b, da: -dl })))
-          if (st.shuttle) d.stars.push({ ...st, shuttle: { ...st.shuttle, a1: st.shuttle.a1 - dl, a2: st.shuttle.a2 + dl } })
+          if (st.shuttle) { const ds = (dl * tempo.period) / st.shuttle.period; d.stars.push({ ...st, shuttle: { ...st.shuttle, a1: st.shuttle.a1 - ds, a2: st.shuttle.a2 + ds } }) }
         }
       }
       const freed = new Set(fl.freed)
@@ -1104,9 +1104,10 @@ export const BEAD = { inset: 3, r: 1.3 }
 // spinBoost: 流れがあるとき、残りのマスで回る図形（星・輪など）を出やすくする倍率（流れが内側のマスを使うぶん、少なくならないように）
 // dip: まっすぐぬけるマスが 2 つ続くとき、谷にして転がす割合（底で速くなる）
 // toss: 道の先の輪へ玉を投げる割合（キャッチボール）/ reach: いくつ先の輪まで投げるか（2〜reach）/ lob: 使っていない（前の投げ方の高さ）
+// ease: レーン・キャッチボールで、途中の緩急（いちばん速いとき÷いちばん遅いとき）が大きい形を選びやすくする強さ（0 で気にしない。2 なら比が 2 倍の形は 4 倍選ばれやすい）
 // match: レーン・キャッチボールの両はしで、玉の速さが輪の速さからどれだけちがってよいか（0.15 で ±15%。大きくすると継ぎ目で玉が欠けて見える）
 // bounce: 次の輪へうつる前に、マスの線を角まで往復する割合（角で止まって戻る、緩急のある動き）
-export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.5, lob: 0.85, dip: 0.5, spinBoost: 4, hub: 0.3, reach: 5, oval: 0.7, hop: 3, match: 0.15, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
+export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, spinBoost: 4, hub: 0.3, reach: 5, oval: 0.3, hop: 3, match: 0.15, ease: 2, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
 
 // 時間帯ごとの玉の流れ：streams は同じ道に流れる玉の列の数（2 なら倍の玉が、半周ずつ間をあけて流れる）/ period は輪を 1 周する秒数（大きいほどゆっくり）
 // 深夜はひとつだけゆっくり、昼と夕方はにぎやかに
@@ -1199,15 +1200,16 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     }
   }
   // だ円の弧 p(ψ) = M + U·cosψ + V·sinψ（ψ = φ − phi0）を、2 本の腕の回転にする
-  const ellipse = (M: [number, number], U: [number, number], V: [number, number], phi0: number) => {
+  // m: 輪の m 倍の周期で回す（玉は 1/m の速さになる。道の上には、1 周期ずつずらした玉を m 個置く）
+  const ellipse = (M: [number, number], U: [number, number], V: [number, number], phi0: number, m = 1) => {
     // c1 = (U − iV)/2、c2 = (U + iV)/2（複素数。画面の座標で）
     const c1x = (U[0] + V[1]) / 2, c1y = (U[1] - V[0]) / 2
     const c2x = (U[0] - V[1]) / 2, c2y = (U[1] + V[0]) / 2
     return {
       ax: M[0], ay: M[1],
-      h1: Math.hypot(c1x, c1y), a1: Math.atan2(c1y, c1x) - phi0,
-      h2: Math.hypot(c2x, c2y), a2: Math.atan2(c2y, c2x) + phi0,
-      period: T, ballR: FLOW.dot,
+      h1: Math.hypot(c1x, c1y), a1: Math.atan2(c1y, c1x) - phi0 / m,
+      h2: Math.hypot(c2x, c2y), a2: Math.atan2(c2y, c2x) + phi0 / m,
+      period: T * m, ballR: FLOW.dot,
     }
   }
   const freed: FlowCell[] = []
@@ -1226,7 +1228,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
   type Hop = { xa: number; xb: number; y: number; h: number; cells: [number, number][] }
   const SHIFTS = [0, PI / 8, -PI / 8, PI / 4, -PI / 4, (3 * PI) / 8]
   const planToss = (k: number, x: number, y: number, aIn: number, aOut0: number, lane = false) => {
-    const cands: { w: number; to: number; sgn: number; M: [number, number]; U: [number, number]; V: [number, number]; span: number; pts: [number, number][]; hops: Hop[]; aDep: number; ring: number; land: number | null }[] = []
+    const cands: { w: number; to: number; sgn: number; M: [number, number]; U: [number, number]; V: [number, number]; span: number; pts: [number, number][]; hops: Hop[]; ease: number; gear: number; aDep: number; ring: number; land: number | null }[] = []
     const cross = (a: number[], b: number[]) => a[0] * b[1] - a[1] * b[0]
     const m = 9, pad = FLOW.dot + 1.2
     // 弧にそった細い帯（玉が弧の上にいるときだけ見えるように、これで切る）
@@ -1343,8 +1345,15 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           // 輪とのつなぎ目で、玉の速さが輪と同じくらいであること（ちがうと、受けわたしのときに玉が欠けて見える）。途中の緩急はそのまま
           // （床ではずむときの着く速さは、はね返るので、合わせなくてよい）
           const vW = Math.hypot(W[0], W[1])
-          if (Math.abs(lam / R - 1) > FLOW.match) continue
-          if (T.hops.length ? vW < 0.5 * R || vW > 3.2 * R : Math.abs(vW / R - 1) > FLOW.match) continue
+          // 大きく速い形でも、輪の 2〜3 倍の周期でゆっくり回せば、両はしの速さを輪とそろえられる
+          let gear = 0
+          for (const g of [1, 2, 3]) {
+            if (Math.abs(lam / (g * R) - 1) > FLOW.match) continue
+            if (T.hops.length ? vW / g < 0.5 * R || vW / g > 3.2 * R : Math.abs(vW / (g * R) - 1) > FLOW.match) continue
+            gear = g
+            break
+          }
+          if (!gear) continue
           const n = 40
           const pts: [number, number][] = []
           for (let i = 0; i <= n; i++) pts.push(P((span * i) / n))
@@ -1365,7 +1374,20 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           const top = Math.min(...pts.map((pp) => pp[1]))
           const ecc = Math.abs(Math.hypot(U[0], U[1]) - Math.hypot(V[0], V[1])) / Math.max(Math.hypot(U[0], U[1]), Math.hypot(V[0], V[1]))
           const w = lane ? (ecc > 0.25 ? 3 : 0.5) : top < Math.min(A[1], B[1]) - S * 0.3 ? 3 : 1
-          cands.push({ w: T.hops.length ? w * FLOW.hop : w, to: j, sgn: sj, M, U, V, span, pts, hops: T.hops, aDep: aOut, ring: ringSpan, land: T.land })
+          // 緩急：途中でいちばん速いときと遅いときの比（両はしは輪と同じ速さ）。大きいものほど選ばれやすく
+          let vmax = 0, vmin = Infinity, tight = false
+          for (let i = 0; i <= 24; i++) {
+            const ps = (span * i) / 24
+            const dx = -U[0] * Math.sin(ps) + V[0] * Math.cos(ps), dy = -U[1] * Math.sin(ps) + V[1] * Math.cos(ps)
+            const sp = Math.hypot(dx, dy)
+            vmax = Math.max(vmax, sp)
+            vmin = Math.min(vmin, sp)
+            // 曲がりがきつすぎると、玉を見せる帯が内側で折れ返って、玉が消えるところができる
+            if ((sp * sp * sp) / Math.abs(cross(U, V)) < pad + 1.5) tight = true
+          }
+          if (tight) continue
+          const easeW = Math.pow(vmax / vmin, FLOW.ease)
+          cands.push({ w: ((T.hops.length ? w * FLOW.hop : w) * easeW) / gear, ease: vmax / vmin, gear, to: j, sgn: sj, M, U, V, span, pts, hops: T.hops, aDep: aOut, ring: ringSpan, land: T.land })
         }
         }
       }
@@ -1385,12 +1407,18 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     const star: Star = {
       x: x0 + bw / 2, y: y0 + bh / 2, size: Math.max(bw, bh), w: bw, h: bh, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true,
       clipPath,
-      shuttle: ellipse([c.M[0] - x0, c.M[1] - y0], c.U, c.V, phi + c.ring),
+      shuttle: ellipse([c.M[0] - x0, c.M[1] - y0], c.U, c.V, phi + c.ring, c.gear),
     }
+    const sh = star.shuttle!
     // 床ではずむ山（それぞれ縦長の半だ円。床で速く、てっぺんでゆっくり）
     const stars: Star[] = [star]
+    // ゆっくり回すときは、1 周期（輪の 1 周）ずつずらした玉を足す
+    for (let g = 1; g < c.gear; g++) {
+      const dl = (2 * PI * g) / c.gear
+      stars.push({ ...star, shuttle: { ...sh, a1: sh.a1 - dl, a2: sh.a2 + dl } })
+    }
     const ph0 = phi + c.ring
-    let ph = ph0 + c.span
+    let ph = ph0 + c.span * c.gear
     for (const [hi, hp] of c.hops.entries()) {
       // 着く点に、先を上に向けた小さな星（玉はその先ではずむ）
       const sr = S * (hi === 0 ? 0.17 : 0.13)
@@ -1473,7 +1501,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     phi += span
     if (lane) {
       lane.pts.forEach((pp, i) => d.strokes.push({ t: i === 0 ? "M" : "L", x: pp[0], y: pp[1] }))
-      d.stars.push(lane.star)
+      d.stars.push(...lane.stars)
     }
     if (toss) {
       d.stars.push(...toss.stars)
