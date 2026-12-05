@@ -217,7 +217,7 @@ export const SPACE = { emptyBoost: 1, rows: 3.6, stardust: 9, inset: 0, maxEmpty
 // ---- 時間差の波（マス目の交点の小さなひし形が、大きな輪から外へ順番に光る） ----
 // on: false で止める / frames: 1 周のコマ数 / seconds: 1 周の秒数（波が 1 回通る間隔）
 // spread: 波が端まで届くのにかかる時間（1 周のうちの割合）/ rest: 光っていないときの濃さ（0 で見えない）/ r: ひし形の大きさ
-export const WAVE = { on: true, frames: 36, seconds: 12, spread: 0.4, rest: 0.18, r: 2.1 }
+export const WAVE = { on: false, frames: 36, seconds: 12, spread: 0.4, rest: 0.18, r: 2.1 }
 const WAVE_PULSE = [0.5, 1, 0.7, 0.4] // 波が通るときの明るさ（rest との間を補う）
 
 
