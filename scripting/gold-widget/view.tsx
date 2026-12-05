@@ -51,6 +51,23 @@ function wrapFrames(fb: any, fbox: any, fpos: any, el: any) {
   )
 }
 
+// レールの玉：マスの角を軸に回る腕の先に、背景色で塗った小さな輪を乗せる（マスの形で切るので、レールの弧の上だけに見える）
+function riderView(rd: NonNullable<Drawing["stars"][number]["rider"]>, color: any, bg: any, width: number) {
+  const n = 2 * (rd.r + rd.ballR) + 2
+  const rb = { width: n, height: n }
+  const ball: Cmd[] = [{ t: "C", cx: n / 2 + rd.r * Math.sin(rd.a0), cy: n / 2 - rd.r * Math.cos(rd.a0), r: rd.ballR }]
+  return (
+    <ZStack frame={rb} position={{ x: rd.cx, y: rd.cy }}>
+      <ZStack frame={rb} scaleEffect={rd.ccw ? { x: -1, y: 1 } : 1}>
+        <ZStack frame={rb} clockHandRotationEffect={rd.period}>
+          <PathShape path={toPath(ball)} fill={bg} frame={rb} />
+          <PathShape path={toPath(ball)} stroke={line(color, width)} frame={rb} />
+        </ZStack>
+      </ZStack>
+    </ZStack>
+  )
+}
+
 export function PatternView({ d }: { d: Drawing }) {
   const th = d.theme
   const W = d.width, H = d.height
@@ -124,6 +141,7 @@ export function PatternView({ d }: { d: Drawing }) {
                         </ZStack>
                       </ZStack>
                     ) : null}
+                    {st.rider ? riderView(st.rider, color, th.panel, st.strokeWidth) : null}
                     {st.fill.length ? <PathShape path={toPath(st.fill)} fill={color} frame={box} /> : null}
                     {st.stroke.length ? <PathShape path={toPath(st.stroke)} stroke={line(color, st.strokeWidth, st.dash)} frame={box} /> : null}
                   </ZStack>

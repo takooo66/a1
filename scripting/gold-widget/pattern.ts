@@ -87,6 +87,7 @@ export type Star = {
   clip: boolean // マスの外にはみ出す分を切る
   chrome: boolean // クロームのグラデーションにする（テーマにあれば）
   still?: boolean // 回さずに止めておく（月）
+  rider?: { cx: number; cy: number; r: number; a0: number; ccw: boolean; period: number; ballR: number } // レールの玉：(cx,cy) を軸に回る腕の先の玉（a0 は上から時計回りの角度）
 }
 
 // ---- 外の様子（天気・月） ----
@@ -402,6 +403,16 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
   {
     const o = d.origin
     o.far = Math.max(...[[P.x, P.y], [P.x + P.w, P.y], [P.x, P.y + P.h], [P.x + P.w, P.y + P.h]].map(([px, py]) => Math.hypot(px - o.x, py - o.y)))
+  }
+  // 玉が流れるレール（マスをまたいで曲がりくねる）。通るマスは used にして、ほかの図形を置かない
+  if (TRACK.on && rnd() < TRACK.chance) {
+    const inside = (r: number, c: number) =>
+      r >= 0 && r < ROWS && c >= 0 && c < COLS && !used[r][c] && insidePanel(d, OX + c * S, OY + r * S, S, S)
+    const path = findTrack(ROWS, COLS, inside, rnd)
+    if (path) {
+      addTrack(d, path, OX, OY, S)
+      for (const p of path) used[p.r][p.c] = true
+    }
   }
 
   for (let r = 0; r < ROWS; r++) {
@@ -866,6 +877,95 @@ function addComet(d: Drawing, x: number, y: number, w: number, h: number, rnd: (
 
 // ---- 線の先の玉 ----
 export const BEAD = { inset: 3, r: 1.3 }
+
+// ---- 玉が流れるレール ----
+// 四分円の弧（半径はマスの半分）をマスからマスへつないだレールの上を、小さな玉が流れていく。
+// 弧はかならずマスの辺のまん中で次のマスへつながるので、レールは途切れずなめらか。
+// 玉は、弧の中心（マスの角）を軸に回る腕の先に乗せて clockHandRotationEffect で回し、マスの形で切る。
+// 同じ周期の回転は時計に合わせてそろって回るので、となりのマスへ玉が受け渡されて見える（4 マスごとに 1 つの玉が流れる）
+// on: false で止める / chance: レールを入れる割合 / period: 腕が 1 周する秒数（玉は 1 マスを period/4 秒で通る）
+// minLen・maxLen: レールが通るマスの数 / ball: 玉（輪）の半径
+export const TRACK = { on: true, chance: 1, period: 8, minLen: 8, maxLen: 16, ball: 2.6 }
+
+type Side = "L" | "R" | "T" | "B"
+type TrackCell = { r: number; c: number; enter: Side; exit: Side }
+const SIDE_STEP: Record<Side, [number, number]> = { L: [0, -1], R: [0, 1], T: [-1, 0], B: [1, 0] }
+const OPPOSITE: Record<Side, Side> = { L: "R", R: "L", T: "B", B: "T" }
+
+// 左か右の枠から入って、左か右の枠へ抜ける道を探す。弧しか使わないので、どのマスでも 90 度曲がる（横から入ったら上か下へ出る）
+function findTrack(ROWS: number, COLS: number, inside: (r: number, c: number) => boolean, rnd: () => number): TrackCell[] | null {
+  const shuffle = <T,>(a: T[]): T[] => {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1))
+      ;[a[i], a[j]] = [a[j], a[i]]
+    }
+    return a
+  }
+  const starts: TrackCell[] = []
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++) {
+      if (!inside(r, c)) continue
+      if (!inside(r, c - 1)) starts.push({ r, c, enter: "L", exit: "T" })
+      if (!inside(r, c + 1)) starts.push({ r, c, enter: "R", exit: "T" })
+    }
+  const want = TRACK.minLen + Math.floor(rnd() * (TRACK.maxLen - TRACK.minLen + 1))
+  let best: TrackCell[] | null = null
+  let budget = 4000
+  const seen = new Set<string>()
+  const path: TrackCell[] = []
+  const go = (r: number, c: number, enter: Side): boolean => {
+    if (--budget < 0) return true
+    const exits: Side[] = shuffle(enter === "L" || enter === "R" ? ["T", "B"] : ["L", "R"])
+    seen.add(r + "," + c)
+    for (const exit of exits) {
+      path.push({ r, c, enter, exit })
+      const [dr, dc] = SIDE_STEP[exit]
+      const nr = r + dr, nc = c + dc
+      if ((exit === "L" || exit === "R") && !inside(nr, nc)) {
+        // 枠へ抜ける
+        if (path.length >= TRACK.minLen && (!best || Math.abs(path.length - want) < Math.abs(best.length - want))) best = path.slice()
+        if (best && best.length === want) return true
+      } else if (inside(nr, nc) && !seen.has(nr + "," + nc) && path.length < TRACK.maxLen) {
+        if (go(nr, nc, OPPOSITE[exit])) return true
+      }
+      path.pop()
+    }
+    seen.delete(r + "," + c)
+    return false
+  }
+  for (const st of shuffle(starts)) {
+    if (go(st.r, st.c, st.enter)) break
+    if (budget < 0) break
+  }
+  return best
+}
+
+function addTrack(d: Drawing, path: TrackCell[], OX: number, OY: number, S: number) {
+  const R = S / 2
+  path.forEach((cell, k) => {
+    const x = OX + cell.c * S, y = OY + cell.r * S
+    const mid = (sd: Side) =>
+      sd === "L" ? { x, y: y + R } : sd === "R" ? { x: x + S, y: y + R } : sd === "T" ? { x: x + R, y } : { x: x + R, y: y + S }
+    const hz = cell.enter === "L" || cell.enter === "R" ? cell.enter : cell.exit
+    const vt = cell.enter === "T" || cell.enter === "B" ? cell.enter : cell.exit
+    const C = { x: hz === "L" ? x : x + S, y: vt === "T" ? y : y + S } // 弧の中心（入口と出口の辺が出会う角）
+    const A = mid(cell.enter), B = mid(cell.exit)
+    const aIn = Math.atan2(A.y - C.y, A.x - C.x), aOut = Math.atan2(B.y - C.y, B.x - C.x)
+    let da = aOut - aIn
+    while (da > PI) da -= 2 * PI
+    while (da <= -PI) da += 2 * PI
+    d.strokes.push(...arc(C.x, C.y, R, aIn, da))
+    d.grid.push({ t: "R", x, y, w: S, h: S })
+    // 玉：腕の角度は「上から時計回り」。k 番目のマスは、1 周の k/4 のところで玉が入ってくるようにずらす
+    const cw = da > 0
+    const up = aIn + PI / 2
+    const a0 = (cw ? up : -up) - (k * PI) / 2
+    d.stars.push({
+      x: x + R, y: y + R, size: S, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: true, chrome: false, still: true,
+      rider: { cx: C.x - x, cy: C.y - y, r: R, a0, ccw: !cw, period: TRACK.period, ballR: TRACK.ball },
+    })
+  })
+}
 
 // ---- キャッチボール（からくり） ----
 // 横 2 マスの中で、小さな玉（輪）が行ったり来たりする。片側は両端に玉のある弦（トランポリン）、もう片側は支点のある腕（シーソー）
