@@ -125,6 +125,7 @@ export type Drawing = {
   stars: Star[]
   lineWidth: number
   stardust: number // 入れた星くずの数
+  comets: number // 入れた流れ星の数
 }
 
 const STAR: Record<string, number> = { star8: 1, star8inv: 1, star8ring: 1, star6: 1, sparkle: 1 }
@@ -137,7 +138,7 @@ const BASE_1: W = [
   ["star8", 1.2], ["star8inv", 0.8], ["star8ring", 0.8], ["star6", 1.2], ["sparkle", 1.2],
   ["twoRings", 1.5], ["discInv", 0.8], ["pendant", 3],
 ]
-const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3]]
+const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3], ["comet", 2]]
 const BASE_2V: W = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3], ["pendant", 2.5]]
 // 4 マス分の大きな図形（ほとんどは大きな輪。衛星の点も回る）
 // bigRing: 大きな輪の中に、点線の輪・小さな輪・まん中の星が入れ子になって、それぞれの速さで回る
@@ -257,7 +258,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
   const d: Drawing = {
     theme: th, width, height,
     panel: panelPath(P.x, P.y, P.w, P.h, P.n),
-    fills: [], strokes: [], bgStrokes: [], grid: [], stars: [], stardust: 0,
+    fills: [], strokes: [], bgStrokes: [], grid: [], stars: [], stardust: 0, comets: 0,
     lineWidth: 1,
   }
   const used: boolean[][] = []
@@ -390,6 +391,11 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
     }
     case "twoRingsV":
       St.push({ t: "C", cx, cy: y + h / 4, r: w / 2 }, { t: "C", cx, cy: y + (3 * h) / 4, r: w / 2 })
+      return
+    case "comet":
+      // 流れ星は 1 枚に 1 つまで。枠からはみ出すマスと 2 つ目からは、ふつうの線にする
+      if (d.comets >= COMET_MAX || !insidePanel(d, x, y, w, h)) return addShape(d, "split", 0, ang, x, y, w, h, spin, rnd)
+      addComet(d, x, y, w, h, rnd)
       return
     case "pill":
     case "pillFill": {
@@ -550,6 +556,54 @@ function addPendants(d: Drawing, x: number, y: number, w: number, h: number, rnd
       frames: angles.map((a) => rotateCmds(fill, c, 0, a)),
       frameStrokes: angles.map((a) => rotateCmds(stroke, c, 0, a)),
       frameDuration: duration,
+    })
+  }
+}
+
+// ---- 流れ星（尾の長い 4 本の星を横に寝かせ、反対側に小さな星を 2 つ。小さな星だけまたたく） ----
+export const COMET_MAX = 1
+
+// ふちが内側にくぼんだ 4 本の星
+function star4(cx: number, cy: number, r: number, k: number): Cmd[] {
+  return [
+    { t: "M", x: cx, y: cy - r },
+    { t: "Q", cx: cx + k, cy: cy - k, x: cx + r, y: cy },
+    { t: "Q", cx: cx + k, cy: cy + k, x: cx, y: cy + r },
+    { t: "Q", cx: cx - k, cy: cy + k, x: cx - r, y: cy },
+    { t: "Q", cx: cx - k, cy: cy - k, x: cx, y: cy - r },
+    { t: "Z" },
+  ]
+}
+
+// マスがまるごと枠の内側に入っているか（はみ出すマスだと流れ星が欠けて見えない）
+function insidePanel(d: Drawing, x: number, y: number, w: number, h: number): boolean {
+  const m = 6 // makeDrawing の枠の余白と同じ
+  return x >= m - 0.5 && y >= m - 0.5 && x + w <= d.width - m + 0.5 && y + h <= d.height - m + 0.5
+}
+
+function addComet(d: Drawing, x: number, y: number, w: number, h: number, rnd: () => number) {
+  d.comets++
+  const dir = rnd() < 0.5 ? 1 : -1 // 1: 星が左で尾が右へ、-1: その逆
+  const X = (u: number) => (dir === 1 ? x + u : x + w - u) // 左端からの距離 u を、向きに合わせた x にする
+  const cy = y + h / 2
+  const r = h * 0.136, sx = h * 0.32 // 大きな星の半径と、端からの位置
+  // 尾：星から反対の端へ、細くなって消える
+  d.fills.push({ t: "M", x: X(sx + r * 0.6), y: cy - 1 }, { t: "L", x: X(w - h * 0.2), y: cy }, { t: "L", x: X(sx + r * 0.6), y: cy + 1 }, { t: "Z" })
+  d.fills.push(...star4(X(sx), cy, r, r * 0.16))
+  // 小さな星 2 つ（尾の先の上と下）。ずっと見えるように、暗いときも半分の濃さは残す
+  const small = [
+    { u: w - h * 0.35, v: -h * 0.22, r: h * 0.06 },
+    { u: w - h * 0.2, v: h * 0.2, r: h * 0.042 },
+  ]
+  for (const s of small) {
+    const box = 10
+    const shift = Math.floor(rnd() * TWINKLE.length)
+    const shape = star4(box / 2, box / 2, s.r, s.r * 0.17)
+    d.stars.push({
+      x: X(s.u), y: cy + s.v, size: box, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
+      frames: TWINKLE.map(() => shape),
+      frameOpacity: TWINKLE.map((_, k) => 0.5 + 0.5 * TWINKLE[(k + shift) % TWINKLE.length]),
+      frameDuration: TWINKLE_SECONDS[0] + rnd() * (TWINKLE_SECONDS[1] - TWINKLE_SECONDS[0]),
     })
   }
 }
