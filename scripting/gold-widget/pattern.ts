@@ -210,7 +210,7 @@ export const LINES: { tee: "tee" | "none" | "diamond"; weight: number; motion: "
 // ひし形が線の上を行き来する動き（コマ数と 1 往復の秒数。秒数はとなりどうしで少しずらす）
 export const DIAMOND_MOTION = { slide: { frames: 48, seconds: [11, 13] } }
 
-export const SPACE = { emptyBoost: 1, rows: 3, stardust: 6, inset: 10, maxEmpty: 4, dustAlways: true }
+export const SPACE = { emptyBoost: 1, rows: 3, stardust: 8, inset: 10, maxEmpty: 4, dustAlways: true }
 
 function weighted(list: W, th: Theme): W {
   return list.map(([k, w]) => {
