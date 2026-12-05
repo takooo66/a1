@@ -176,6 +176,7 @@ export type Drawing = {
   lineWidth: number
   stardust: number // 入れた星くずの数
   comets: number // 入れた流れ星の数
+  catches: number // 入れたキャッチボールの数
   wind?: number // 風の強さ（0〜1。わからなければなし）
   windLean: number // 吊り飾りが風下へ傾く角度（ラジアン。右がプラス）
   moon: number // 月齢（0〜1）
@@ -192,7 +193,7 @@ const BASE_1: W = [
   ["star8", 1.2], ["star8inv", 0.8], ["star8ring", 0.8], ["star6", 1.2], ["sparkle", 1.2],
   ["twoRings", 1.5], ["discInv", 0.8], ["pendant", 3],
 ]
-const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3], ["comet", 2]]
+const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3], ["comet", 2], ["catch", 8]]
 const BASE_2V: W = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3], ["pendant", 2.5]]
 // 4 マス分の大きな図形（ほとんどは大きな輪。衛星の点も回る）
 // bigRing: 大きな輪の中に、点線の輪・小さな輪・まん中の星が入れ子になって、それぞれの速さで回る
@@ -224,7 +225,7 @@ const QUIET: Record<string, number> = { blank: 1, fill: 1, disc: 1, discInv: 1, 
 
 // 端のマス：calm が true なら、枠で切れるマスには動くものを置かない（false で前の出方）
 export const EDGE = { calm: true }
-const MOVING: Record<string, number> = { ...SPIN, pendant: 1, comet: 1, split: 1 }
+const MOVING: Record<string, number> = { ...SPIN, pendant: 1, comet: 1, split: 1, catch: 1 }
 
 export const SPACE = { emptyBoost: 1, rows: 3.6, stardust: 9, inset: 0, maxEmpty: 7, dustAlways: true }
 
@@ -367,7 +368,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
   const d: Drawing = {
     theme: th, width, height,
     panel: panelPath(P.x, P.y, P.w, P.h, P.n),
-    fills: [], strokes: [], bgStrokes: [], grid: [], stars: [], stardust: 0, comets: 0,
+    fills: [], strokes: [], bgStrokes: [], grid: [], stars: [], stardust: 0, comets: 0, catches: 0,
     lineWidth: 1,
     wind: windLevel(env.wind),
     windLean: 0,
@@ -589,6 +590,11 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       if (d.comets >= COMET_MAX || !insidePanel(d, x, y, w, h)) return addShape(d, "split", 0, ang, x, y, w, h, spin, rnd)
       addComet(d, x, y, w, h, rnd)
       return
+    case "catch":
+      // キャッチボールは 1 枚に CATCH_MAX まで。枠からはみ出すマスと、それより多いぶんは、ふつうの角丸にする
+      if (d.catches >= CATCH_MAX || !insidePanel(d, x, y, w, h)) return addShape(d, "pill", rot, ang, x, y, w, h, spin, rnd)
+      addCatch(d, x, y, w, h, rnd)
+      return
     case "pill":
     case "pillFill": {
       const rad = h / 2
@@ -709,7 +715,7 @@ export const PENDANT_MAX = 2
 // 動きそのもの（コマ数・速さ）は変えない
 export const FRAME_BUDGET = 300
 // 種類ごとのおおよそのコマ数（線は吊り飾りの線と塗りで 2 倍に数える）
-const FRAME_COST: Record<string, number> = { sparkle: 36, empty: 24, split: 48, comet: 96, pendant: 64 }
+const FRAME_COST: Record<string, number> = { sparkle: 36, empty: 24, split: 48, comet: 96, pendant: 64, catch: 64 } // catch は CATCH_FRAMES と同じ
 export const PENDANT_SWAY = { degrees: [2.5, 4.5], seconds: [5, 8], frames: 16 }
 
 // (px, py) を中心に、命令の点を角度 a だけ回す
@@ -860,6 +866,95 @@ function addComet(d: Drawing, x: number, y: number, w: number, h: number, rnd: (
 
 // ---- 線の先の玉 ----
 export const BEAD = { inset: 3, r: 1.3 }
+
+// ---- キャッチボール（からくり） ----
+// 横 2 マスの中で、小さな玉（輪）が行ったり来たりする。片側は両端に玉のある弦（トランポリン）、もう片側は支点のある腕（シーソー）
+// 弦に落ちた玉は、弦をたわませて跳ね返る。腕は玉を受けて少し沈み、ひと呼吸おいてから、はじいて投げ返す
+export const CATCH_MAX = 1
+export const CATCH_FRAMES = 64
+// 1 往復の秒数（この範囲でばらす）
+export const CATCH_SECONDS = [5.5, 7]
+
+function addCatch(d: Drawing, x: number, y: number, w: number, h: number, rnd: () => number) {
+  d.catches++
+  const dir = rnd() < 0.5 ? 1 : -1 // 1: 弦が左・腕が右、-1: その逆
+  const lx = (u: number) => (dir === 1 ? u : w - u) // 左端からの距離 u を、向きに合わせたマスの中の x にする
+  const br = Math.max(2.1, h * 0.055) // 玉（輪）の半径
+  const bead = BEAD.r
+  // 弦
+  const a0 = w * 0.07, a1 = w * 0.37, sy = h * 0.8, sc = (a0 + a1) / 2
+  const sag = h * 0.16
+  // 腕（支点と長さ、ふだんの角度は左上へ少し上向き）
+  const px = w * 0.9, py = h * 0.76, La = w * 0.27
+  const th0 = (8 * PI) / 180
+  const tip = (th: number, f = 0.86) => ({ u: px - La * f * Math.cos(th), v: py - La * f * Math.sin(th) })
+  const onArm = (th: number) => {
+    const t = tip(th)
+    // 腕の上に乗せる（腕に垂直な向きに玉の半径だけ持ち上げる）
+    return { u: t.u - (br + 0.6) * Math.sin(th), v: t.v - (br + 0.6) * Math.cos(th) }
+  }
+  const onString = (s: number) => ({ u: sc, v: sy + s - br - 0.6 })
+  const top = br + 2 // 玉が届くいちばん上
+  // 1 コマの形
+  const frame = (ball: { u: number; v: number }, s: number, th: number) => {
+    const end = { u: px - La * Math.cos(th), v: py - La * Math.sin(th) }
+    const strokes: Cmd[] = [
+      { t: "M", x: lx(a0), y: sy }, { t: "Q", cx: lx(sc), cy: sy + 2 * s, x: lx(a1), y: sy },
+      { t: "M", x: lx(px), y: py }, { t: "L", x: lx(end.u), y: end.v },
+      { t: "C", cx: lx(ball.u), cy: ball.v, r: br },
+    ]
+    return strokes
+  }
+  const flight = (A: { u: number; v: number }, B: { u: number; v: number }, t: number) => {
+    const H = Math.min(A.v, B.v) - top
+    return { u: A.u + (B.u - A.u) * t, v: A.v + (B.v - A.v) * t - 4 * H * t * (1 - t) }
+  }
+  const N = CATCH_FRAMES
+  const fly1 = 17, dip = 8, hold = 10, flick = 4, fly2 = 15
+  const land = N - fly1 - dip - hold - flick - fly2 // 弦に落ちてたわみ、跳ね返すまで
+  const out: Cmd[][] = []
+  const deg = (a: number) => (a * PI) / 180
+  // 弦は跳ね返したあとも少しふるえる
+  const ring = (k: number) => sag * 0.35 * Math.cos(k * 1.6) * Math.exp(-k * 0.45) * -1
+  // 1. 弦から腕へ
+  for (let k = 0; k < fly1; k++) out.push(frame(flight(onString(0), onArm(th0), (k + 1) / fly1), k < 8 ? ring(k) : 0, th0))
+  // 2. 腕で受けて沈み、戻る
+  for (let k = 0; k < dip; k++) {
+    const th = th0 - deg(14) * Math.sin((PI * (k + 1)) / (dip + 1)) * Math.exp(-k * 0.12)
+    out.push(frame(onArm(th), 0, th))
+  }
+  // 3. ひと呼吸
+  for (let k = 0; k < hold; k++) out.push(frame(onArm(th0), 0, th0))
+  // 4. はじく（すばやく上へ）
+  const thF = th0 + deg(30)
+  for (let k = 0; k < flick; k++) {
+    const t = (k + 1) / flick
+    const th = th0 + (thF - th0) * (1 - (1 - t) * (1 - t))
+    out.push(frame(onArm(th), 0, th))
+  }
+  // 5. 腕から弦へ（腕は行きすぎて戻り、少し揺れて止まる）
+  const from = onArm(thF)
+  for (let k = 0; k < fly2; k++) {
+    const th = th0 + (thF - th0) * Math.cos(k * 0.9) * Math.exp(-k * 0.55)
+    out.push(frame(flight(from, onString(0), (k + 1) / fly2), 0, th))
+  }
+  // 6. 弦がたわんで、跳ね返す
+  for (let k = 0; k < land; k++) {
+    const s = sag * Math.sin((PI * (k + 1)) / (land + 1))
+    out.push(frame(onString(s), s, th0))
+  }
+  // 実機では AnimatedFrames のコマが後ろから順に再生される（流れ星と同じ）。思った向きに動くよう、並びを逆にして渡す
+  out.reverse()
+  // 弦の両端の玉と、腕の支点は動かないので、ふつうの形として描く
+  const still: Cmd[] = [
+    { t: "C", cx: lx(a0), cy: sy, r: bead }, { t: "C", cx: lx(a1), cy: sy, r: bead },
+    { t: "C", cx: lx(px), cy: py, r: bead * 1.5 },
+  ]
+  d.stars.push({
+    x: x + w / 2, y: y + h / 2, size: w, w, h, fill: still, stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: true, chrome: false,
+    frames: out.map(() => []), frameStrokes: out, frameDuration: CATCH_SECONDS[0] + rnd() * (CATCH_SECONDS[1] - CATCH_SECONDS[0]),
+  })
+}
 
 // ---- またたく星くず（空いているマスに、十字のきらめきがふわっと明るくなったり消えたりする） ----
 // 1 周のコマごとの濃さ。半分はじっと暗いまま、残りでゆっくり明るくなって消える
