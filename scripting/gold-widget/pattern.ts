@@ -200,6 +200,11 @@ const BIG_CHANCE = 0.85
 // rows: 縦に並ぶマスの数のめやす
 // stardust: 空きマスに入れる星くず（またたく十字）の数の上限
 // inset: 0 なら今まで通り（枠のところでマスが切れる）。プラスなら、切れるマスを作らず、枠との間にこの幅（pt）の余白をあける
+// ---- 線のマス ----
+// tee: 縦線に横の枝が付く T 字をどうするか。"tee" = T 字のまま / "none" = 枝なし（まっすぐな線だけ）/ "diamond" = 枝の代わりに線のまん中に小さなひし形
+// weight: 線のマスの出やすさ（1 で今まで通り）
+export const LINES: { tee: "tee" | "none" | "diamond"; weight: number } = { tee: "diamond", weight: 1 }
+
 export const SPACE = { emptyBoost: 1, rows: 3, stardust: 5, inset: 10 }
 
 function weighted(list: W, th: Theme): W {
@@ -207,6 +212,7 @@ function weighted(list: W, th: Theme): W {
     if (STAR[k]) w *= th.stars
     if (FILL[k]) w *= th.fills
     if (k === "empty") w *= th.empty * SPACE.emptyBoost
+    if (k === "split") w *= LINES.weight
     return [k, w] as [string, number]
   })
 }
@@ -437,7 +443,14 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       const horizontal = w > h || rot % 2 === 0
       if (horizontal) seg(e, h / 2, w - e, h / 2, true, true)
       if (w <= h && rot % 2 === 1) seg(w / 2, e, w / 2, h - e, true, true)
-      if (rot === 3 && w === h) seg(e, h / 2, w / 2, h / 2, true, false) // 縦線につながる側には玉を付けない
+      if (rot === 3 && w === h && LINES.tee === "tee") seg(e, h / 2, w / 2, h / 2, true, false) // 縦線につながる側には玉を付けない
+      if (LINES.tee === "diamond" && (rot === 3 || rot === 0)) {
+        // 線のまん中に小さなひし形（縦長）を重ねる
+        const dw = Math.max(2.2, s * 0.05), dh = dw * 1.9
+        const mx = w / 2, my = h / 2
+        if (horizontal) beads.push({ t: "M", x: mx - dh, y: my }, { t: "L", x: mx, y: my - dw }, { t: "L", x: mx + dh, y: my }, { t: "L", x: mx, y: my + dw }, { t: "Z" })
+        else beads.push({ t: "M", x: mx, y: my - dh }, { t: "L", x: mx + dw, y: my }, { t: "L", x: mx, y: my + dh }, { t: "L", x: mx - dw, y: my }, { t: "Z" })
+      }
       d.stars.push({
         x: cx, y: cy, size: s, w, h, fill: beads, stroke: lines, strokeWidth: d.lineWidth, color: "ink", spin, period: 0, clip: true, chrome: false,
         swing: { axis: horizontal ? "y" : "x", distance: (horizontal ? h : w) * 0.3, duration: SWING[spin > 0 ? 0 : 1] },
