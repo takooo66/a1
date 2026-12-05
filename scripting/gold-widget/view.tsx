@@ -76,7 +76,13 @@ export function PatternView({ d }: { d: Drawing }) {
                     {st.frames ? (
                       <AnimatedFrames duration={st.frameDuration}>
                         {st.frames.map((f, i) =>
-                          st.frameStrokes ? (
+                          st.frameLayers ? (
+                            <ZStack frame={box}>
+                              {st.frameLayers[i].map((l) => (
+                                <PathShape path={toPath(l.cmds)} fill={color} frame={box} opacity={l.opacity} />
+                              ))}
+                            </ZStack>
+                          ) : st.frameStrokes ? (
                             <ZStack frame={box}>
                               <PathShape path={toPath(st.frameStrokes[i])} stroke={line(color, st.strokeWidth)} frame={box} />
                               {f.length ? <PathShape path={toPath(f)} fill={color} frame={box} /> : null}
