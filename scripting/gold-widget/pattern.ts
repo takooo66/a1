@@ -199,13 +199,15 @@ const BIG_CHANCE = 0.85
 // emptyBoost: 何も置かないマスの出やすさ（1 で今まで通り。大きいほど空きマスが増える）
 // rows: 縦に並ぶマスの数のめやす
 // stardust: 空きマスに入れる星くず（またたく十字）の数の上限
+// maxEmpty: 何も置かないマスの数の上限（これを超えると、空きマス以外から選び直す。空きすぎて寂しくならないように）
+// dustAlways: true なら、空きマスには星くずを必ず入れる（stardust の上限まで）
 // inset: 0 なら今まで通り（枠のところでマスが切れる）。プラスなら、切れるマスを作らず、枠との間にこの幅（pt）の余白をあける
 // ---- 線のマス ----
 // tee: 縦線に横の枝が付く T 字をどうするか。"tee" = T 字のまま / "none" = 枝なし（まっすぐな線だけ）/ "diamond" = 枝の代わりに線のまん中に小さなひし形
 // weight: 線のマスの出やすさ（1 で今まで通り）
 export const LINES: { tee: "tee" | "none" | "diamond"; weight: number } = { tee: "diamond", weight: 1 }
 
-export const SPACE = { emptyBoost: 1, rows: 3, stardust: 5, inset: 10 }
+export const SPACE = { emptyBoost: 1, rows: 3, stardust: 6, inset: 10, maxEmpty: 4, dustAlways: true }
 
 function weighted(list: W, th: Theme): W {
   return list.map(([k, w]) => {
@@ -339,6 +341,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     const toEast = -Math.sin((env.windFrom * PI) / 180) // 風下が東ならプラス
     d.windLean = (toEast * d.wind * WIND_SWAY.lean * PI) / 180
   }
+  let empties = 0 // 何も置かなかったマスの数
   const used: boolean[][] = []
   for (let r = 0; r < ROWS; r++) used.push(new Array(COLS).fill(false))
 
@@ -366,7 +369,14 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       else if (xr < 0.16 && r + 1 < ROWS && !used[r + 1][c]) h = 2
       for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) used[r + dr][c + dc] = true
       const list = w === 2 ? S2H : h === 2 ? S2V : S1
-      const kind = pick(list)
+      let kind = pick(list)
+      if (kind === "empty") {
+        if (empties >= SPACE.maxEmpty) {
+          const rest = list.filter((e) => e[0] !== "empty")
+          if (rest.length) kind = pick(rest)
+        }
+        if (kind === "empty") empties++
+      }
       const rot = Math.floor(rnd() * 4)
       const ang = rnd() * (PI / 4)
       const x = OX + c * S, y = OY + r * S
@@ -757,7 +767,7 @@ export const TWINKLE_SECONDS = [9, 15]
 function addStardust(d: Drawing, x: number, y: number, w: number, h: number, rot: number, ang: number) {
   // rot と ang（このマスの乱数）から、入れるかどうか・場所・速さを決める
   const u = ang / (PI / 4) // 0〜1
-  if (d.stardust >= SPACE.stardust || u > 0.45) return
+  if (d.stardust >= SPACE.stardust || (u > 0.45 && !SPACE.dustAlways)) return
   const n = rot === 0 ? 2 : 1
   for (let i = 0; i < n && d.stardust < SPACE.stardust; i++) {
     const fx = (u * 7.3 + i * 0.37 + rot * 0.21) % 1, fy = (u * 3.1 + i * 0.61 + rot * 0.13) % 1
