@@ -412,8 +412,38 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     o.far = Math.max(...[[P.x, P.y], [P.x + P.w, P.y], [P.x, P.y + P.h], [P.x + P.w, P.y + P.h]].map(([px, py]) => Math.hypot(px - o.x, py - o.y)))
   }
   // 玉が流れるレール（マスをまたいで曲がりくねる）。通るマスは used にして、ほかの図形を置かない
+  // 連鎖するからくり（横一列を使う）。入ったときは、レールは入れない
+  let chained = false
+  if (CHAIN.on && rnd() < CHAIN.chance) {
+    // 大きな輪と重ならない行を選ぶ
+    const rowsOk: number[] = []
+    for (let r = 0; r < ROWS; r++) {
+      let cols = 0
+      for (let c = 0; c < COLS; c++) if (!used[r][c] && insidePanel(d, OX + c * S, OY + r * S, S, S)) cols++
+      if (cols >= 6) rowsOk.push(r)
+    }
+    if (rowsOk.length) {
+      const row = rowsOk[Math.floor(rnd() * rowsOk.length)]
+      // その行で、枠の内側に入っていて空いている、いちばん長い続きのマス
+      let bestC = -1, bestN = 0
+      for (let c = 0; c < COLS; c++) {
+        let n = 0
+        while (c + n < COLS && !used[row][c + n] && insidePanel(d, OX + (c + n) * S, OY + row * S, S, S)) n++
+        if (n > bestN) { bestN = n; bestC = c }
+      }
+      const nb = Math.min(4, Math.floor(bestN / 2))
+      if (nb >= 3) {
+        const c0 = bestC + Math.floor((bestN - nb * 2) / 2)
+        addChain(d, OX + c0 * S, OY + row * S, S, nb, rnd)
+        for (let c = c0; c < c0 + nb * 2; c++) used[row][c] = true
+        for (let b = 0; b < nb; b++) d.grid.push({ t: "R", x: OX + (c0 + 2 * b) * S, y: OY + row * S, w: 2 * S, h: S })
+        frameUsed = FRAME_BUDGET // コマ送りはからくりだけにする（ほかのコマ送りの飾りは、静かな図形にする）
+        chained = true
+      }
+    }
+  }
   // 2 本目は 1 本目と同じマスを通ってもよい（そのマスの反対の角を回る弧にして、すれ違う）
-  if (TRACK.on && rnd() < TRACK.chance) {
+  if (!chained && TRACK.on && rnd() < TRACK.chance) {
     const onTrack = new Map<string, string>() // レールが通ったマス → その弧の中心の角（"TL" など）
     const periods = TRACK.periods.slice()
     for (let t = 0; t < 2; t++) {
@@ -1072,6 +1102,177 @@ function addTrack(d: Drawing, path: Piece[], OX: number, OY: number, S: number, 
         rider: { cx: C.x - x, cy: C.y - y, r: R, a0, ccw: !cw, period, balls: ride },
       })
     }
+  })
+}
+
+// ---- 連鎖するからくり（ピタゴラ装置のように、1 つの玉が仕掛けを順にたどる） ----
+// 横一列に、横 2 マスずつの仕掛けを 3〜4 つ並べる。どの仕掛けも、左のマスは玉が転がる道、右のマスに仕掛け（止まっているときは模様のタイルに見える）
+//   loop: 輪の中をぐるっと一周する / spinner: 星の先に玉が当たって、星が回る / jump: 四分円の坂を上って飛び、次の仕掛けへ着地する
+//   dominoes（いつも最後）: 玉が縦の板に当たって止まり、板が順に倒れて、最後の板が別の玉をはじき出す（枠の外へ転がっていく）
+// 全部コマ送り（AnimatedFrames）。どの仕掛けも同じコマ数・同じ秒数なので、そろって進む
+// on: false で止める / chance: 入れる割合 / frames: 1 周のコマ数 / speed: 転がる速さ（pt/秒）/ reset: 倒れた板が起き上がる秒数 / ball: 玉の半径
+export const CHAIN = { on: true, chance: 1, frames: 80, speed: 55, reset: 1.4, ball: 2.5 }
+
+type ChainPt = { x: number; y: number }
+
+function addChain(d: Drawing, X0: number, Y0: number, S: number, nb: number, rnd: () => number) {
+  const w = 2 * S, h = S, br = CHAIN.ball, v = CHAIN.speed
+  const dir = rnd() < 0.5 ? 1 : -1 // 1: 左から右へ、-1: 右から左へ
+  const W = nb * w
+  const fy = h - br - 0.6 // 床（マスの下の線）を転がる玉の中心の高さ
+  const kinds = ["loop", "spinner", "jump"]
+  for (let i = kinds.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1))
+    ;[kinds[i], kinds[j]] = [kinds[j], kinds[i]]
+  }
+  const seq = kinds.slice(0, nb - 1).concat(["dominoes"])
+  // 玉の道すじを、時間つきの区切りで組み立てる（座標は「左から右へ」の向きで、帯の左上が原点）
+  type Seg = { t0: number; t1: number; at: (t: number) => ChainPt | null }
+  const segs: Seg[] = []
+  let t = 0
+  let pos: ChainPt = { x: -3 * br, y: fy }
+  const rollTo = (x: number) => {
+    const p0 = { ...pos }, t0 = t, t1 = t + Math.abs(x - p0.x) / v
+    segs.push({ t0, t1, at: (u) => ({ x: p0.x + (x - p0.x) * ((u - t0) / (t1 - t0 || 1)), y: p0.y }) })
+    t = t1
+    pos = { x, y: p0.y }
+  }
+  // 仕掛けごとの動き（時刻 → 形）
+  const draws: ((u: number) => { fill: Cmd[] })[] = []
+  const stills: { fill: Cmd[]; stroke: Cmd[] }[] = []
+  let parkedA: ChainPt | null = null, stopA = 0
+  let endT = 0
+  let dom: { xs: number[]; Hd: number; dw: number; t: number[]; fall: number; max: number[]; ballB: ChainPt; tB: number } | null = null
+  seq.forEach((kind, b) => {
+    const bx = b * w
+    if (kind === "loop") {
+      const cx = bx + w * 0.75, cy = h / 2, R = h / 2, rin = R - br - 0.6
+      stills.push({ fill: [], stroke: [{ t: "C", cx, cy, r: R }] })
+      draws.push(() => ({ fill: [] }))
+      rollTo(cx)
+      const t0 = t, dur = (2 * PI * rin) / v * 1.15, t1 = t0 + dur
+      segs.push({
+        t0, t1, at: (u) => {
+          const q = (u - t0) / dur
+          const sq = q + (0.35 * Math.sin(2 * PI * q)) / (2 * PI) // てっぺんでゆっくり
+          const a = PI / 2 - 2 * PI * sq
+          return { x: cx + rin * Math.cos(a), y: cy + rin * Math.sin(a) }
+        },
+      })
+      t = t1
+      rollTo(bx + w)
+    } else if (kind === "spinner") {
+      const cx = bx + w * 0.75, cy = h * 0.46, R = h * 0.44
+      rollTo(cx - br * 0.6)
+      const hit = t, spin = 1.5
+      draws.push((u) => {
+        const q = u < hit ? 0 : Math.min(1, (u - hit) / spin)
+        const e = 1 - Math.pow(1 - q, 3) // 速く回り始めて、ゆっくり止まる
+        return { fill: star8(cx, cy, R, (PI / 2) * e) } // 星は 1/4 回転でもとの形に重なる
+      })
+      stills.push({ fill: [], stroke: [] })
+      rollTo(bx + w)
+    } else if (kind === "jump") {
+      const Rr = h * 0.9, th = (55 * PI) / 180
+      const xa = bx + w - Rr * Math.sin(th) - 2 // 坂の下（床に接するところ）
+      const C = { x: xa, y: h - Rr }
+      stills.push({ fill: [], stroke: [{ t: "M", x: xa, y: h }, { t: "A", cx: C.x, cy: C.y, r: Rr, a0: PI / 2, da: -th }] })
+      draws.push(() => ({ fill: [] }))
+      rollTo(xa)
+      const rin = Rr - br - 0.6, t0 = t, dur = (rin * th) / v, t1 = t0 + dur
+      segs.push({ t0, t1, at: (u) => { const a = PI / 2 - th * ((u - t0) / dur); return { x: C.x + rin * Math.cos(a), y: C.y + rin * Math.sin(a) } } })
+      t = t1
+      const p0 = { x: C.x + rin * Math.cos(PI / 2 - th), y: C.y + rin * Math.sin(PI / 2 - th) }
+      // 次の仕掛けの左のマスに着地するように、重さ（g）を決める
+      const land = bx + w + w * 0.2
+      const vx = v * Math.cos(th), vy = -v * Math.sin(th)
+      const T = (land - p0.x) / vx
+      const g = (2 * (fy - p0.y - vy * T)) / (T * T)
+      const f0 = t
+      segs.push({ t0: f0, t1: f0 + T, at: (u) => { const q = u - f0; return { x: p0.x + vx * q, y: p0.y + vy * q + 0.5 * g * q * q } } })
+      t = f0 + T
+      pos = { x: land, y: fy }
+    } else {
+      // 縦の板（ドミノ）
+      const Hd = h * 0.55, dw = 2, n = 4
+      const xs = Array.from({ length: n }, (_, i) => bx + w * 0.3 + i * w * 0.09)
+      const max = xs.map((x, i) => (i < n - 1 ? Math.asin(Math.min(0.95, (xs[i + 1] - x - dw) / Hd)) : (75 * PI) / 180))
+      rollTo(xs[0] - br - 0.8)
+      parkedA = { ...pos }
+      stopA = t
+      const fall = 0.45, ts = xs.map((_, i) => t + i * fall * 0.75)
+      // 最後の板の先が、止めてある玉 B に当たる
+      const lastTip = xs[n - 1] + Hd * Math.sin(max[n - 1])
+      const ballB = { x: lastTip + br + 0.4, y: fy }
+      const tB = ts[n - 1] + fall
+      dom = { xs, Hd, dw, t: ts, fall, max, ballB, tB }
+      segs.push({ t0: tB, t1: tB + (W + 3 * br - ballB.x) / v, at: (u) => ({ x: ballB.x + v * (u - tB), y: fy }) })
+      endT = tB + (W + 3 * br - ballB.x) / v
+      stills.push({ fill: [], stroke: [] })
+      draws.push(() => ({ fill: [] }))
+    }
+  })
+  const D = endT + CHAIN.reset + 0.6 // 1 周の秒数（最後に板が起き上がって、少し間をおく）
+  const resetT0 = endT + 0.1
+  const ballAt = (u: number): ChainPt[] => {
+    const out: ChainPt[] = []
+    for (const sg of segs) if (u >= sg.t0 && u < sg.t1) { const p = sg.at(u); if (p) out.push(p) }
+    // 板に当たって止まった玉 A（板が起き上がるまで残る）
+    if (parkedA && u >= stopA && u < resetT0) out.push(parkedA)
+    // 止めてある玉 B（はじかれるまでと、起き上がったあと）
+    if (dom && (u < dom.tB || u >= resetT0 + CHAIN.reset)) out.push(dom.ballB)
+    return out
+  }
+  const dominoAt = (u: number): Cmd[] => {
+    if (!dom) return []
+    const { xs, Hd, dw, t: ts, fall, max } = dom
+    const back = u >= resetT0 ? Math.min(1, (u - resetT0) / CHAIN.reset) : 0
+    const out: Cmd[] = []
+    xs.forEach((x, i) => {
+      let a = 0
+      if (u >= ts[i]) { const q = Math.min(1, (u - ts[i]) / fall); a = max[i] * q * q } // だんだん速く倒れる
+      if (back > 0) a = max[i] * (1 - (1 - Math.cos(PI * back)) / 2)
+      // 右下の角を軸に倒す
+      const px = x + dw, py = h
+      const pts = [{ x, y: h }, { x: x + dw, y: h }, { x: x + dw, y: h - Hd }, { x, y: h - Hd }].map((p) => {
+        const dx = p.x - px, dy = p.y - py
+        return { x: px + dx * Math.cos(a) - dy * Math.sin(a), y: py + dx * Math.sin(a) + dy * Math.cos(a) }
+      })
+      out.push({ t: "M", ...pts[0] }, { t: "L", ...pts[1] }, { t: "L", ...pts[2] }, { t: "L", ...pts[3] }, { t: "Z" })
+    })
+    return out
+  }
+  // コマを作る（仕掛けごと）
+  const N = CHAIN.frames
+  const lx = (x: number) => (dir === 1 ? x : W - x)
+  const flip = (cmds: Cmd[], bx: number): Cmd[] =>
+    cmds.map((c) => {
+      const X = (x: number) => lx(x) - (dir === 1 ? bx : W - bx - w)
+      if (c.t === "M" || c.t === "L") return { ...c, x: X(c.x) }
+      if (c.t === "C") return { ...c, cx: X(c.cx) }
+      if (c.t === "A") return dir === 1 ? { ...c, cx: X(c.cx) } : { ...c, cx: X(c.cx), a0: PI - c.a0, da: -c.da }
+      if (c.t === "Q") return { ...c, x: X(c.x), cx: X(c.cx) }
+      return c
+    })
+  seq.forEach((kind, b) => {
+    const bx = b * w
+    // コマは塗りだけ（線のコマは使わない。1 コマ 1 部品にして軽くする）
+    const fills: Cmd[][] = []
+    for (let k = 0; k < N; k++) {
+      const u = (k / N) * D
+      const f: Cmd[] = []
+      f.push(...draws[b](u).fill)
+      if (kind === "dominoes") f.push(...dominoAt(u))
+      for (const p of ballAt(u)) if (p.x > bx - br && p.x < bx + w + br) f.push({ t: "C", cx: p.x, cy: p.y, r: br })
+      fills.push(flip(f, bx))
+    }
+    // 実機では AnimatedFrames のコマが後ろから順に再生される。思った向きに動くよう、並びを逆にして渡す
+    fills.reverse()
+    const left = dir === 1 ? X0 + bx : X0 + W - bx - w
+    d.stars.push({
+      x: left + w / 2, y: Y0 + h / 2, size: w, w, h, fill: flip(stills[b].fill, bx), stroke: flip(stills[b].stroke, bx), strokeWidth: d.lineWidth,
+      color: "ink", spin: 1, period: 0, clip: true, chrome: false, frames: fills, frameDuration: D,
+    })
   })
 }
 
