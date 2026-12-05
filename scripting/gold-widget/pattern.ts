@@ -199,13 +199,18 @@ const BIG_CHANCE = 0.85
 // emptyBoost: 何も置かないマスの出やすさ（1 で今まで通り。大きいほど空きマスが増える）
 // rows: 縦に並ぶマスの数のめやす
 // stardust: 空きマスに入れる星くず（またたく十字）の数の上限
+// maxEmpty: 何も置かないマスの数の上限（これを超えると、空きマス以外から選び直す。空きすぎて寂しくならないように）
+// dustAlways: true なら、空きマスには星くずを必ず入れる（stardust の上限まで）
 // inset: 0 なら今まで通り（枠のところでマスが切れる）。プラスなら、切れるマスを作らず、枠との間にこの幅（pt）の余白をあける
 // ---- 線のマス ----
 // tee: 縦線に横の枝が付く T 字をどうするか。"tee" = T 字のまま / "none" = 枝なし（まっすぐな線だけ）/ "diamond" = 枝の代わりに線のまん中に小さなひし形
 // weight: 線のマスの出やすさ（1 で今まで通り）
-export const LINES: { tee: "tee" | "none" | "diamond"; weight: number } = { tee: "diamond", weight: 1 }
+// motion: ひし形だけの動き。"none" = 線といっしょに動くだけ / "slide" = 線の上を端から端へ行き来
+export const LINES: { tee: "tee" | "none" | "diamond"; weight: number; motion: "none" | "slide" } = { tee: "diamond", weight: 1, motion: "slide" }
+// ひし形が線の上を行き来する動き（コマ数と 1 往復の秒数。秒数はとなりどうしで少しずらす）
+export const DIAMOND_MOTION = { slide: { frames: 48, seconds: [11, 13] } }
 
-export const SPACE = { emptyBoost: 1, rows: 3, stardust: 5, inset: 10 }
+export const SPACE = { emptyBoost: 1, rows: 3, stardust: 8, inset: 10, maxEmpty: 4, dustAlways: true }
 
 function weighted(list: W, th: Theme): W {
   return list.map(([k, w]) => {
@@ -339,6 +344,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     const toEast = -Math.sin((env.windFrom * PI) / 180) // 風下が東ならプラス
     d.windLean = (toEast * d.wind * WIND_SWAY.lean * PI) / 180
   }
+  let empties = 0 // 何も置かなかったマスの数
   const used: boolean[][] = []
   for (let r = 0; r < ROWS; r++) used.push(new Array(COLS).fill(false))
 
@@ -366,7 +372,14 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       else if (xr < 0.16 && r + 1 < ROWS && !used[r + 1][c]) h = 2
       for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) used[r + dr][c + dc] = true
       const list = w === 2 ? S2H : h === 2 ? S2V : S1
-      const kind = pick(list)
+      let kind = pick(list)
+      if (kind === "empty") {
+        if (empties >= SPACE.maxEmpty) {
+          const rest = list.filter((e) => e[0] !== "empty")
+          if (rest.length) kind = pick(rest)
+        }
+        if (kind === "empty") empties++
+      }
       const rot = Math.floor(rnd() * 4)
       const ang = rnd() * (PI / 4)
       const x = OX + c * S, y = OY + r * S
@@ -444,16 +457,33 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       if (horizontal) seg(e, h / 2, w - e, h / 2, true, true)
       if (w <= h && rot % 2 === 1) seg(w / 2, e, w / 2, h - e, true, true)
       if (rot === 3 && w === h && LINES.tee === "tee") seg(e, h / 2, w / 2, h / 2, true, false) // 縦線につながる側には玉を付けない
+      // 線のまん中に小さなひし形（線の向きに長い）を重ねる。LINES.motion で、ひし形だけの動きをコマ送りで足す
+      let frames: Cmd[][] | undefined, frameDuration: number | undefined
       if (LINES.tee === "diamond" && (rot === 3 || rot === 0)) {
-        // 線のまん中に小さなひし形（縦長）を重ねる
         const dw = Math.max(2.2, s * 0.05), dh = dw * 1.9
-        const mx = w / 2, my = h / 2
-        if (horizontal) beads.push({ t: "M", x: mx - dh, y: my }, { t: "L", x: mx, y: my - dw }, { t: "L", x: mx + dh, y: my }, { t: "L", x: mx, y: my + dw }, { t: "Z" })
-        else beads.push({ t: "M", x: mx, y: my - dh }, { t: "L", x: mx + dw, y: my }, { t: "L", x: mx, y: my + dh }, { t: "L", x: mx - dw, y: my }, { t: "Z" })
+        const len = horizontal ? w : h
+        const diamond = (u: number): Cmd[] => {
+          // u: 線の始まりからの位置（0〜len）
+          const a = dh, b = dw
+          const px = horizontal ? u : w / 2, py = horizontal ? h / 2 : u
+          return horizontal
+            ? [{ t: "M", x: px - a, y: py }, { t: "L", x: px, y: py - b }, { t: "L", x: px + a, y: py }, { t: "L", x: px, y: py + b }, { t: "Z" }]
+            : [{ t: "M", x: px, y: py - a }, { t: "L", x: px + b, y: py }, { t: "L", x: px, y: py + a }, { t: "L", x: px - b, y: py }, { t: "Z" }]
+        }
+        const M = DIAMOND_MOTION
+        if (LINES.motion === "slide") {
+          // 線の上を端から端へ、ゆっくり行き来する（端の玉の手前で折り返す）
+          const reach = len / 2 - e - br - dh - 2
+          frames = Array.from({ length: M.slide.frames }, (_, k) => diamond(len / 2 + reach * Math.sin((2 * PI * k) / M.slide.frames)))
+          frameDuration = M.slide.seconds[spin > 0 ? 0 : 1]
+        } else {
+          beads.push(...diamond(len / 2))
+        }
       }
       d.stars.push({
         x: cx, y: cy, size: s, w, h, fill: beads, stroke: lines, strokeWidth: d.lineWidth, color: "ink", spin, period: 0, clip: true, chrome: false,
         swing: { axis: horizontal ? "y" : "x", distance: (horizontal ? h : w) * 0.3, duration: SWING[spin > 0 ? 0 : 1] },
+        frames, frameDuration,
       })
       return
     }
@@ -757,7 +787,7 @@ export const TWINKLE_SECONDS = [9, 15]
 function addStardust(d: Drawing, x: number, y: number, w: number, h: number, rot: number, ang: number) {
   // rot と ang（このマスの乱数）から、入れるかどうか・場所・速さを決める
   const u = ang / (PI / 4) // 0〜1
-  if (d.stardust >= SPACE.stardust || u > 0.45) return
+  if (d.stardust >= SPACE.stardust || (u > 0.45 && !SPACE.dustAlways)) return
   const n = rot === 0 ? 2 : 1
   for (let i = 0; i < n && d.stardust < SPACE.stardust; i++) {
     const fx = (u * 7.3 + i * 0.37 + rot * 0.21) % 1, fy = (u * 3.1 + i * 0.61 + rot * 0.13) % 1

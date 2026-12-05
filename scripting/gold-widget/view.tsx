@@ -57,11 +57,14 @@ export function PatternView({ d }: { d: Drawing }) {
           const color: any = st.color === "bg" ? th.panel : st.chrome && th.chrome ? chromeStyle(th.chrome) : th.ink
           const box = { width: st.w ?? st.size, height: st.h ?? st.size }
           // 回る（clockHandRotationEffect）か、行き来する（swingAnimation）か、コマ送り（回転なし）
-          const motion: any = st.frames || st.still
+          // 線のひし形は、行き来（swing）しながら中のコマ送りも動かす
+          const motion: any = st.still
             ? {}
             : st.swing
               ? { swingAnimation: { [st.swing.axis]: { duration: st.swing.duration, distance: st.swing.distance } } }
-              : { clockHandRotationEffect: st.period }
+              : st.frames
+                ? {}
+                : { clockHandRotationEffect: st.period }
           const ep = st.epicycle
           const epBox = ep ? { width: ep.rho * 2 + ep.dotR * 2 + 2, height: ep.rho * 2 + ep.dotR * 2 + 2 } : null
           return (
