@@ -1051,11 +1051,12 @@ export const BEAD = { inset: 3, r: 1.3 }
 // 玉はどの輪でも同じ周期で回すので、時計に合わせてそろって進む。1 周の秒数ごとに次の玉が入ってくる
 // on: false で止める / period: 1 周の秒数 / len: 道のマスの数 / dot: 玉の半径
 // carriers: 玉をのせる形の出やすさ（arc: 玉が通る弧だけ / ring: マスいっぱいの輪 / disc: 塗りの丸。玉は背景色になる）
+// hub: 道の輪の中に、玉と同じ速さで回る星を入れる割合（星の先がいつも玉を指して、玉が星を回しているように見える）
 // spinBoost: 流れがあるとき、残りのマスで回る図形（星・輪など）を出やすくする倍率（流れが内側のマスを使うぶん、少なくならないように）
 // dip: まっすぐぬけるマスが 2 つ続くとき、谷にして転がす割合（底で速くなる）
 // toss: まっすぐぬけるマスを飛びこえて玉を投げる割合（キャッチボール）/ lob: 投げる高さ（マスの何倍）
 // bounce: 次の輪へうつる前に、マスの線を角まで往復する割合（角で止まって戻る、緩急のある動き）
-export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, spinBoost: 4, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
+export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, spinBoost: 4, hub: 0.3, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
 
 type FlowCell = { r: number; c: number; enter: Side; exit: Side }
 
@@ -1165,6 +1166,19 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       clipPath: sector,
       rider: { cx: R, cy: R, r: R, a0: sgn > 0 ? A : -A, ccw: sgn < 0, period: FLOW.period, balls: [{ da: 0, r: FLOW.dot, fill: carrier !== "disc" }] },
     })
+    // 輪の中に、玉と同じ速さで回る星を置く。星の先がいつも玉を指すので、玉が星を回しているように見える
+    if (carrier !== "disc" && rnd() < FLOW.hub) {
+      const a0 = sgn > 0 ? A : -A // 玉の角度（左右反転する前の向き。星も同じように反転して回す）
+      const star: Star = { x: x + R, y: y + R, size: S, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: sgn > 0 ? 1 : -1, period: FLOW.period, clip: false, chrome: true }
+      if (rnd() < 0.65) star.fill = star8(R, R, R * 0.62, a0)
+      else {
+        const s6 = star6(R, R, R * 0.55, a0)
+        star.fill = s6.fill
+        star.stroke = s6.stroke
+        star.strokeWidth = d.lineWidth * 1.4
+      }
+      d.stars.push(star)
+    }
     phi += span
     // 谷：まっすぐぬけるマスが 2 つ続くとき、2 マスにまたがる浅い谷（横長のだ円の半分）を転がす。
     // 入るときは輪と同じ速さで、谷の底で 2 倍の速さになり、上ってまた輪の速さにもどる（坂を転がるような緩急）
