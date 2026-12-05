@@ -141,7 +141,7 @@ export const PERIOD = { sparkle: 12, star8: 15, star6: 20, twoRings: 24, dot: 36
 // 36 コマを TICK 秒で 1 周（となりどうしで少しずらす）。止まっている 16 コマ + 動く 20 コマ
 // 主張しすぎないように、動きはなめらか・行きすぎは 4% だけ
 export const TICK = [5, 6]
-const TICK_HOLD = 8, TICK_MOVE = 12, TICK_OVER = 0.04 // 表示を軽くするため、コマは少なめ（2026-12-05：36 → 20）
+const TICK_HOLD = 16, TICK_MOVE = 20, TICK_OVER = 0.04
 export function tickAngles(): number[] {
   const out: number[] = []
   for (let i = 0; i < TICK_HOLD; i++) out.push(0)
@@ -210,7 +210,7 @@ const BIG_CHANCE = 0.85
 // motion: ひし形だけの動き。"none" = 線といっしょに動くだけ / "slide" = 線の上を端から端へ行き来
 export const LINES: { tee: "tee" | "none" | "diamond"; weight: number; motion: "none" | "slide" } = { tee: "diamond", weight: 1, motion: "slide" }
 // ひし形が線の上を行き来する動き（コマ数と 1 往復の秒数。秒数はとなりどうしで少しずらす）
-export const DIAMOND_MOTION = { slide: { frames: 24, seconds: [11, 13] } } // 軽くするため 48 → 24 コマ
+export const DIAMOND_MOTION = { slide: { frames: 48, seconds: [11, 13] } }
 
 export const SPACE = { emptyBoost: 1, rows: 3.6, stardust: 9, inset: 0, maxEmpty: 7, dustAlways: true }
 
@@ -644,7 +644,7 @@ export function hairCross(cx: number, cy: number, L: number): Cmd[] {
 
 // ---- 吊り飾りの線（マスの上の枠から細い線が垂れ下がり、先に点・小さな輪・十字のきらめきが付く） ----
 // 上の端を支点に、振り子のようにゆっくり揺れる。角度を変えた絵をコマ送りで並べる（AnimatedFrames）
-export const PENDANT_SWAY = { degrees: [2.5, 4.5], seconds: [5, 8], frames: 12 } // 軽くするため 16 → 12 コマ
+export const PENDANT_SWAY = { degrees: [2.5, 4.5], seconds: [5, 8], frames: 16 }
 
 // (px, py) を中心に、命令の点を角度 a だけ回す
 function rotateCmds(cmds: Cmd[], px: number, py: number, a: number): Cmd[] {
@@ -808,9 +808,9 @@ export const BEAD = { inset: 3, r: 1.3 }
 // ---- またたく星くず（空いているマスに、十字のきらめきがふわっと明るくなったり消えたりする） ----
 // 1 周のコマごとの濃さ。半分はじっと暗いまま、残りでゆっくり明るくなって消える
 const TWINKLE = [
-  0.12, 0.12, 0.12, 0.12, 0.12, 0.12,
-  0.2, 0.5, 0.85, 1, 0.6, 0.25,
-] // 軽くするため 24 → 12 コマ
+  0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12,
+  0.16, 0.26, 0.42, 0.62, 0.84, 1, 0.84, 0.62, 0.42, 0.26, 0.16, 0.12,
+]
 // 1 周の秒数（星くずごとに、この範囲でばらす）
 export const TWINKLE_SECONDS = [9, 15]
 
