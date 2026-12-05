@@ -12,7 +12,7 @@ export type Theme = {
 //   "time": 壁紙と同じ金系のテーマ
 export const COLOR_MODE: "silverTime" | "silver" | "time" = "silverTime"
 
-const SILVER_WEIGHTS = { stars: 2.2, fills: 0.35, empty: 1.4 }
+const SILVER_WEIGHTS = { stars: 1.4, fills: 0.9, empty: 1.1 } // 元の模様のように、塗りの面をしっかり入れる
 
 // 銀（黒に近い紺の地に、銀の線。回る星はクロームのように光る）
 export const SILVER: Theme = {
@@ -193,6 +193,7 @@ const BASE_1: W = [
   ["half", 3], ["dot", 2], ["split", 4], ["fill", 1.2], ["triangle", 1],
   ["star8", 1.2], ["star8inv", 0.8], ["star8ring", 0.8], ["star6", 1.2], ["sparkle", 1.2],
   ["twoRings", 1.5], ["discInv", 0.8], ["pendant", 3],
+  ["halve", 3], ["quad", 2],
 ]
 const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3], ["comet", 2], ["catch", 8]]
 const BASE_2V: W = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3], ["pendant", 2.5]]
@@ -222,7 +223,7 @@ export const DIAMOND_MOTION = { slide: { frames: 48, seconds: [11, 13] } }
 export const CALM: { overflow: "any" | "quiet"; spinMax: number } = { overflow: "quiet", spinMax: 6 }
 // 回る図形と、動かない静かな図形（blank は星くずも入れない、ほんとうに何もないマス）
 const SPIN: Record<string, number> = { ring: 1, dot: 1, twoRings: 1, star8: 1, star8inv: 1, star8ring: 1, star6: 1, sparkle: 1 }
-const QUIET: Record<string, number> = { blank: 1, fill: 1, disc: 1, discInv: 1, quarter: 1, quarterFill: 1, half: 1, triangle: 1, twoRingsV: 1, pill: 1, pillFill: 1 }
+const QUIET: Record<string, number> = { halve: 1, quad: 1, blank: 1, fill: 1, disc: 1, discInv: 1, quarter: 1, quarterFill: 1, half: 1, triangle: 1, twoRingsV: 1, pill: 1, pillFill: 1 }
 
 // 端のマス：calm が true なら、枠で切れるマスには動くものを置かない（false で前の出方）
 export const EDGE = { calm: true }
@@ -243,9 +244,15 @@ function weighted(list: W, th: Theme): W {
     if (FILL[k]) w *= th.fills
     if (k === "empty") w *= th.empty * SPACE.emptyBoost
     if (k === "split") w *= LINES.weight
+    if (k in EXTRAS && !EXTRAS[k]) w = 0
     return [k, w] as [string, number]
-  })
+  }).filter((e) => e[1] > 0)
 }
+
+// ---- 後から足した飾り ----
+// 元の幾何学模様の雰囲気に戻すため、模様の外から持ち込んだ飾りは止めてある。true にすると、また出るようになる
+// pendant: 吊り飾り / comet: 流れ星 / catch: キャッチボール / split: 両端に玉のある、行き来する線
+export const EXTRAS: Record<string, boolean> = { pendant: false, comet: false, catch: false, split: false }
 
 function mulberry32(a: number) {
   return function () {
@@ -502,6 +509,27 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       return
     case "blank":
       return
+    case "halve": {
+      // マスを線で半分に割る。ときどき片方を塗る
+      const u = ang / (PI / 4)
+      if (rot % 2 === 0) {
+        St.push({ t: "M", x, y: cy }, { t: "L", x: x + w, y: cy })
+        if (u < 0.45) F.push({ t: "R", x, y: rot === 0 ? y : cy, w, h: h / 2 })
+      } else {
+        St.push({ t: "M", x: cx, y }, { t: "L", x: cx, y: y + h })
+        if (u < 0.45) F.push({ t: "R", x: rot === 1 ? x : cx, y, w: w / 2, h })
+      }
+      return
+    }
+    case "quad": {
+      // マスを 4 つの小さなマスに割る。ひとつに塗りか小さな丸を入れる
+      St.push({ t: "M", x: cx, y }, { t: "L", x: cx, y: y + h }, { t: "M", x, y: cy }, { t: "L", x: x + w, y: cy })
+      const u = ang / (PI / 4)
+      const qx = rot % 2 === 0 ? x : cx, qy = rot < 2 ? y : cy
+      if (u < 0.4) F.push({ t: "R", x: qx, y: qy, w: w / 2, h: h / 2 })
+      else if (u < 0.8) St.push({ t: "M", x: qx + w / 2, y: qy + h / 4 }, { t: "C", cx: qx + w / 4, cy: qy + h / 4, r: Math.min(w, h) / 4 })
+      return
+    }
     case "pendant":
       addPendants(d, x, y, w, h, rnd)
       return
@@ -909,10 +937,10 @@ export const BEAD = { inset: 3, r: 1.3 }
 // second: 2 本目のレールを入れる割合 / periods: 腕が 1 周する秒数の候補（レールごとにちがう値を選ぶ。玉は 1 マスを 1/4 の秒数で通る）
 // len・len2: 1 本目・2 本目のレールが通るマスの数 / balls: 腕 1 本に乗せる玉の並び（数が多いほど間隔がつまる。重さで選ぶ）
 export const TRACK = {
-  on: true, chance: 1, second: 0.8,
+  on: true, chance: 0.35, second: 0, // 元の模様の雰囲気を残すため、ときどき短いレールを 1 本だけ（前は chance: 1, second: 0.8, len: [8, 14]）
   big: 0.4, // 2×2 マスにまたがる大きな弧を先に試す割合（大きな弧では玉が 3 倍速く走る）
   periods: [6, 8, 10, 12],
-  len: [8, 14] as [number, number], len2: [6, 12] as [number, number],
+  len: [5, 9] as [number, number], len2: [6, 12] as [number, number],
   balls: [["ring", 2], ["ring,dot", 3], ["big,dot,dot", 2], ["pearl", 1], ["ring,ring,dot", 1.5], ["big", 1], ["pearl,ring", 1.5]] as W,
 }
 // 玉の見た目（r: 半径 / fill: true なら塗った点、false なら背景色で塗った輪）
