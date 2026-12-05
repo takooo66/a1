@@ -3,9 +3,10 @@
 // 線は swingAnimation でマスの中を行き来する
 // 4 本の星は AnimatedFrames のコマ送りでチクタク回り、星くずはまたたき、吊り飾りは振り子のように揺れる
 // 大きな輪の惑星は回転を 2 重にして、ふわふわ揺れながら速さに緩急を出す
+// 大きな輪のまん中の月（今夜の満ち欠け）は止めておく
 
 import * as S from "scripting"
-import { Cmd, Drawing, makeDrawing } from "./pattern"
+import { Cmd, Drawing, Env, makeDrawing } from "./pattern"
 
 const { ZStack, PathShape, AnimatedFrames } = S as any
 const Path2D: any = (S as any).Path2D ?? (globalThis as any).Path2D
@@ -56,7 +57,7 @@ export function PatternView({ d }: { d: Drawing }) {
           const color: any = st.color === "bg" ? th.panel : st.chrome && th.chrome ? chromeStyle(th.chrome) : th.ink
           const box = { width: st.w ?? st.size, height: st.h ?? st.size }
           // 回る（clockHandRotationEffect）か、行き来する（swingAnimation）か、コマ送り（回転なし）
-          const motion: any = st.frames
+          const motion: any = st.frames || st.still
             ? {}
             : st.swing
               ? { swingAnimation: { [st.swing.axis]: { duration: st.swing.duration, distance: st.swing.distance } } }
@@ -111,7 +112,7 @@ export function PatternView({ d }: { d: Drawing }) {
   )
 }
 
-export function drawingNow(width: number, height: number, now = new Date()): Drawing {
+export function drawingNow(width: number, height: number, now = new Date(), env: Env = {}): Drawing {
   const seed = Math.floor(Math.random() * 0x100000000)
-  return makeDrawing(seed, now.getHours(), width, height)
+  return makeDrawing(seed, now.getHours(), width, height, undefined, { ...env, now })
 }
