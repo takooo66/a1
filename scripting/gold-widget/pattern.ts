@@ -1002,9 +1002,10 @@ export const BEAD = { inset: 3, r: 1.3 }
 // 玉はどの輪でも同じ周期で回すので、時計に合わせてそろって進む。1 周の秒数ごとに次の玉が入ってくる
 // on: false で止める / period: 1 周の秒数 / len: 道のマスの数 / dot: 玉の半径
 // carriers: 玉をのせる形の出やすさ（arc: 玉が通る弧だけ / ring: マスいっぱいの輪 / disc: 塗りの丸。玉は背景色になる）
+// dip: まっすぐぬけるマスが 2 つ続くとき、谷にして転がす割合（底で速くなる）
 // toss: まっすぐぬけるマスを飛びこえて玉を投げる割合（キャッチボール）/ lob: 投げる高さ（マスの何倍）
 // bounce: 次の輪へうつる前に、マスの線を角まで往復する割合（角で止まって戻る、緩急のある動き）
-export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
+export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
 
 type FlowCell = { r: number; c: number; enter: Side; exit: Side }
 
@@ -1084,9 +1085,9 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     }
   }
   let bounced = false
-  let skip = -1
+  const skip = new Set<number>()
   path.forEach((p, k) => {
-    if (k === skip) return // 投げた玉が上を飛びこえるマス
+    if (skip.has(k)) return // 投げた玉が上を飛びこえるマス
     if (k > 0 && !bounced) sgn = -sgn // となりの輪は逆回り（歯車のように）。マスの線を往復したり、投げたりしたあとは、同じ向きのまま
     bounced = false
     const x = OX + p.c * S, y = OY + p.r * S
@@ -1115,6 +1116,38 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       rider: { cx: R, cy: R, r: R, a0: sgn > 0 ? A : -A, ccw: sgn < 0, period: FLOW.period, balls: [{ da: 0, r: FLOW.dot, fill: carrier !== "disc" }] },
     })
     phi += span
+    // 谷：まっすぐぬけるマスが 2 つ続くとき、2 マスにまたがる浅い谷（横長のだ円の半分）を転がす。
+    // 入るときは輪と同じ速さで、谷の底で 2 倍の速さになり、上ってまた輪の速さにもどる（坂を転がるような緩急）
+    // 底が上を向く（山になる）ときは、てっぺんで速くなって不自然なので作らない
+    const q1 = path[k + 1], q2 = path[k + 2]
+    if (k < path.length - 3 && q1.exit === OPPOSITE[q1.enter] && q2.exit === OPPOSITE[q2.enter] && q2.exit === q1.exit && sgn * Math.sin(aOut) > -0.5 && rnd() < FLOW.dip) {
+      const ax = x + R + R * Math.sin(aOut), ay = y + R - R * Math.cos(aOut) // 入口（辺のまん中）
+      const ex = Math.sin(aOut), ey = -Math.cos(aOut) // 谷が続く向き
+      const nx = sgn * Math.cos(aOut), ny = sgn * Math.sin(aOut) // 玉が出ていく向き（谷の底の側）
+      const mx = ax + ex * S, my = ay + ey * S // 2 マスの境目（谷のまん中）
+      const beta = Math.atan2(ey, ex)
+      const s = Math.abs(Math.cos(beta + PI / 2) - nx) < 0.01 && Math.abs(Math.sin(beta + PI / 2) - ny) < 0.01 ? 1 : -1
+      const depth = R
+      // 谷の線
+      const n = 32
+      for (let i = 0; i <= n; i++) {
+        const t = (PI * i) / n
+        d.strokes.push({ t: i === 0 ? "M" : "L", x: mx - S * Math.cos(t) * ex + depth * Math.sin(t) * nx, y: my - S * Math.cos(t) * ey + depth * Math.sin(t) * ny })
+      }
+      const pad = FLOW.dot + 1.2
+      const xs = [ax - ex * pad, ax + ex * (2 * S + pad), mx + nx * (depth + pad)], ys = [ay - ey * pad, ay + ey * (2 * S + pad), my + ny * (depth + pad)]
+      const x0 = Math.min(...xs, mx), x1 = Math.max(...xs, mx), y0 = Math.min(...ys, my), y1 = Math.max(...ys, my)
+      const bw = x1 - x0, bh = y1 - y0
+      d.stars.push({
+        x: x0 + bw / 2, y: y0 + bh / 2, size: Math.max(bw, bh), w: bw, h: bh, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: true, chrome: false, still: true,
+        shuttle: lob(mx - x0, my - y0, beta, S, depth, s, phi),
+      })
+      phi += PI
+      bounced = true
+      skip.add(k + 1)
+      skip.add(k + 2)
+      return
+    }
     // キャッチボール：まっすぐぬけるマスを 1 つ飛びこえて、その先のマスへ玉を投げる。
     // 縦長のだ円の半分を通るので、投げた瞬間は速く、てっぺんでゆっくり、落ちてきてまた速くなる
     const q = path[k + 1]
@@ -1144,7 +1177,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
         d.strokes.push({ t: "C", cx: qx + R, cy: qy + R, r: R * 0.32 })
         phi += PI
         bounced = true
-        skip = k + 1
+        skip.add(k + 1)
         return
       }
     }
