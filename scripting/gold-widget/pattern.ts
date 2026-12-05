@@ -255,9 +255,12 @@ function weighted(list: W, th: Theme): W {
 }
 
 // ---- 後から足した飾り ----
-// 元の幾何学模様の雰囲気に戻すため、模様の外から持ち込んだ飾りは止めてある。true にすると、また出るようになる（吊り飾りと流れ星は、玉の流れと一緒に出している）
+// 元の幾何学模様の雰囲気に戻すため、模様の外から持ち込んだ飾りは止めてある。true にすると、また出るようになる（吊り飾りと流れ星は、下の DECOR で出す割合を決めている）
 // pendant: 吊り飾り / comet: 流れ星 / catch: キャッチボール / split: 両端に玉のある、行き来する線
-export const EXTRAS: Record<string, boolean> = { pendant: true, comet: true, catch: false, split: false }
+export const EXTRAS: Record<string, boolean> = { pendant: false, comet: false, catch: false, split: false }
+// 吊り飾りと流れ星が 1 枚に出る割合（0〜1）。1 にするといつも出る、0 で出ない
+// （吊り飾りは 1〜2 マス、流れ星は 1 つ。枠で切れないマスに置く）
+export const DECOR = { pendant: 0.5, comet: 0.4 }
 
 function mulberry32(a: number) {
   return function () {
@@ -485,8 +488,50 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     }
   }
 
+  // 吊り飾りと流れ星は、DECOR の割合で 1 枚ごとに出すかを決めて、置くマスも先に決めておく
+  // （模様の並びが変わらないように、別の乱数で決める）
+  const rnd2 = mulberry32(seed ^ 0x5bd1e995)
+  const forced = new Map<string, string>()
+  const spotsFor = (w: number) => {
+    const out: [number, number][] = []
+    for (let r = 0; r < ROWS; r++)
+      for (let c = 0; c + w <= COLS; c++) {
+        if (used[r][c] || (w === 2 && used[r][c + 1]) || (big && r >= big.r && r <= big.r + 1 && c + w - 1 >= big.c && c <= big.c + 1)) continue
+        if (!insidePanel(d, OX + c * S, OY + r * S, w * S, S)) continue
+        out.push([r, c])
+      }
+    return out
+  }
+  if (rnd2() < DECOR.comet) {
+    const sp = spotsFor(2)
+    if (sp.length) {
+      const [r, c] = sp[Math.floor(rnd2() * sp.length)]
+      forced.set(r + "," + c, "comet")
+      used[r][c + 1] = true
+    }
+  }
+  if (rnd2() < DECOR.pendant) {
+    const sp = spotsFor(1).filter(([r, c]) => !forced.has(r + "," + c))
+    const n = Math.min(sp.length, rnd2() < 0.5 ? 1 : PENDANT_MAX)
+    for (let i = 0; i < n; i++) {
+      const [r, c] = sp.splice(Math.floor(rnd2() * sp.length), 1)[0]
+      forced.set(r + "," + c, "pendant")
+    }
+  }
+
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
+      const fk = forced.get(r + "," + c)
+      if (fk) {
+        const w = fk === "comet" ? 2 : 1
+        const x = OX + c * S, y = OY + r * S
+        used[r][c] = true
+        addShape(d, fk, 0, rnd2() * (PI / 4), x, y, w * S, S, (r + c) % 2 === 0 ? 1 : -1, rnd2)
+        d.grid.push({ t: "R", x, y, w: w * S, h: S })
+        frameUsed += FRAME_COST[fk] ?? 0
+        if (fk === "pendant") pendants++
+        continue
+      }
       if (big && r === big.r && c === big.c) {
         const x = OX + c * S, y = OY + r * S
         addShape(d, pick(BASE_BIG), Math.floor(rnd() * 4), rnd() * (PI / 4), x, y, 2 * S, 2 * S, (r + c) % 2 === 0 ? 1 : -1, rnd)
