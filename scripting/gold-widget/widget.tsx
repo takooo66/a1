@@ -13,7 +13,7 @@ import { Env } from "./pattern"
 
 const { Widget, Text, VStack } = S as any
 
-const ENV_LIMIT_MS = 4000
+const ENV_LIMIT_MS = 3000
 
 async function envWithin(ms: number): Promise<Env> {
   try {
