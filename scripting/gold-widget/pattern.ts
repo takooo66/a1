@@ -73,6 +73,8 @@ export type Star = {
   frameDuration?: number // コマ送り 1 周の秒数
   frameOpacity?: number[] // コマごとの濃さ（またたく星くず）
   frameStrokes?: Cmd[][] // コマごとの線（吊り飾り）
+  frameBox?: { x: number; y: number; w: number; h: number } // コマ送りを描く範囲（箱の中の細い帯）。コマの命令はこの範囲の左上を (0,0) にして書く。
+  // ウィジェットはコマ送りの全部のコマを重ねて持つので、動く物のまわりだけの小さな範囲にしてメモリを節約する
   frameLayers?: { cmds: Cmd[]; opacity: number }[][] // コマごとに、濃さ別にまとめた塗り（時間差の波。ひし形をひとつずつ部品にすると重すぎて表示されないため）
   epicycle?: { cx: number; cy: number; rho: number; period: number; dotR: number } // 衛星を小さな回転の上に乗せる（速さに緩急が出る）
   fill: Cmd[] // 塗る形
@@ -305,6 +307,17 @@ function panelPath(x: number, y: number, w: number, h: number, n: number): Cmd[]
   ]
 }
 
+// 命令の点を (dx, dy) だけずらす
+function moveCmds(cmds: Cmd[], dx: number, dy: number): Cmd[] {
+  return cmds.map((c) => {
+    if (c.t === "M" || c.t === "L") return { ...c, x: c.x + dx, y: c.y + dy }
+    if (c.t === "Q") return { ...c, x: c.x + dx, y: c.y + dy, cx: c.cx + dx, cy: c.cy + dy }
+    if (c.t === "A" || c.t === "C") return { ...c, cx: c.cx + dx, cy: c.cy + dy }
+    if (c.t === "R") return { ...c, x: c.x + dx, y: c.y + dy }
+    return c
+  }) as Cmd[]
+}
+
 // 円弧だけを描く（前の図形とつながらないように、始まりの点に移ってから）
 function arc(cx: number, cy: number, r: number, a0: number, da: number): Cmd[] {
   return [{ t: "M", x: cx + Math.cos(a0) * r, y: cy + Math.sin(a0) * r }, { t: "A", cx, cy, r, a0, da }]
@@ -475,7 +488,7 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       if (w <= h && rot % 2 === 1) seg(w / 2, e, w / 2, h - e, true, true)
       if (rot === 3 && w === h && LINES.tee === "tee") seg(e, h / 2, w / 2, h / 2, true, false) // 縦線につながる側には玉を付けない
       // 線のまん中に小さなひし形（線の向きに長い）を重ねる。LINES.motion で、ひし形だけの動きをコマ送りで足す
-      let frames: Cmd[][] | undefined, frameDuration: number | undefined
+      let frames: Cmd[][] | undefined, frameDuration: number | undefined, frameBox: Star["frameBox"]
       if (LINES.tee === "diamond" && (rot === 3 || rot === 0)) {
         const dw = Math.max(2.2, s * 0.05), dh = dw * 1.9
         const len = horizontal ? w : h
@@ -491,7 +504,10 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
         if (LINES.motion === "slide") {
           // 線の上を端から端へ、ゆっくり行き来する（端の玉の手前で折り返す）
           const reach = len / 2 - e - br - dh - 2
-          frames = Array.from({ length: M.slide.frames }, (_, k) => diamond(len / 2 + reach * Math.sin((2 * PI * k) / M.slide.frames)))
+          // コマは線のまわりの細い帯だけに描く（マス全体だと重すぎる）
+          frameBox = horizontal ? { x: 0, y: h / 2 - dw - 1, w, h: 2 * dw + 2 } : { x: w / 2 - dw - 1, y: 0, w: 2 * dw + 2, h }
+          const fb = frameBox
+          frames = Array.from({ length: M.slide.frames }, (_, k) => moveCmds(diamond(len / 2 + reach * Math.sin((2 * PI * k) / M.slide.frames)), -fb.x, -fb.y))
           frameDuration = M.slide.seconds[spin > 0 ? 0 : 1]
         } else {
           beads.push(...diamond(len / 2))
@@ -500,7 +516,7 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       d.stars.push({
         x: cx, y: cy, size: s, w, h, fill: beads, stroke: lines, strokeWidth: d.lineWidth, color: "ink", spin, period: 0, clip: true, chrome: false,
         swing: { axis: horizontal ? "y" : "x", distance: (horizontal ? h : w) * 0.3, duration: SWING[spin > 0 ? 0 : 1] },
-        frames, frameDuration,
+        frames, frameDuration, frameBox,
       })
       return
     }
@@ -680,12 +696,11 @@ function addPendants(d: Drawing, x: number, y: number, w: number, h: number, rnd
   // 角度はプラスで時計回り（下の端が左へ動く）なので、右へ傾けるときはマイナスにする
   const angles = Array.from({ length: sw.frames }, (_, k) => -d.windLean + amp * Math.sin(phase + (2 * PI * k) / sw.frames))
   const duration = sw.seconds[0] + rnd() * (sw.seconds[1] - sw.seconds[0])
-  // 同じマスの吊り飾りはそろって揺れるので、まとめて 1 つのコマ送りにする（部品を減らして表示を軽くする）
-  const items: { px: number; stroke: Cmd[]; fill: Cmd[]; L: number }[] = []
   for (let i = 0; i < n; i++) {
     const px = x + (w * (i + 1)) / (n + 1) + (rnd() - 0.5) * (w / (n + 1)) * 0.5
     const L = h * (0.3 + rnd() * 0.45)
-    const c = 0 // 支点を (0, 0) にして描き、あとで箱の中の位置へずらす
+    // 揺れても切れないよう、幅に余裕をもたせた箱に描く（風が強いときは広げる）
+    const bw = Math.max(26, Math.ceil(2 * ((L + 12) * Math.sin(amp + Math.abs(d.windLean)) + 6))), c = bw / 2
     const stroke: Cmd[] = []
     const fill: Cmd[] = []
     const kind = Math.floor(rnd() * 3)
@@ -704,26 +719,14 @@ function addPendants(d: Drawing, x: number, y: number, w: number, h: number, rnd
     }
     // ときどき、線の途中に小さな玉
     if (rnd() < 0.4) fill.push({ t: "C", cx: c, cy: L * (0.35 + rnd() * 0.25), r: 1.1 })
-    items.push({ px, stroke, fill, L })
+    const bh = L + 12
+    d.stars.push({
+      x: px, y: y + bh / 2, size: bw, w: bw, h: bh, fill: [], stroke: [], strokeWidth: lw, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
+      frames: angles.map((a) => rotateCmds(fill, c, 0, a)),
+      frameStrokes: angles.map((a) => rotateCmds(stroke, c, 0, a)),
+      frameDuration: duration,
+    })
   }
-  // 揺れても切れないよう、左右に余裕をもたせた箱（風が強いときは広げる）
-  const maxL = Math.max(...items.map((it) => it.L))
-  const m = Math.ceil((maxL + 12) * Math.sin(amp + Math.abs(d.windLean)) + 6)
-  const bw = w + 2 * m, bh = maxL + 12
-  const shift = (cmds: Cmd[], dx: number): Cmd[] => rotateCmds(cmds, 0, 0, 0).map((c) => {
-    if (c.t === "M" || c.t === "L") return { ...c, x: c.x + dx }
-    if (c.t === "Q") return { ...c, x: c.x + dx, cx: c.cx + dx }
-    if (c.t === "A" || c.t === "C") return { ...c, cx: c.cx + dx }
-    return c
-  }) as Cmd[]
-  const frameAt = (a: number, pick: (it: (typeof items)[number]) => Cmd[]) =>
-    items.flatMap((it) => shift(rotateCmds(pick(it), 0, 0, a), it.px - x + m))
-  d.stars.push({
-    x: x + w / 2, y: y + bh / 2, size: bw, w: bw, h: bh, fill: [], stroke: [], strokeWidth: lw, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
-    frames: angles.map((a) => frameAt(a, (it) => it.fill)),
-    frameStrokes: angles.map((a) => frameAt(a, (it) => it.stroke)),
-    frameDuration: duration,
-  })
 }
 
 // ---- 流れ星（尾の長い 4 本の星を横に寝かせ、反対側に小さな星を 2 つ。小さな星だけまたたく） ----
@@ -780,9 +783,12 @@ function addComet(d: Drawing, x: number, y: number, w: number, h: number, rnd: (
   // 思った向きに動くよう、並びを逆にして渡す
   frames.reverse()
   opacity.reverse()
+  // コマは星と尾のまわりの細い帯だけに描く（マス全体だと重すぎる）
+  const cb = { x: 0, y: h / 2 - r - 1, w, h: 2 * r + 2 }
+  for (let i = 0; i < frames.length; i++) frames[i] = moveCmds(frames[i], -cb.x, -cb.y)
   d.stars.push({
     x: x + w / 2, y: cy, size: w, w, h, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: true, chrome: false,
-    frames, frameOpacity: opacity, frameDuration: C.seconds[0] + rnd() * (C.seconds[1] - C.seconds[0]),
+    frames, frameOpacity: opacity, frameBox: cb, frameDuration: C.seconds[0] + rnd() * (C.seconds[1] - C.seconds[0]),
   })
   // 小さな星 2 つ（尾の先の上と下）。ずっと見えるように、暗いときも半分の濃さは残す
   const small = [

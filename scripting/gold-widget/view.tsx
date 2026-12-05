@@ -40,6 +40,17 @@ function line(color: any, width: number, dash?: number[]) {
   return { shapeStyle: color, strokeStyle }
 }
 
+// frameBox があるときだけ、その帯の位置に置く（ないときは今までどおり箱いっぱい）
+function wrapFrames(fb: any, fbox: any, fpos: any, el: any) {
+  return fb ? (
+    <ZStack frame={fbox} position={fpos}>
+      {el}
+    </ZStack>
+  ) : (
+    el
+  )
+}
+
 export function PatternView({ d }: { d: Drawing }) {
   const th = d.theme
   const W = d.width, H = d.height
@@ -65,6 +76,9 @@ export function PatternView({ d }: { d: Drawing }) {
               : st.frames
                 ? {}
                 : { clockHandRotationEffect: st.period }
+          const fb = st.frameBox
+          const fbox = fb ? { width: fb.w, height: fb.h } : box
+          const fpos = fb ? { x: fb.x + fb.w / 2, y: fb.y + fb.h / 2 } : { x: box.width / 2, y: box.height / 2 }
           const ep = st.epicycle
           const epBox = ep ? { width: ep.rho * 2 + ep.dotR * 2 + 2, height: ep.rho * 2 + ep.dotR * 2 + 2 } : null
           return (
@@ -74,24 +88,27 @@ export function PatternView({ d }: { d: Drawing }) {
                 <ZStack frame={box} scaleEffect={st.spin < 0 ? { x: -1, y: 1 } : 1}>
                   <ZStack frame={box} {...motion}>
                     {st.frames ? (
-                      <AnimatedFrames duration={st.frameDuration}>
+                      // コマ送りは、frameBox があればその細い帯の中だけに描く（全部のコマを重ねて持つので、小さいほど軽い）
+                      wrapFrames(fb, fbox, fpos,
+                        <AnimatedFrames duration={st.frameDuration}>
                         {st.frames.map((f, i) =>
                           st.frameLayers ? (
-                            <ZStack frame={box}>
+                            <ZStack frame={fbox}>
                               {st.frameLayers[i].map((l) => (
-                                <PathShape path={toPath(l.cmds)} fill={color} frame={box} opacity={l.opacity} />
+                                <PathShape path={toPath(l.cmds)} fill={color} frame={fbox} opacity={l.opacity} />
                               ))}
                             </ZStack>
                           ) : st.frameStrokes ? (
-                            <ZStack frame={box}>
-                              <PathShape path={toPath(st.frameStrokes[i])} stroke={line(color, st.strokeWidth)} frame={box} />
-                              {f.length ? <PathShape path={toPath(f)} fill={color} frame={box} /> : null}
+                            <ZStack frame={fbox}>
+                              <PathShape path={toPath(st.frameStrokes[i])} stroke={line(color, st.strokeWidth)} frame={fbox} />
+                              {f.length ? <PathShape path={toPath(f)} fill={color} frame={fbox} /> : null}
                             </ZStack>
                           ) : (
-                            <PathShape path={toPath(f)} fill={color} frame={box} opacity={st.frameOpacity?.[i] ?? 1} />
+                            <PathShape path={toPath(f)} fill={color} frame={fbox} opacity={st.frameOpacity?.[i] ?? 1} />
                           ),
                         )}
-                      </AnimatedFrames>
+                      </AnimatedFrames>,
+                      )
                     ) : null}
                     {ep && epBox ? (
                       // 小さな回転（逆回り）の上に衛星の点を乗せる
