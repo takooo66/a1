@@ -13,6 +13,8 @@ export type Theme = {
 export const COLOR_MODE: "silverTime" | "silver" | "time" = "silverTime"
 
 const SILVER_WEIGHTS = { stars: 1.4, fills: 0.9, empty: 1.1 } // 元の模様のように、塗りの面をしっかり入れる
+// 夜は星を多めに：星の図形（8 本星・6 本星・きらめき・星いりの輪）の出やすさにかける倍率（1 でほかの時間帯と同じ）
+export const NIGHT_STARS = { night: 1.8, midnight: 1.5 }
 
 // 銀（黒に近い紺の地に、銀の線。回る星はクロームのように光る）
 export const SILVER: Theme = {
@@ -22,7 +24,7 @@ export const SILVER: Theme = {
 
 // 時間帯ごとの銀（地はどれも暗いまま。線と星の色味だけ変える）
 export const SILVER_THEMES: Theme[] = [
-  { name: "midnight", from: 0, to: 5, outer: "#000000", panel: "#080a0e", ink: "#98a3b0", ...SILVER_WEIGHTS,
+  { name: "midnight", from: 0, to: 5, outer: "#000000", panel: "#080a0e", ink: "#98a3b0", ...SILVER_WEIGHTS, stars: SILVER_WEIGHTS.stars * NIGHT_STARS.midnight,
     chrome: ["#eef2f6", "#8a96a3", "#dde4ea", "#56606b", "#c2cad3"] },
   { name: "dawn", from: 5, to: 10, outer: "#000000", panel: "#0b0b0c", ink: "#b5b3ae", ...SILVER_WEIGHTS,
     chrome: ["#f6f5f2", "#9a9893", "#e8e6e1", "#62605b", "#cfccc6"] },
@@ -30,7 +32,7 @@ export const SILVER_THEMES: Theme[] = [
     chrome: ["#ffffff", "#979ba3", "#ebedf0", "#60646b", "#d0d3d8"] },
   { name: "dusk", from: 16, to: 19, outer: "#000000", panel: "#0d0b0b", ink: "#bdb3a8", ...SILVER_WEIGHTS,
     chrome: ["#faf5ef", "#a0968b", "#ece4da", "#675f57", "#d4cbc0"] },
-  { name: "night", from: 19, to: 24, outer: "#000000", panel: "#08090b", ink: "#8c949e", ...SILVER_WEIGHTS,
+  { name: "night", from: 19, to: 24, outer: "#000000", panel: "#08090b", ink: "#8c949e", ...SILVER_WEIGHTS, stars: SILVER_WEIGHTS.stars * NIGHT_STARS.night,
     chrome: ["#e2e6ea", "#7b838d", "#ccd2d8", "#4c535b", "#b0b8c0"] },
 ]
 
