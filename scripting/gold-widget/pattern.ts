@@ -453,11 +453,18 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     const outside = (r: number, c: number) => r < 0 || r >= ROWS || c < 0 || c >= COLS || !insidePanel(d, OX + c * S, OY + r * S, S, S)
     const path = findFlow(ROWS, COLS, ok, outside, rnd)
     if (path) {
-      const freed = new Set(addFlow(d, path, OX, OY, S, rnd))
+      const fl = addFlow(d, path, OX, OY, S, rnd, ok)
+      const freed = new Set(fl.freed)
       for (const p of path) {
         if (freed.has(p)) continue // 玉が上を飛んでいくマスは、ふつうの模様にする
         used[p.r][p.c] = true
         d.grid.push({ t: "R", x: OX + p.c * S, y: OY + p.r * S, w: S, h: S })
+      }
+      // はずむ玉が着く星を置いたマスは、ほかの図形を置かない
+      for (const [r, c] of fl.reserved) {
+        if (used[r][c]) continue
+        used[r][c] = true
+        d.grid.push({ t: "R", x: OX + c * S, y: OY + r * S, w: S, h: S })
       }
       chained = true
       flowed = true
@@ -1113,7 +1120,8 @@ function findFlow(
 }
 
 // 道からはずれたマス（キャッチボールで玉が飛びこえるマス）を返す。そこには、ふつうの模様を置く
-function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number): FlowCell[] {
+// isFree: 道の外で、まだ何も置いていないマス
+function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number, isFree: (r: number, c: number) => boolean = () => false): { freed: FlowCell[]; reserved: [number, number][] } {
   const R = S / 2
   const pick = (list: W): string => {
     let total = 0
@@ -1152,6 +1160,8 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     }
   }
   const freed: FlowCell[] = []
+  const reserved: [number, number][] = []
+  const onPath = new Set(path.map((q) => q.r + "," + q.c))
   // 輪 k の出口 (aOut) から、道の先の輪 j の入口へ投げる弧を探す
   // lane: false で投げる（あいだのマスの上を飛んでいく）、true でだ円のレーン（あいだの道のマスの中だけを通る、描いた線の上を転がる）
   const planToss = (k: number, x: number, y: number, aOut: number, lane = false) => {
@@ -1183,7 +1193,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       return c
     }
     // hops: 落ちたあと、床（着く輪の中心の高さ）ではずむ山（左右の端と高さ）
-    type Hop = { xa: number; xb: number; y: number; h: number }
+    type Hop = { xa: number; xb: number; y: number; h: number; cells: [number, number][] }
     const cands: { w: number; to: number; sgn: number; M: [number, number]; U: [number, number]; V: [number, number]; span: number; pts: [number, number][]; hops: Hop[] }[] = []
     // レーンが通ってよいマス（あいだの道のマス）。少しはみ出す（線の上）のは許す
     const near = (px: number, py: number, cells: FlowCell[]) =>
@@ -1210,10 +1220,23 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
               const total = ws.reduce((a, b) => a + b, 0)
               let xa = B0[0] - dir * total
               const hops: Hop[] = []
+              const betweenSet = new Set(path.slice(k + 1, j).map((q) => q.r + "," + q.c))
+              let okMarks = true
               for (const w of ws) {
-                hops.push({ xa, xb: xa + dir * w, y: B0[1], h: 0.8 * w })
+                // 着く点の下に星を置く。星がかかるマスは、飛びこえる道のマスか、まだ何もないマスであること
+                const mr = Math.floor((B0[1] - OY) / S)
+                const cells: [number, number][] = []
+                for (const ex of [-0.2 * S, 0.2 * S]) {
+                  const mc = Math.floor((xa + ex - OX) / S)
+                  if (cells.some(([a, b]) => a === mr && b === mc)) continue
+                  const key = mr + "," + mc
+                  if (!betweenSet.has(key) && (onPath.has(key) || !isFree(mr, mc))) okMarks = false
+                  cells.push([mr, mc])
+                }
+                hops.push({ xa, xb: xa + dir * w, y: B0[1], h: 0.8 * w, cells })
                 xa += dir * w
               }
+              if (!okMarks) continue
               if (Math.min(B0[0] - dir * total, B0[0]) < m || Math.max(B0[0] - dir * total, B0[0]) > d.width - m) continue
               if (B0[1] - hops[0].h < m) continue
               targets.push({ B: [B0[0] - dir * total, B0[1]], vB: [0, 1], hops })
@@ -1292,7 +1315,12 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     // 床ではずむ山（それぞれ縦長の半だ円。床で速く、てっぺんでゆっくり）
     const stars: Star[] = [star]
     let ph = phi + c.span
-    for (const hp of c.hops) {
+    for (const [hi, hp] of c.hops.entries()) {
+      // 着く点に、先を上に向けた小さな星（玉はその先ではずむ）
+      const sr = S * (hi === 0 ? 0.17 : 0.13)
+      const sc = sr * 2 + 4
+      d.stars.push({ x: hp.xa, y: hp.y + FLOW.dot + sr, size: sc, fill: sparkle(sc / 2, sc / 2, sr, 0), stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: true, still: true })
+      for (const cc of hp.cells) reserved.push(cc)
       const beta = hp.xb > hp.xa ? 0 : PI
       const s = Math.abs(Math.cos(beta + PI / 2) - 0) < 0.01 && Math.abs(Math.sin(beta + PI / 2) - -1) < 0.01 ? 1 : -1 // 上へふくらむ
       const hx0 = Math.min(hp.xa, hp.xb) - pad, hx1 = Math.max(hp.xa, hp.xb) + pad
@@ -1409,7 +1437,8 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
         bounced = true
         for (let i = k + 1; i < t.to; i++) {
           skip.add(i)
-          freed.push(path[i])
+          // 星を置いたマスは、模様にもどさず空けておく
+          if (!reserved.some(([r, c]) => r === path[i].r && c === path[i].c)) freed.push(path[i])
         }
         return
       }
@@ -1431,7 +1460,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       bounced = true
     }
   })
-  return freed
+  return { freed, reserved }
 }
 
 // ---- 円の上の点の連動（模様そのものが機構になる） ----
