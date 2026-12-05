@@ -214,6 +214,14 @@ export const LINES: { tee: "tee" | "none" | "diamond"; weight: number; motion: "
 // ひし形が線の上を行き来する動き（コマ数と 1 往復の秒数。秒数はとなりどうしで少しずらす）
 export const DIAMOND_MOTION = { slide: { frames: 48, seconds: [11, 13] } }
 
+// ---- 情報量をおさえる ----
+// overflow: コマ数の上限を超えたマスを何にするか。"any" = コマ送りでない図形なら何でも（回る星や輪が増えやすい）/ "quiet" = 動かない静かな図形か、何もないマス
+// spinMax: 回る図形（星・輪・ふたつの輪・小さな丸）のマスの数の上限。超えたら静かな図形にする
+export const CALM: { overflow: "any" | "quiet"; spinMax: number } = { overflow: "quiet", spinMax: 6 }
+// 回る図形と、動かない静かな図形（blank は星くずも入れない、ほんとうに何もないマス）
+const SPIN: Record<string, number> = { ring: 1, dot: 1, twoRings: 1, star8: 1, star8inv: 1, star8ring: 1, star6: 1, sparkle: 1 }
+const QUIET: Record<string, number> = { blank: 1, fill: 1, disc: 1, discInv: 1, quarter: 1, quarterFill: 1, half: 1, triangle: 1, twoRingsV: 1, pill: 1, pillFill: 1 }
+
 export const SPACE = { emptyBoost: 1, rows: 3.6, stardust: 9, inset: 0, maxEmpty: 7, dustAlways: true }
 
 // ---- 時間差の波（マス目の交点の小さなひし形が、大きな輪から外へ順番に光る） ----
@@ -370,6 +378,9 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
   let empties = 0 // 何も置かなかったマスの数
   let pendants = 0 // 吊り飾りのマスの数
   let frameUsed = 0 // コマ送りのコマ数（おおよそ）
+  let spins = 0 // 回る図形のマスの数
+  // 静かな図形の候補（そのマスの形で選べるもの＋何もないマス）
+  const quietOf = (list: W): W => [...list.filter((e) => QUIET[e[0]]), ["blank", 6]]
   const used: boolean[][] = []
   for (let r = 0; r < ROWS; r++) used.push(new Array(COLS).fill(false))
 
@@ -414,8 +425,13 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       // コマ数の上限を超えそうなら、コマ送りを使わない図形から選び直す
       const cost = FRAME_COST[kind] ?? 0
       if (cost > 0 && frameUsed + cost > FRAME_BUDGET) {
-        const rest = list.filter((e) => !FRAME_COST[e[0]])
+        const rest = CALM.overflow === "quiet" ? quietOf(list) : list.filter((e) => !FRAME_COST[e[0]])
         if (rest.length) kind = pick(rest)
+      }
+      // 回る図形が多すぎるときは、静かな図形にする
+      if (SPIN[kind]) {
+        if (spins >= CALM.spinMax) kind = pick(quietOf(list))
+        else spins++
       }
       frameUsed += FRAME_COST[kind] ?? 0
       // 吊り飾りの上限は、空きマスの選び直しのあとで見る（選び直しで吊り飾りが出ることもあるので）
@@ -442,6 +458,8 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
   switch (k) {
     case "empty":
       addStardust(d, x, y, w, h, rot, ang)
+      return
+    case "blank":
       return
     case "pendant":
       addPendants(d, x, y, w, h, rnd)
