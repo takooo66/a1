@@ -367,6 +367,9 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     return list[0][0]
   }
   const S1 = weighted(BASE_1, th), S2H = weighted(BASE_2H, th), S2V = weighted(BASE_2V, th)
+  // 玉の流れが内側のマスを使うので、残りのマスでは回る図形（星・輪など）を出やすくして、前と同じくらい出るようにする
+  const S1F: W = S1.map(([k, w]) => [k, SPIN[k] ? w * FLOW.spinBoost : w] as [string, number])
+  let flowed = false
 
   const m = 6
   const P = { x: m, y: m, w: width - 2 * m, h: height - 2 * m, n: 10 }
@@ -456,6 +459,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
         d.grid.push({ t: "R", x: OX + p.c * S, y: OY + p.r * S, w: S, h: S })
       }
       chained = true
+      flowed = true
     }
   }
   if (!chained && TRACK.on && rnd() < TRACK.chance) {
@@ -544,7 +548,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       if (xr < 0.09 && c + 1 < COLS && !used[r][c + 1]) w = 2
       else if (xr < 0.16 && r + 1 < ROWS && !used[r + 1][c]) h = 2
       for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) used[r + dr][c + dc] = true
-      const list = w === 2 ? S2H : h === 2 ? S2V : S1
+      const list = w === 2 ? S2H : h === 2 ? S2V : flowed ? S1F : S1
       const x = OX + c * S, y = OY + r * S
       let kind = pick(list)
       // 枠で切れる端のマスには、動くもの（回る図形・吊り飾り・流れ星・行き来する線）を置かない（ほとんど見えないので）
@@ -1047,10 +1051,11 @@ export const BEAD = { inset: 3, r: 1.3 }
 // 玉はどの輪でも同じ周期で回すので、時計に合わせてそろって進む。1 周の秒数ごとに次の玉が入ってくる
 // on: false で止める / period: 1 周の秒数 / len: 道のマスの数 / dot: 玉の半径
 // carriers: 玉をのせる形の出やすさ（arc: 玉が通る弧だけ / ring: マスいっぱいの輪 / disc: 塗りの丸。玉は背景色になる）
+// spinBoost: 流れがあるとき、残りのマスで回る図形（星・輪など）を出やすくする倍率（流れが内側のマスを使うぶん、少なくならないように）
 // dip: まっすぐぬけるマスが 2 つ続くとき、谷にして転がす割合（底で速くなる）
 // toss: まっすぐぬけるマスを飛びこえて玉を投げる割合（キャッチボール）/ lob: 投げる高さ（マスの何倍）
 // bounce: 次の輪へうつる前に、マスの線を角まで往復する割合（角で止まって戻る、緩急のある動き）
-export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
+export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, spinBoost: 4, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
 
 type FlowCell = { r: number; c: number; enter: Side; exit: Side }
 
