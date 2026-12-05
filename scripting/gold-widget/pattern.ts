@@ -222,6 +222,10 @@ export const CALM: { overflow: "any" | "quiet"; spinMax: number } = { overflow: 
 const SPIN: Record<string, number> = { ring: 1, dot: 1, twoRings: 1, star8: 1, star8inv: 1, star8ring: 1, star6: 1, sparkle: 1 }
 const QUIET: Record<string, number> = { blank: 1, fill: 1, disc: 1, discInv: 1, quarter: 1, quarterFill: 1, half: 1, triangle: 1, twoRingsV: 1, pill: 1, pillFill: 1 }
 
+// 端のマス：calm が true なら、枠で切れるマスには動くものを置かない（false で前の出方）
+export const EDGE = { calm: true }
+const MOVING: Record<string, number> = { ...SPIN, pendant: 1, comet: 1, split: 1 }
+
 export const SPACE = { emptyBoost: 1, rows: 3.6, stardust: 9, inset: 0, maxEmpty: 7, dustAlways: true }
 
 // ---- 時間差の波（マス目の交点の小さなひし形が、大きな輪から外へ順番に光る） ----
@@ -414,7 +418,10 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       else if (xr < 0.16 && r + 1 < ROWS && !used[r + 1][c]) h = 2
       for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) used[r + dr][c + dc] = true
       const list = w === 2 ? S2H : h === 2 ? S2V : S1
+      const x = OX + c * S, y = OY + r * S
       let kind = pick(list)
+      // 枠で切れる端のマスには、動くもの（回る図形・吊り飾り・流れ星・行き来する線）を置かない（ほとんど見えないので）
+      const edge = EDGE.calm && !insidePanel(d, x, y, w * S, h * S)
       if (kind === "empty") {
         if (empties >= SPACE.maxEmpty) {
           const rest = list.filter((e) => e[0] !== "empty")
@@ -428,6 +435,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
         const rest = CALM.overflow === "quiet" ? quietOf(list) : list.filter((e) => !FRAME_COST[e[0]])
         if (rest.length) kind = pick(rest)
       }
+      if (edge && MOVING[kind]) kind = pick(quietOf(list))
       // 回る図形が多すぎるときは、静かな図形にする
       if (SPIN[kind]) {
         if (spins >= CALM.spinMax) kind = pick(quietOf(list))
@@ -439,11 +447,11 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
         if (pendants >= PENDANT_MAX) {
           const rest = list.filter((e) => e[0] !== "pendant" && e[0] !== "empty")
           if (rest.length) kind = pick(rest)
+          if (SPIN[kind] && spins >= CALM.spinMax) kind = pick(quietOf(list))
         } else pendants++
       }
       const rot = Math.floor(rnd() * 4)
       const ang = rnd() * (PI / 4)
-      const x = OX + c * S, y = OY + r * S
       addShape(d, kind, rot, ang, x, y, w * S, h * S, (r + c) % 2 === 0 ? 1 : -1, rnd)
       d.grid.push({ t: "R", x, y, w: w * S, h: h * S })
     }
@@ -677,8 +685,8 @@ function addBigRing(d: Drawing, cx: number, cy: number, s: number, ang: number, 
 }
 
 // ---- 極細の十字のきらめき（縦長。腕は髪の毛くらいの細さ） ----
-export function hairCross(cx: number, cy: number, L: number): Cmd[] {
-  const w = 0.32, Lh = L * 0.72
+export function hairCross(cx: number, cy: number, L: number, w = 0.32): Cmd[] {
+  const Lh = L * 0.72
   return [
     { t: "M", x: cx, y: cy - L },
     { t: "L", x: cx + w, y: cy - w },
@@ -856,11 +864,13 @@ export const BEAD = { inset: 3, r: 1.3 }
 // ---- またたく星くず（空いているマスに、十字のきらめきがふわっと明るくなったり消えたりする） ----
 // 1 周のコマごとの濃さ。半分はじっと暗いまま、残りでゆっくり明るくなって消える
 const TWINKLE = [
-  0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12,
-  0.16, 0.26, 0.42, 0.62, 0.84, 1, 0.84, 0.62, 0.42, 0.26, 0.16, 0.12,
+  0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.22,
+  0.26, 0.36, 0.5, 0.68, 0.86, 1, 0.86, 0.68, 0.5, 0.36, 0.26, 0.22,
 ]
 // 1 周の秒数（星くずごとに、この範囲でばらす）
 export const TWINKLE_SECONDS = [9, 15]
+// 星くずの大きさ（十字の腕の長さの範囲）と、腕の太さ
+export const DUST = { size: [3.4, 5.6], width: 0.42 }
 
 function addStardust(d: Drawing, x: number, y: number, w: number, h: number, rot: number, ang: number) {
   // rot と ang（このマスの乱数）から、入れるかどうか・場所・速さを決める
@@ -869,12 +879,18 @@ function addStardust(d: Drawing, x: number, y: number, w: number, h: number, rot
   const n = rot === 0 && !SPACE.dustAlways ? 2 : 1 // どの空きマスにも入れるときは 1 つずつ（上限で足りなくならないように）
   for (let i = 0; i < n && d.stardust < SPACE.stardust; i++) {
     const fx = (u * 7.3 + i * 0.37 + rot * 0.21) % 1, fy = (u * 3.1 + i * 0.61 + rot * 0.13) % 1
-    const px = x + w * (0.18 + 0.64 * fx), py = y + h * (0.18 + 0.64 * fy)
-    const size = 2.6 + ((u * 13 + i) % 1) * 1.8
-    const box = 12
+    // 枠の内側に見えている部分（端のマスは枠で切れる）の中に置く。見える部分が狭すぎたら入れない
+    const m = 6 + 5
+    const vx0 = Math.max(x, m), vx1 = Math.min(x + w, d.width - m)
+    const vy0 = Math.max(y, m), vy1 = Math.min(y + h, d.height - m)
+    if (vx1 - vx0 < 14 || vy1 - vy0 < 14) return
+    const vw = vx1 - vx0, vh = vy1 - vy0
+    const px = vx0 + vw * (0.18 + 0.64 * fx), py = vy0 + vh * (0.18 + 0.64 * fy)
+    const size = DUST.size[0] + ((u * 13 + i) % 1) * (DUST.size[1] - DUST.size[0])
+    const box = 16
     const shift = Math.floor(((u * 29 + i * 5 + rot) % 1) * TWINKLE.length)
     const frameOpacity = TWINKLE.map((_, k) => TWINKLE[(k + shift) % TWINKLE.length])
-    const dot: Cmd[] = hairCross(box / 2, box / 2, size)
+    const dot: Cmd[] = hairCross(box / 2, box / 2, size, DUST.width)
     d.stars.push({
       x: px, y: py, size: box, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
       frames: TWINKLE.map(() => dot), frameOpacity, frameDuration: TWINKLE_SECONDS[0] + ((u * 17 + i * 3) % 1) * (TWINKLE_SECONDS[1] - TWINKLE_SECONDS[0]),
