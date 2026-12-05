@@ -195,11 +195,18 @@ const BASE_2V: W = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3], ["pendant", 2
 const BASE_BIG: W = [["bigRing", 5], ["star8ring", 1], ["twoRings", 0.6]]
 const BIG_CHANCE = 0.85
 
+// ---- 余白 ----
+// emptyBoost: 何も置かないマスの出やすさ（1 で今まで通り。大きいほど空きマスが増える）
+// rows: 縦に並ぶマスの数のめやす
+// stardust: 空きマスに入れる星くず（またたく十字）の数の上限
+// inset: 0 なら今まで通り（枠のところでマスが切れる）。プラスなら、切れるマスを作らず、枠との間にこの幅（pt）の余白をあける
+export const SPACE = { emptyBoost: 1, rows: 3.6, stardust: 9, inset: 0 }
+
 function weighted(list: W, th: Theme): W {
   return list.map(([k, w]) => {
     if (STAR[k]) w *= th.stars
     if (FILL[k]) w *= th.fills
-    if (k === "empty") w *= th.empty
+    if (k === "empty") w *= th.empty * SPACE.emptyBoost
     return [k, w] as [string, number]
   })
 }
@@ -284,7 +291,7 @@ function arc(cx: number, cy: number, r: number, a0: number, da: number): Cmd[] {
 }
 
 // rows: 縦に並ぶマスの数のめやす
-export function makeDrawing(seed: number, hour: number, width: number, height: number, rows = 3.6, env: Env = {}): Drawing {
+export function makeDrawing(seed: number, hour: number, width: number, height: number, rows = SPACE.rows, env: Env = {}): Drawing {
   const th = themeFor(hour)
   const rnd = mulberry32(seed)
   const pick = (list: W): string => {
@@ -301,8 +308,15 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
 
   const m = 6
   const P = { x: m, y: m, w: width - 2 * m, h: height - 2 * m, n: 10 }
-  const S = P.h / rows
-  const COLS = Math.ceil(P.w / S) + 1, ROWS = Math.ceil(P.h / S) + 1
+  let S = P.h / rows
+  let COLS = Math.ceil(P.w / S) + 1, ROWS = Math.ceil(P.h / S) + 1
+  // 余白をあけるときは、枠の内側に収まるマスだけを並べる（端で切れるマスを作らない）
+  const inset = SPACE.inset > 0
+  if (inset) {
+    ROWS = Math.max(2, Math.floor(rows))
+    S = (P.h - 2 * SPACE.inset) / ROWS
+    COLS = Math.max(2, Math.floor((P.w - 2 * SPACE.inset) / S))
+  }
   const OX = P.x + (P.w - COLS * S) / 2, OY = P.y + (P.h - ROWS * S) / 2
 
   const d: Drawing = {
@@ -324,8 +338,10 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
 
   // 4 マス分（2×2）の大きな図形をひとつ、ちゃんと見える場所に置く（たまに置かない）
   let big: { r: number; c: number } | null = null
-  if (ROWS >= 4 && COLS >= 4 && rnd() < BIG_CHANCE) {
-    big = { r: 1 + Math.floor(rnd() * (ROWS - 3)), c: 1 + Math.floor(rnd() * (COLS - 3)) }
+  if (inset ? rnd() < BIG_CHANCE : ROWS >= 4 && COLS >= 4 && rnd() < BIG_CHANCE) {
+    big = inset
+      ? { r: Math.floor(rnd() * (ROWS - 1)), c: Math.floor(rnd() * (COLS - 1)) }
+      : { r: 1 + Math.floor(rnd() * (ROWS - 3)), c: 1 + Math.floor(rnd() * (COLS - 3)) }
     for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) used[big.r + dr][big.c + dc] = true
   }
 
@@ -720,7 +736,6 @@ function addComet(d: Drawing, x: number, y: number, w: number, h: number, rnd: (
 export const BEAD = { inset: 3, r: 1.3 }
 
 // ---- またたく星くず（空いているマスに、十字のきらめきがふわっと明るくなったり消えたりする） ----
-export const STARDUST_MAX = 9 // 1 つのウィジェットに入れる数の上限
 // 1 周のコマごとの濃さ。半分はじっと暗いまま、残りでゆっくり明るくなって消える
 const TWINKLE = [
   0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12,
@@ -732,9 +747,9 @@ export const TWINKLE_SECONDS = [9, 15]
 function addStardust(d: Drawing, x: number, y: number, w: number, h: number, rot: number, ang: number) {
   // rot と ang（このマスの乱数）から、入れるかどうか・場所・速さを決める
   const u = ang / (PI / 4) // 0〜1
-  if (d.stardust >= STARDUST_MAX || u > 0.45) return
+  if (d.stardust >= SPACE.stardust || u > 0.45) return
   const n = rot === 0 ? 2 : 1
-  for (let i = 0; i < n && d.stardust < STARDUST_MAX; i++) {
+  for (let i = 0; i < n && d.stardust < SPACE.stardust; i++) {
     const fx = (u * 7.3 + i * 0.37 + rot * 0.21) % 1, fy = (u * 3.1 + i * 0.61 + rot * 0.13) % 1
     const px = x + w * (0.18 + 0.64 * fx), py = y + h * (0.18 + 0.64 * fy)
     const size = 2.6 + ((u * 13 + i) % 1) * 1.8
