@@ -83,6 +83,53 @@ export type Star = {
   period: number // 1 周する秒数
   clip: boolean // マスの外にはみ出す分を切る
   chrome: boolean // クロームのグラデーションにする（テーマにあれば）
+  still?: boolean // 回さずに止めておく（月）
+}
+
+// ---- 外の様子（天気・月） ----
+// wind: 風の強さ（秒速メートル）。わからなければ undefined（いつもの揺れ）
+// windFrom: 風が吹いてくる向き（度。北 0・東 90）。吊り飾りが風下へ少し傾く
+// moon: 月齢（0 = 新月、0.5 = 満月、1 の手前で次の新月）。makeDrawing が now から計算する
+export type Env = { wind?: number; windFrom?: number; now?: Date }
+
+// 風の強さで吊り飾りの揺れを決める（WIND_CALM 以下でほぼ止まり、WIND_STRONG 以上でいちばん大きく速く揺れる）
+export const WIND_CALM = 0.5, WIND_STRONG = 10
+export const WIND_SWAY = { calm: { degrees: [0.6, 1.0], seconds: [9, 11] }, strong: { degrees: [8, 10], seconds: [2.2, 2.8] }, lean: 4 }
+
+// 0〜1 の風の強さ（undefined はいつもの揺れ）
+export function windLevel(ms?: number): number | undefined {
+  if (ms === undefined || !isFinite(ms)) return undefined
+  return Math.max(0, Math.min(1, (ms - WIND_CALM) / (WIND_STRONG - WIND_CALM)))
+}
+
+// 月齢（0〜1）。2000-01-06 18:14 UTC の新月から、平均の朔望月で数える（数時間ほどずれることがある）
+export const SYNODIC = 29.530588853
+export function moonPhase(now: Date): number {
+  const days = (now.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000
+  const p = (days / SYNODIC) % 1
+  return p < 0 ? p + 1 : p
+}
+
+// 月の光っている部分の形（中心 (cx, cy)・半径 r）。日本から見た向き（満ちていくときは右側が光る）
+export function moonLit(cx: number, cy: number, r: number, phase: number, n = 28): Cmd[] {
+  const waxing = phase < 0.5
+  const k = Math.cos(2 * PI * phase) // 明るいところと暗いところの境目のふくらみ
+  if (Math.abs(phase - 0) < 0.012 || Math.abs(phase - 1) < 0.012) return [] // 新月は光らない
+  const out: Cmd[] = []
+  // 外側のふち（上から下へ）
+  for (let i = 0; i <= n; i++) {
+    const a = (PI * i) / n
+    const y = -Math.cos(a) * r, half = Math.sin(a) * r
+    out.push({ t: i === 0 ? "M" : "L", x: cx + (waxing ? half : -half), y: cy + y })
+  }
+  // 境目（下から上へ）
+  for (let i = n - 1; i >= 1; i--) {
+    const a = (PI * i) / n
+    const y = -Math.cos(a) * r, half = Math.sin(a) * r
+    out.push({ t: "L", x: cx + (waxing ? k * half : -k * half), y: cy + y })
+  }
+  out.push({ t: "Z" })
+  return out
 }
 
 // 1 周する秒数。星は種類ごとに少しずらす（軽い形は速く、重い形はゆっくり）
@@ -126,6 +173,9 @@ export type Drawing = {
   lineWidth: number
   stardust: number // 入れた星くずの数
   comets: number // 入れた流れ星の数
+  wind?: number // 風の強さ（0〜1。わからなければなし）
+  windLean: number // 吊り飾りが風下へ傾く角度（ラジアン。右がプラス）
+  moon: number // 月齢（0〜1）
 }
 
 const STAR: Record<string, number> = { star8: 1, star8inv: 1, star8ring: 1, star6: 1, sparkle: 1 }
@@ -234,7 +284,7 @@ function arc(cx: number, cy: number, r: number, a0: number, da: number): Cmd[] {
 }
 
 // rows: 縦に並ぶマスの数のめやす
-export function makeDrawing(seed: number, hour: number, width: number, height: number, rows = 3.6): Drawing {
+export function makeDrawing(seed: number, hour: number, width: number, height: number, rows = 3.6, env: Env = {}): Drawing {
   const th = themeFor(hour)
   const rnd = mulberry32(seed)
   const pick = (list: W): string => {
@@ -260,6 +310,14 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     panel: panelPath(P.x, P.y, P.w, P.h, P.n),
     fills: [], strokes: [], bgStrokes: [], grid: [], stars: [], stardust: 0, comets: 0,
     lineWidth: 1,
+    wind: windLevel(env.wind),
+    windLean: 0,
+    moon: moonPhase(env.now ?? new Date()),
+  }
+  // 風が東から西へ吹くと、吊り飾りは左（西）へ傾く。南北の風は画面では向きがないので、東西の分だけ使う
+  if (d.wind !== undefined && env.windFrom !== undefined) {
+    const toEast = -Math.sin((env.windFrom * PI) / 180) // 風下が東ならプラス
+    d.windLean = (toEast * d.wind * WIND_SWAY.lean * PI) / 180
   }
   const used: boolean[][] = []
   for (let r = 0; r < ROWS; r++) used.push(new Array(COLS).fill(false))
@@ -466,8 +524,15 @@ function addBigRing(d: Drawing, cx: number, cy: number, s: number, ang: number, 
   d.stars.push(planet(R, th0, Math.max(3.2, s * 0.05), PLANETS[0], spin, Math.max(2.6, s * 0.035), 4.5))
   d.stars.push(planet(r1, th0 + 2.1, Math.max(2.3, s * 0.034), PLANETS[1], rev, Math.max(2.2, s * 0.03), 3.5))
   d.stars.push(planet(r2, th0 + 4.2, Math.max(1.6, s * 0.022), PLANETS[2], spin, Math.max(1.8, s * 0.025), 2.5))
-  // まん中の星
+  // まん中は今夜の月（止まっていて、クロームで光る。暗い側もうっすら輪郭だけ見える）
   const R3 = r2 * 0.62
+  if (d.moon !== undefined) {
+    const rm = R3 * 0.78
+    d.strokes.push({ t: "C", cx, cy, r: rm }) // 月の輪郭（新月でも形がわかる）
+    // 左右反転すると満ち欠けの向きが逆になるので、向きは 1 にする
+    d.stars.push(mover(moonLit(c0, c0, rm, d.moon), [], 0, 1, { chrome: true, still: true }))
+    return
+  }
   const pickStar = Math.floor((ang / (PI / 4)) * 3) % 3
   const star = mover([], [], PERIOD.star8, spin, { chrome: true })
   if (pickStar === 0) {
@@ -522,16 +587,28 @@ function rotateCmds(cmds: Cmd[], px: number, py: number, a: number): Cmd[] {
 function addPendants(d: Drawing, x: number, y: number, w: number, h: number, rnd: () => number) {
   const n = 1 + Math.floor(rnd() * 3)
   const lw = d.lineWidth * 0.8
-  const sw = PENDANT_SWAY
+  // 風がわかるときは、風の強さで振れ幅と速さを決める（弱い風ほど小さくゆっくり）
+  const wl = d.wind
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+  const sw =
+    wl === undefined
+      ? PENDANT_SWAY
+      : {
+          degrees: [lerp(WIND_SWAY.calm.degrees[0], WIND_SWAY.strong.degrees[0], wl), lerp(WIND_SWAY.calm.degrees[1], WIND_SWAY.strong.degrees[1], wl)],
+          seconds: [lerp(WIND_SWAY.calm.seconds[0], WIND_SWAY.strong.seconds[0], wl), lerp(WIND_SWAY.calm.seconds[1], WIND_SWAY.strong.seconds[1], wl)],
+          frames: PENDANT_SWAY.frames,
+        }
   // 同じマスの吊り飾りは、そろって揺れる（振れ幅・速さ・位相を共通にする。マスごとには変える）
   const amp = ((sw.degrees[0] + rnd() * (sw.degrees[1] - sw.degrees[0])) * PI) / 180
   const phase = rnd() * 2 * PI
-  const angles = Array.from({ length: sw.frames }, (_, k) => amp * Math.sin(phase + (2 * PI * k) / sw.frames))
+  // 角度はプラスで時計回り（下の端が左へ動く）なので、右へ傾けるときはマイナスにする
+  const angles = Array.from({ length: sw.frames }, (_, k) => -d.windLean + amp * Math.sin(phase + (2 * PI * k) / sw.frames))
   const duration = sw.seconds[0] + rnd() * (sw.seconds[1] - sw.seconds[0])
   for (let i = 0; i < n; i++) {
     const px = x + (w * (i + 1)) / (n + 1) + (rnd() - 0.5) * (w / (n + 1)) * 0.5
     const L = h * (0.3 + rnd() * 0.45)
-    const bw = 26, c = bw / 2 // 揺れても切れないよう、幅に余裕をもたせた箱に描く
+    // 揺れても切れないよう、幅に余裕をもたせた箱に描く（風が強いときは広げる）
+    const bw = Math.max(26, Math.ceil(2 * ((L + 12) * Math.sin(amp + Math.abs(d.windLean)) + 6))), c = bw / 2
     const stroke: Cmd[] = []
     const fill: Cmd[] = []
     const kind = Math.floor(rnd() * 3)
