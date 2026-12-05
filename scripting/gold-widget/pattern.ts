@@ -369,6 +369,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
   }
   let empties = 0 // 何も置かなかったマスの数
   let pendants = 0 // 吊り飾りのマスの数
+  let frameUsed = 0 // コマ送りのコマ数（おおよそ）
   const used: boolean[][] = []
   for (let r = 0; r < ROWS; r++) used.push(new Array(COLS).fill(false))
 
@@ -410,6 +411,13 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
         }
         if (kind === "empty") empties++
       }
+      // コマ数の上限を超えそうなら、コマ送りを使わない図形から選び直す
+      const cost = FRAME_COST[kind] ?? 0
+      if (cost > 0 && frameUsed + cost > FRAME_BUDGET) {
+        const rest = list.filter((e) => !FRAME_COST[e[0]])
+        if (rest.length) kind = pick(rest)
+      }
+      frameUsed += FRAME_COST[kind] ?? 0
       // 吊り飾りの上限は、空きマスの選び直しのあとで見る（選び直しで吊り飾りが出ることもあるので）
       if (kind === "pendant") {
         if (pendants >= PENDANT_MAX) {
@@ -670,6 +678,12 @@ export function hairCross(cx: number, cy: number, L: number): Cmd[] {
 // 上の端を支点に、振り子のようにゆっくり揺れる。角度を変えた絵をコマ送りで並べる（AnimatedFrames）
 // 吊り飾りのマスは 1 枚に PENDANT_MAX マスまで（部品が多くて表示が重くなるので。2026-12-05、5 マス入ると 7 秒ほどかかった）
 export const PENDANT_MAX = 2
+// コマ送りの飾りのコマ数の合計の上限（1 枚あたり）。ウィジェットはコマを全部重ねて描くので、多いと表示に時間がかかり、止まることもある
+// （2026-12-05 実機：400 コマで 7 秒、もっと多いと開かない）。超えそうなマスは、コマ送りを使わない図形（なめらかに回る星や輪など）にする
+// 動きそのもの（コマ数・速さ）は変えない
+export const FRAME_BUDGET = 300
+// 種類ごとのおおよそのコマ数（線は吊り飾りの線と塗りで 2 倍に数える）
+const FRAME_COST: Record<string, number> = { sparkle: 36, empty: 24, split: 48, comet: 96, pendant: 64 }
 export const PENDANT_SWAY = { degrees: [2.5, 4.5], seconds: [5, 8], frames: 16 }
 
 // (px, py) を中心に、命令の点を角度 a だけ回す
