@@ -14,6 +14,7 @@ import { Env } from "./pattern"
 const { Widget, Text, VStack } = S as any
 
 const ENV_LIMIT_MS = 3000
+const T0 = Date.now() // スクリプトが動き始めた時刻（かかった時間を測るため）
 
 async function envWithin(ms: number): Promise<Env> {
   try {
@@ -34,15 +35,35 @@ function nextHour(now: Date): Date {
 async function run() {
   const now = new Date()
   let step = "start"
+  const times: string[] = []
+  let t = Date.now()
+  const lap = (name: string) => {
+    const n = Date.now()
+    times.push(`${name} ${n - t}ms`)
+    t = n
+  }
   try {
+    // 測定用：パラメータに「empty」と入れると、模様を描かずに文字だけ出す（アプリ側の最低限の待ち時間を見るため）
+    if (String(Widget.parameter ?? "").trim() === "empty") {
+      Widget.present(<Text>empty {Date.now() - T0}ms</Text>)
+      return
+    }
     const size = Widget.displaySize ?? { width: 338, height: 158 }
     step = "weather"
     const env = await envWithin(ENV_LIMIT_MS)
+    lap("風")
     step = "pattern"
     const d = drawingNow(size.width, size.height, now, env)
+    lap("模様")
+    step = "view"
+    const view = PatternView({ d })
+    lap("部品づくり")
     step = "present"
     // 次の「ちょうど○時」に新しい模様にする（風もそのとき読み直す）
-    Widget.present(<PatternView d={d} />, { policy: "after", date: nextHour(now) })
+    // 表示の命令のあとはスクリプトが止められることがあるので、先にかかった時間を出しておく
+    const frames = d.stars.reduce((a, st) => a + (st.frames?.length ?? 0), 0)
+    console.log(`GoldWidget 時間: ${times.join(" / ")} / ここまで ${Date.now() - T0}ms（動く部品 ${d.stars.length}・コマ ${frames}）`)
+    Widget.present(view, { policy: "after", date: nextHour(now) })
   } catch (e: any) {
     console.error(`GoldWidget (${step}):`, e)
     Widget.present(
