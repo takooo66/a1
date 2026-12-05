@@ -613,6 +613,10 @@ function addComet(d: Drawing, x: number, y: number, w: number, h: number, rnd: (
     opacity.push(1 - 0.75 * t)
   }
   for (let k = 0; k < C.gap; k++) { frames.push(rest); opacity.push(0) } // 見えない間（形は置いて、濃さだけ 0）
+  // 実機（iPhone の Scripting）では、AnimatedFrames のコマが後ろから順に再生されていた（2026-12-05 の画面録画で確認）。
+  // 思った向きに動くよう、並びを逆にして渡す
+  frames.reverse()
+  opacity.reverse()
   d.stars.push({
     x: x + w / 2, y: cy, size: w, w, h, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: true, chrome: false,
     frames, frameOpacity: opacity, frameDuration: C.seconds[0] + rnd() * (C.seconds[1] - C.seconds[0]),
