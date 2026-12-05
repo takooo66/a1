@@ -234,6 +234,9 @@ const QUIET: Record<string, number> = { halve: 1, quad: 1, blank: 1, fill: 1, di
 export const EDGE = { calm: true }
 const MOVING: Record<string, number> = { ...SPIN, pendant: 1, comet: 1, split: 1, catch: 1 }
 
+// 込みぐあいをならす：まわりのマスの重さ（空き 0・線 1・塗りや星 2）の平均が crowded 以上なら calm の倍率、sparse 以下なら lively の倍率で選びやすさを変える
+// heavy: 塗りや星の選びやすさ / empty: 空きマスの選びやすさ
+export const BALANCE = { on: true, crowded: 1.15, sparse: 0.6, calm: { heavy: 0.3, empty: 2.5 }, lively: { heavy: 1.6, empty: 0.45 } }
 export const SPACE = { emptyBoost: 1, rows: 3.6, stardust: 9, inset: 0, maxEmpty: 7, dustAlways: true }
 
 // ---- 時間差の波（マス目の交点の小さなひし形が、大きな輪から外へ順番に光る） ----
@@ -453,7 +456,18 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     const outside = (r: number, c: number) => r < 0 || r >= ROWS || c < 0 || c >= COLS || !insidePanel(d, OX + c * S, OY + r * S, S, S)
     const path = findFlow(ROWS, COLS, ok, outside, rnd)
     if (path) {
-      const fl = addFlow(d, path, OX, OY, S, rnd, ok)
+      const tempo = TEMPO[th.name] ?? { streams: 1, period: FLOW.period }
+      const first = d.stars.length
+      const fl = addFlow(d, path, OX, OY, S, rnd, ok, tempo.period)
+      // 時間帯で玉の数を変える：同じ道に、半周（2 つなら）ずらした玉の流れをもう 1 本重ねる
+      const flowStars = d.stars.slice(first)
+      for (let k = 1; k < tempo.streams; k++) {
+        const dl = (2 * PI * k) / tempo.streams
+        for (const st of flowStars) {
+          if (st.rider) st.rider.balls.push(...st.rider.balls.filter((b) => b.da === 0).map((b) => ({ ...b, da: -dl })))
+          if (st.shuttle) d.stars.push({ ...st, shuttle: { ...st.shuttle, a1: st.shuttle.a1 - dl, a2: st.shuttle.a2 + dl } })
+        }
+      }
       const freed = new Set(fl.freed)
       for (const p of path) {
         if (freed.has(p)) continue // 玉が上を飛んでいくマスは、ふつうの模様にする
@@ -531,6 +545,29 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     }
   }
 
+  // 込みぐあい：マスごとの重さ（空き 0・線 1・塗りや星 2）。まわりが込んでいれば軽いものを、さびしければ重いものを選びやすくする
+  const weight: (number | undefined)[][] = Array.from({ length: ROWS }, () => Array(COLS).fill(undefined))
+  const markW = (r: number, c: number, w: number, h: number, v: number) => {
+    for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) if (r + dr < ROWS && c + dc < COLS) weight[r + dr][c + dc] = v
+  }
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (used[r][c]) weight[r][c] = 1 // 玉の道など
+  if (big) markW(big.r, big.c, 2, 2, 2)
+  const kindWeight = (k: string) => (k === "empty" || k === "blank" ? 0 : FILL[k] || STAR[k] || SPIN[k] ? 2 : 1)
+  const balanced = (list: W, r: number, c: number): W => {
+    if (!BALANCE.on) return list
+    let t = 0, n = 0
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue
+      const v = weight[r + dr]?.[c + dc]
+      if (v !== undefined) { t += v; n++ }
+    }
+    if (n < 2) return list
+    const avg = t / n
+    const f = avg >= BALANCE.crowded ? BALANCE.calm : avg <= BALANCE.sparse ? BALANCE.lively : null
+    if (!f) return list
+    return list.map(([k, w]) => [k, w * (kindWeight(k) === 2 ? f.heavy : kindWeight(k) === 0 ? f.empty : 1)] as [string, number])
+  }
+
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const fk = forced.get(r + "," + c)
@@ -542,6 +579,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
         d.grid.push({ t: "R", x, y, w: w * S, h: S })
         frameUsed += FRAME_COST[fk] ?? 0
         if (fk === "pendant") pendants++
+        markW(r, c, w, 1, 1)
         continue
       }
       if (big && r === big.r && c === big.c) {
@@ -556,7 +594,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       if (xr < 0.09 && c + 1 < COLS && !used[r][c + 1]) w = 2
       else if (xr < 0.16 && r + 1 < ROWS && !used[r + 1][c]) h = 2
       for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) used[r + dr][c + dc] = true
-      const list = w === 2 ? S2H : h === 2 ? S2V : flowed ? S1F : S1
+      const list = balanced(w === 2 ? S2H : h === 2 ? S2V : flowed ? S1F : S1, r, c)
       const x = OX + c * S, y = OY + r * S
       let kind = pick(list)
       // 枠で切れる端のマスには、動くもの（回る図形・吊り飾り・流れ星・行き来する線）を置かない（ほとんど見えないので）
@@ -593,6 +631,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       const ang = rnd() * (PI / 4)
       addShape(d, kind, rot, ang, x, y, w * S, h * S, (r + c) % 2 === 0 ? 1 : -1, rnd)
       d.grid.push({ t: "R", x, y, w: w * S, h: h * S })
+      markW(r, c, w, h, kindWeight(kind))
     }
   }
   if (ORBIT.on) linkOrbits(d, P, rnd)
@@ -1068,6 +1107,16 @@ export const BEAD = { inset: 3, r: 1.3 }
 // bounce: 次の輪へうつる前に、マスの線を角まで往復する割合（角で止まって戻る、緩急のある動き）
 export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, spinBoost: 4, hub: 0.3, reach: 5, oval: 0.7, hop: 3, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
 
+// 時間帯ごとの玉の流れ：streams は同じ道に流れる玉の列の数（2 なら倍の玉が、半周ずつ間をあけて流れる）/ period は輪を 1 周する秒数（大きいほどゆっくり）
+// 深夜はひとつだけゆっくり、昼と夕方はにぎやかに
+export const TEMPO: Record<string, { streams: number; period: number }> = {
+  midnight: { streams: 1, period: 14 },
+  dawn: { streams: 1, period: 11 },
+  day: { streams: 2, period: 9 },
+  dusk: { streams: 2, period: 10 },
+  night: { streams: 1, period: 12 },
+}
+
 type FlowCell = { r: number; c: number; enter: Side; exit: Side }
 
 function findFlow(
@@ -1121,7 +1170,8 @@ function findFlow(
 
 // 道からはずれたマス（キャッチボールで玉が飛びこえるマス）を返す。そこには、ふつうの模様を置く
 // isFree: 道の外で、まだ何も置いていないマス
-function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number, isFree: (r: number, c: number) => boolean = () => false): { freed: FlowCell[]; reserved: [number, number][] } {
+// T: 玉が輪を 1 周する秒数（時間帯で変える）
+function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number, isFree: (r: number, c: number) => boolean = () => false, T = FLOW.period): { freed: FlowCell[]; reserved: [number, number][] } {
   const R = S / 2
   const pick = (list: W): string => {
     let total = 0
@@ -1136,7 +1186,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
   let phi = 0 // この輪に玉が入る時刻（回転の角度で）
   // a から beta の向きへ len まで行って戻る（a で速く、端でゆっくり）。時刻 phi0 に a を出る
   const line = (ax: number, ay: number, beta: number, len: number, phi0: number) =>
-    ({ ax, ay, h1: len / 2, a1: beta - PI / 2 - phi0, h2: len / 2, a2: beta + PI / 2 + phi0, period: FLOW.period, ballR: FLOW.dot })
+    ({ ax, ay, h1: len / 2, a1: beta - PI / 2 - phi0, h2: len / 2, a2: beta + PI / 2 + phi0, period: T, ballR: FLOW.dot })
   // 中心 m の、横 2·half（beta の向き）・高さ hgt（n の向き。s=1 で beta から時計回りに 90°）の半だ円。時刻 phi0 に m − half·e を出て、m + half·e に着く
   const lob = (mx: number, my: number, beta: number, half: number, hgt: number, s: number, phi0: number) => {
     const c1 = (s * hgt - half) / 2, c2 = (-half - s * hgt) / 2
@@ -1144,7 +1194,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       ax: mx, ay: my,
       h1: Math.abs(c1), a1: beta - phi0 + (c1 < 0 ? PI : 0),
       h2: Math.abs(c2), a2: beta + phi0 + (c2 < 0 ? PI : 0),
-      period: FLOW.period, ballR: FLOW.dot,
+      period: T, ballR: FLOW.dot,
     }
   }
   // だ円の弧 p(ψ) = M + U·cosψ + V·sinψ（ψ = φ − phi0）を、2 本の腕の回転にする
@@ -1156,7 +1206,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       ax: M[0], ay: M[1],
       h1: Math.hypot(c1x, c1y), a1: Math.atan2(c1y, c1x) - phi0,
       h2: Math.hypot(c2x, c2y), a2: Math.atan2(c2y, c2x) + phi0,
-      period: FLOW.period, ballR: FLOW.dot,
+      period: T, ballR: FLOW.dot,
     }
   }
   const freed: FlowCell[] = []
@@ -1363,12 +1413,12 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     d.stars.push({
       x: x + R, y: y + R, size: S, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true,
       clipPath: sector,
-      rider: { cx: R, cy: R, r: R, a0: sgn > 0 ? A : -A, ccw: sgn < 0, period: FLOW.period, balls: [{ da: 0, r: FLOW.dot, fill: carrier !== "disc" }] },
+      rider: { cx: R, cy: R, r: R, a0: sgn > 0 ? A : -A, ccw: sgn < 0, period: T, balls: [{ da: 0, r: FLOW.dot, fill: carrier !== "disc" }] },
     })
     // 輪の中に、玉と同じ速さで回る星を置く。星の先がいつも玉を指すので、玉が星を回しているように見える
     if (carrier !== "disc" && rnd() < FLOW.hub) {
       const a0 = sgn > 0 ? A : -A // 玉の角度（左右反転する前の向き。星も同じように反転して回す）
-      const star: Star = { x: x + R, y: y + R, size: S, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: sgn > 0 ? 1 : -1, period: FLOW.period, clip: false, chrome: true }
+      const star: Star = { x: x + R, y: y + R, size: S, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: sgn > 0 ? 1 : -1, period: T, clip: false, chrome: true }
       if (rnd() < 0.65) star.fill = star8(R, R, R * 0.62, a0)
       else {
         const s6 = star6(R, R, R * 0.55, a0)
