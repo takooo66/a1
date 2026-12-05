@@ -200,7 +200,7 @@ const BASE_1: W = [
   ["twoRings", 1.5], ["discInv", 0.8], ["pendant", 3],
   ["halve", 3], ["quad", 2],
 ]
-const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3], ["comet", 2], ["catch", 8]]
+const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3], ["comet", 8], ["catch", 8]]
 const BASE_2V: W = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3], ["pendant", 2.5]]
 // 4 マス分の大きな図形（ほとんどは大きな輪。衛星の点も回る）
 // bigRing: 大きな輪の中に、点線の輪・小さな輪・まん中の星が入れ子になって、それぞれの速さで回る
@@ -255,9 +255,9 @@ function weighted(list: W, th: Theme): W {
 }
 
 // ---- 後から足した飾り ----
-// 元の幾何学模様の雰囲気に戻すため、模様の外から持ち込んだ飾りは止めてある。true にすると、また出るようになる
+// 元の幾何学模様の雰囲気に戻すため、模様の外から持ち込んだ飾りは止めてある。true にすると、また出るようになる（吊り飾りと流れ星は、玉の流れと一緒に出している）
 // pendant: 吊り飾り / comet: 流れ星 / catch: キャッチボール / split: 両端に玉のある、行き来する線
-export const EXTRAS: Record<string, boolean> = { pendant: false, comet: false, catch: false, split: false }
+export const EXTRAS: Record<string, boolean> = { pendant: true, comet: true, catch: false, split: false }
 
 function mulberry32(a: number) {
   return function () {
