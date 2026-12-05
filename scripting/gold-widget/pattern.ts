@@ -1052,12 +1052,13 @@ export const BEAD = { inset: 3, r: 1.3 }
 // 玉はどの輪でも同じ周期で回すので、時計に合わせてそろって進む。1 周の秒数ごとに次の玉が入ってくる
 // on: false で止める / period: 1 周の秒数 / len: 道のマスの数 / dot: 玉の半径
 // carriers: 玉をのせる形の出やすさ（arc: 玉が通る弧だけ / ring: マスいっぱいの輪 / disc: 塗りの丸。玉は背景色になる）
+// oval: 次の輪へ進むかわりに、だ円のレーン（線で描いた、円とちがう曲がり方の道）で 2〜3 つ先の輪へ進む割合
 // hub: 道の輪の中に、玉と同じ速さで回る星を入れる割合（星の先がいつも玉を指して、玉が星を回しているように見える）
 // spinBoost: 流れがあるとき、残りのマスで回る図形（星・輪など）を出やすくする倍率（流れが内側のマスを使うぶん、少なくならないように）
 // dip: まっすぐぬけるマスが 2 つ続くとき、谷にして転がす割合（底で速くなる）
 // toss: 道の先の輪へ玉を投げる割合（キャッチボール）/ reach: いくつ先の輪まで投げるか（2〜reach）/ lob: 使っていない（前の投げ方の高さ）
 // bounce: 次の輪へうつる前に、マスの線を角まで往復する割合（角で止まって戻る、緩急のある動き）
-export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, spinBoost: 4, hub: 0.3, reach: 5, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
+export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, spinBoost: 4, hub: 0.3, reach: 5, oval: 0.7, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
 
 type FlowCell = { r: number; c: number; enter: Side; exit: Side }
 
@@ -1151,7 +1152,8 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
   }
   const freed: FlowCell[] = []
   // 輪 k の出口 (aOut) から、道の先の輪 j の入口へ投げる弧を探す
-  const planToss = (k: number, x: number, y: number, aOut: number) => {
+  // lane: false で投げる（あいだのマスの上を飛んでいく）、true でだ円のレーン（あいだの道のマスの中だけを通る、描いた線の上を転がる）
+  const planToss = (k: number, x: number, y: number, aOut: number, lane = false) => {
     const A: [number, number] = [x + R + R * Math.sin(aOut), y + R - R * Math.cos(aOut)]
     const vA: [number, number] = [sgn * Math.cos(aOut), sgn * Math.sin(aOut)] // 投げる向き
     const cross = (a: number[], b: number[]) => a[0] * b[1] - a[1] * b[0]
@@ -1180,7 +1182,15 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       return c
     }
     const cands: { w: number; to: number; sgn: number; M: [number, number]; U: [number, number]; V: [number, number]; span: number; pts: [number, number][] }[] = []
-    for (let j = k + 2; j <= Math.min(k + FLOW.reach, path.length - 1); j++) {
+    // レーンが通ってよいマス（あいだの道のマス）。少しはみ出す（線の上）のは許す
+    const near = (px: number, py: number, cells: FlowCell[]) =>
+      cells.some((q) => {
+        const qx = OX + q.c * S, qy = OY + q.r * S
+        return px >= qx - 1 && px <= qx + S + 1 && py >= qy - 1 && py <= qy + S + 1
+      })
+    const jmax = lane ? Math.min(k + 4, path.length - 1) : Math.min(k + FLOW.reach, path.length - 1)
+    for (let j = k + 2; j <= jmax; j++) {
+      const between = path.slice(k + 1, j)
       const q = path[j]
       const aIn = SIDE_ANG[q.enter]
       const qx = OX + q.c * S + R, qy = OY + q.r * S + R
@@ -1194,8 +1204,8 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           // 向きが平行：半だ円だけ（逆向きのときだけ）
           if (vA[0] * vB[0] + vA[1] * vB[1] < 0) for (const f of [0.7, 1, 1.4, 1.8]) tries.push({ span: PI, lam: f * R * Math.max(1, Math.hypot(D[0], D[1]) / S) })
         } else {
-          for (let i = 3; i <= 13; i++) {
-            const span = (i * PI) / 8
+          for (let i = 5; i <= 27; i++) {
+            const span = (i * PI) / 16
             const sn = Math.sin(span), cs = Math.cos(span)
             tries.push({ span, lam: (sn * cross(D, vB)) / ((1 - cs) * cross(vA, vB)) })
           }
@@ -1219,17 +1229,20 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           const pts: [number, number][] = []
           for (let i = 0; i <= n; i++) pts.push(P((span * i) / n))
           if (pts.some(([px, py]) => px < m || px > d.width - m || py < m || py > d.height - m)) continue
+          if (lane && pts.some(([px, py]) => !near(px, py, between))) continue
           // だ円の見えない側が、弧の帯の中を通らないこと（通ると、そこで玉がちらっと見える）
           const bandPts = bandOf(pts)
-          let near = false
-          for (let i = 2; i < 78 && !near; i++) {
+          let ghost = false
+          for (let i = 2; i < 78 && !ghost; i++) {
             const o = P(span + ((2 * PI - span) * i) / 80)
-            if (inside(bandPts, o[0], o[1], FLOW.dot)) near = true
+            if (inside(bandPts, o[0], o[1], FLOW.dot)) ghost = true
           }
-          if (near) continue
-          // 山なり（弦より上にふくらむ）ものを選びやすく
+          if (ghost) continue
+          // 投げるときは、山なり（弦より上にふくらむ）ものを選びやすく。
+          // レーンのときは、円に近いものより、つぶれた・かたむいただ円を選びやすく（円ばかりにならないように）
           const top = Math.min(...pts.map((pp) => pp[1]))
-          const w = top < Math.min(A[1], B[1]) - S * 0.3 ? 3 : 1
+          const ecc = Math.abs(Math.hypot(U[0], U[1]) - Math.hypot(V[0], V[1])) / Math.max(Math.hypot(U[0], U[1]), Math.hypot(V[0], V[1]))
+          const w = lane ? (ecc > 0.25 ? 3 : 0.5) : top < Math.min(A[1], B[1]) - S * 0.3 ? 3 : 1
           cands.push({ w, to: j, sgn: sj, M, U, V, span, pts })
         }
       }
@@ -1250,7 +1263,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       clipPath,
       shuttle: ellipse([c.M[0] - x0, c.M[1] - y0], c.U, c.V, phi),
     }
-    return { star, span: c.span, sgn: c.sgn, to: c.to }
+    return { star, span: c.span, sgn: c.sgn, to: c.to, pts: c.pts }
   }
   let bounced = false
   const skip = new Set<number>()
@@ -1297,6 +1310,20 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       d.stars.push(star)
     }
     phi += span
+    // だ円のレーン：道の 2〜3 つ先の輪まで、あいだの道のマスの中を通るだ円の弧を線で描いて、その上を転がす。
+    // 円とちがう曲がり方（平たいアーチ・かたむいた S・大きな回りこみ）になり、曲がりのきついところでゆっくり、ゆるいところで速くなる
+    if (k < path.length - 2 && rnd() < FLOW.oval) {
+      const t = planToss(k, x, y, aOut, true)
+      if (t) {
+        t.pts.forEach((pp, i) => d.strokes.push({ t: i === 0 ? "M" : "L", x: pp[0], y: pp[1] }))
+        d.stars.push(t.star)
+        phi += t.span
+        sgn = t.sgn
+        bounced = true
+        for (let i = k + 1; i < t.to; i++) skip.add(i)
+        return
+      }
+    }
     // 谷：まっすぐぬけるマスが 2 つ続くとき、2 マスにまたがる浅い谷（横長のだ円の半分）を転がす。
     // 入るときは輪と同じ速さで、谷の底で 2 倍の速さになり、上ってまた輪の速さにもどる（坂を転がるような緩急）
     // 底が上を向く（山になる）ときは、てっぺんで速くなって不自然なので作らない
