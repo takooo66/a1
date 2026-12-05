@@ -13,7 +13,7 @@ import { Cmd, Drawing, Star, Theme, themeFor } from "./pattern"
 
 // mode: "pattern"（幾何学模様だけ）/ "constellation"（星座だけ）/ "alternate"（1 時間ごとに交代。奇数の時は星座）
 // ウィジェットのパラメータに「星座」「constellation」「模様」「pattern」と入れると、そちらが優先される
-export const STYLE: { mode: "pattern" | "constellation" | "alternate" } = { mode: "alternate" }
+export const STYLE: { mode: "pattern" | "constellation" | "alternate" } = { mode: "pattern" }
 
 // period: 玉が 2 本の線を進む秒数（1 本は半分）/ segs: 道の線の本数（偶数にそろえる）/ ball: 玉の半径
 // gap: 線と点のあいだのすき間 / bend: 弧のふくらみ（線の長さの半分に対する割合）/ minBend: ふくらみの最小（pt）
