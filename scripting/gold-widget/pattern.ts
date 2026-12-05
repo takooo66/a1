@@ -200,7 +200,7 @@ const BIG_CHANCE = 0.85
 // rows: 縦に並ぶマスの数のめやす
 // stardust: 空きマスに入れる星くず（またたく十字）の数の上限
 // inset: 0 なら今まで通り（枠のところでマスが切れる）。プラスなら、切れるマスを作らず、枠との間にこの幅（pt）の余白をあける
-export const SPACE = { emptyBoost: 1, rows: 3.6, stardust: 9, inset: 0 }
+export const SPACE = { emptyBoost: 2.6, rows: 3, stardust: 4, inset: 10 }
 
 function weighted(list: W, th: Theme): W {
   return list.map(([k, w]) => {
