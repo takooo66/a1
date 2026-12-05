@@ -219,11 +219,6 @@ export const SPACE = { emptyBoost: 1, rows: 3.6, stardust: 9, inset: 0, maxEmpty
 export const WAVE = { on: true, frames: 40, seconds: 12, spread: 0.4, rest: 0.18, r: 2.1 }
 const WAVE_PULSE = [0.35, 0.7, 1, 0.8, 0.55, 0.3] // 波が通るときの明るさ（rest との間を補う）
 
-// ---- 4 分の 1 回転（トルシェタイルのように、円弧のマスがときどき 90 度回って、となりとのつながり方が変わる） ----
-// on: false で止める / seconds: 1 回まわる間隔 / hold・move: 止まっているコマ数・回っているコマ数
-// spread: となりのマスとの時間のずれ（大きな輪から遠いほど遅れて回る。1 回の間隔のうちの割合）
-// kinds: 回すマスの種類（4 分の 1 円弧・その塗り・半円）
-export const TURN = { on: true, seconds: 12, hold: 40, move: 8, spread: 0.35, kinds: ["quarter", "quarterFill", "half"] }
 
 function weighted(list: W, th: Theme): W {
   return list.map(([k, w]) => {
@@ -451,12 +446,6 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       })
       return
     }
-    case "quarter":
-    case "quarterFill":
-    case "half":
-      if (TURN.on && TURN.kinds.includes(k)) return addTurning(d, k, rot, x, y, w, h)
-  }
-  switch (k) {
     case "quarter":
     case "quarterFill": {
       const corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], p = corners[rot]
@@ -874,38 +863,4 @@ function addWave(
       })
     }
   }
-}
-
-// ---- 4 分の 1 回転 ----
-// 止まって待つ → ゆっくり 90 度回る、を 4 回くり返して 1 周（4 回で元の向きに戻る）
-function addTurning(d: Drawing, k: string, rot: number, x: number, y: number, w: number, h: number) {
-  const s = Math.min(w, h), R = s / 2, cx = w / 2, cy = h / 2
-  // マスの箱の中（左上が 0,0）で描く
-  const shape: Cmd[] = []
-  if (k === "half") {
-    const mids = [[cx, 0], [w, cy], [cx, h], [0, cy]], mm = mids[rot], b0 = [0, 0.5, 1, 1.5][rot] * PI
-    shape.push(...arc(mm[0], mm[1], R, b0, PI))
-  } else {
-    const corners = [[0, 0], [w, 0], [w, h], [0, h]], p = corners[rot]
-    const a0 = [0, 0.5, 1, 1.5][rot] * PI
-    if (k === "quarterFill") shape.push({ t: "M", x: p[0], y: p[1] }, { t: "A", cx: p[0], cy: p[1], r: s, a0, da: PI / 2 }, { t: "Z" })
-    else shape.push(...arc(p[0], p[1], s, a0, PI / 2))
-  }
-  const one = TURN.hold + TURN.move
-  const angles: number[] = []
-  for (let q = 0; q < 4; q++) {
-    for (let i = 0; i < TURN.hold; i++) angles.push(q)
-    for (let i = 1; i <= TURN.move; i++) angles.push(q + 0.5 - 0.5 * Math.cos((PI * i) / TURN.move)) // ゆっくり出て、ゆっくり着く
-  }
-  // 大きな輪から遠いマスほど遅れて回る（波のように順番に回る）
-  const delay = waveDelay(d, x + cx, y + cy, TURN.spread, one)
-  const shifted = angles.map((_, i) => angles[(i - delay + angles.length) % angles.length])
-  const turned = shifted.map((a) => rotateCmds(shape, cx, cy, (a * PI) / 2))
-  const fill = k === "quarterFill"
-  d.stars.push({
-    x: x + cx, y: y + cy, size: s, w, h, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: true, chrome: false,
-    frames: forDevice(fill ? turned : turned.map(() => [])),
-    frameStrokes: fill ? undefined : forDevice(turned),
-    frameDuration: TURN.seconds * 4,
-  })
 }
