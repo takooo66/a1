@@ -53,7 +53,7 @@ async function run() {
     const env = await envWithin(ENV_LIMIT_MS)
     lap("風")
     step = "pattern"
-    const d = drawingNow(size.width, size.height, now, env)
+    const d = drawingNow(size.width, size.height, now, env, String(Widget.parameter ?? ""))
     lap("模様")
     step = "view"
     const view = PatternView({ d })

@@ -90,7 +90,7 @@ export type Star = {
   clipPath?: Cmd[] // この形で切る（箱の中の座標）
   // 2 本の腕を逆向きに回して重ねた先を動く玉（まっすぐの往復や、だ円の放物線のような弧になる）。
   // 回転の角度 φ のとき、位置は (ax,ay) + h1·e^{i(a1+φ)} + h2·e^{i(a2−φ)}（画面の角度：右が 0、時計回りがプラス）
-  shuttle?: { ax: number; ay: number; h1: number; a1: number; h2: number; a2: number; period: number; ballR: number }
+  shuttle?: { ax: number; ay: number; h1: number; a1: number; h2: number; a2: number; period: number; ballR: number; hollow?: boolean } // hollow: 白抜きの玉
   rider?: { cx: number; cy: number; r: number; a0: number; ccw: boolean; period: number; balls: { da: number; r: number; fill: boolean }[] } // レールの玉：(cx,cy) を軸に回る腕の先の玉（a0 は上から時計回りの角度）
 }
 

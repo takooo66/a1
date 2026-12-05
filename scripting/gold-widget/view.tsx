@@ -7,6 +7,7 @@
 
 import * as S from "scripting"
 import { Cmd, Drawing, Env, makeDrawing } from "./pattern"
+import { chooseStyle, makeConstellation } from "./constellation"
 
 const { ZStack, PathShape, AnimatedFrames } = S as any
 const Path2D: any = (S as any).Path2D ?? (globalThis as any).Path2D
@@ -92,7 +93,11 @@ function shuttleView(sh: NonNullable<Drawing["stars"][number]["shuttle"]>, color
           <ZStack frame={{ width: n2, height: n2 }} scaleEffect={{ x: -1, y: 1 }}>
             <ZStack frame={{ width: n2, height: n2 }} clockHandRotationEffect={sh.period / 2}>
               <PathShape path={toPath(halo)} fill={bg} frame={{ width: n2, height: n2 }} />
-              <PathShape path={toPath(dot)} fill={color} frame={{ width: n2, height: n2 }} />
+              {sh.hollow ? (
+                <PathShape path={toPath(dot)} stroke={line(color, 1)} frame={{ width: n2, height: n2 }} />
+              ) : (
+                <PathShape path={toPath(dot)} fill={color} frame={{ width: n2, height: n2 }} />
+              )}
             </ZStack>
           </ZStack>
         </ZStack>
@@ -194,7 +199,9 @@ export function PatternView({ d }: { d: Drawing }) {
   )
 }
 
-export function drawingNow(width: number, height: number, now = new Date(), env: Env = {}): Drawing {
+// param: ウィジェットのパラメータ（「星座」「模様」でスタイルを決められる）
+export function drawingNow(width: number, height: number, now = new Date(), env: Env = {}, param = ""): Drawing {
   const seed = Math.floor(Math.random() * 0x100000000)
+  if (chooseStyle(param, now.getHours()) === "constellation") return makeConstellation(seed, now.getHours(), width, height)
   return makeDrawing(seed, now.getHours(), width, height, undefined, { ...env, now })
 }
