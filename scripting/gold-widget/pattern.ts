@@ -174,6 +174,7 @@ export type Drawing = {
   bgStrokes: Cmd[] // 背景色の線（塗りの上に抜きの線を引く）
   grid: Cmd[] // マスの枠
   stars: Star[]
+  orbits: Orbit[] // 点が回る円（模様の輪・半円・四分円など）。あとで点の位置をそろえる
   lineWidth: number
   stardust: number // 入れた星くずの数
   comets: number // 入れた流れ星の数
@@ -376,7 +377,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
   const d: Drawing = {
     theme: th, width, height,
     panel: panelPath(P.x, P.y, P.w, P.h, P.n),
-    fills: [], strokes: [], bgStrokes: [], grid: [], stars: [], stardust: 0, comets: 0, catches: 0,
+    fills: [], strokes: [], bgStrokes: [], grid: [], stars: [], stardust: 0, comets: 0, catches: 0, orbits: [],
     lineWidth: 1,
     wind: windLevel(env.wind),
     windLean: 0,
@@ -500,7 +501,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       }
       if (edge && MOVING[kind]) kind = pick(quietOf(list))
       // 回る図形が多すぎるときは、静かな図形にする
-      if (SPIN[kind]) {
+      if (SPIN[kind] && !(ORBIT.on && ORBITAL[kind])) {
         if (spins >= CALM.spinMax) kind = pick(quietOf(list))
         else spins++
       }
@@ -519,6 +520,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       d.grid.push({ t: "R", x, y, w: w * S, h: h * S })
     }
   }
+  if (ORBIT.on) linkOrbits(d, P, rnd)
   if (WAVE.on) addWave(d, OX, OY, S, COLS, ROWS, P, big)
   return d
 }
@@ -550,7 +552,10 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       const u = ang / (PI / 4)
       const qx = rot % 2 === 0 ? x : cx, qy = rot < 2 ? y : cy
       if (u < 0.4) F.push({ t: "R", x: qx, y: qy, w: w / 2, h: h / 2 })
-      else if (u < 0.8) St.push({ t: "M", x: qx + w / 2, y: qy + h / 4 }, { t: "C", cx: qx + w / 4, cy: qy + h / 4, r: Math.min(w, h) / 4 })
+      else if (u < 0.8) {
+        St.push({ t: "M", x: qx + w / 2, y: qy + h / 4 }, { t: "C", cx: qx + w / 4, cy: qy + h / 4, r: Math.min(w, h) / 4 })
+        if (ORBIT.on) d.orbits.push({ cx: qx + w / 4, cy: qy + h / 4, r: Math.min(w, h) / 4 })
+      }
       return
     }
     case "pendant":
@@ -561,6 +566,10 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       return
     case "ring": {
       St.push({ t: "C", cx, cy, r: R })
+      if (ORBIT.on) {
+        d.orbits.push({ cx, cy, r: R })
+        return
+      }
       // 輪の上を、小さな点が衛星のように回る
       const c0 = s / 2
       d.stars.push({
@@ -591,12 +600,16 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       const corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], p = corners[rot]
       const a0 = [0, 0.5, 1, 1.5][rot] * PI
       if (k === "quarterFill") F.push({ t: "M", x: p[0], y: p[1] }, { t: "A", cx: p[0], cy: p[1], r: s, a0, da: PI / 2 }, { t: "Z" })
-      else St.push(...arc(p[0], p[1], s, a0, PI / 2))
+      else {
+        St.push(...arc(p[0], p[1], s, a0, PI / 2))
+        if (ORBIT.on) d.orbits.push({ cx: p[0], cy: p[1], r: s, clip: { x, y, w, h } })
+      }
       return
     }
     case "half": {
       const mids = [[cx, y], [x + w, cy], [cx, y + h], [x, cy]], mm = mids[rot], b0 = [0, 0.5, 1, 1.5][rot] * PI
       St.push(...arc(mm[0], mm[1], R, b0, PI))
+      if (ORBIT.on) d.orbits.push({ cx: mm[0], cy: mm[1], r: R, clip: { x, y, w, h } })
       return
     }
     case "split": {
@@ -658,6 +671,15 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
     case "twoRings": {
       // ふたつの輪が、マスの中心のまわりを回る
       const rr = s / 4, c0 = s / 2
+      if (ORBIT.on) {
+        // 輪は止めて、それぞれの輪の上を点が回る
+        const cs = rot % 2 === 0 ? [[cx, y + rr], [cx, y + s - rr]] : [[x + rr, cy], [x + s - rr, cy]]
+        for (const [qx, qy] of cs) {
+          St.push({ t: "C", cx: qx, cy: qy, r: rr })
+          d.orbits.push({ cx: qx, cy: qy, r: rr })
+        }
+        return
+      }
       const rings: Cmd[] =
         rot % 2 === 0
           ? [{ t: "C", cx: c0, cy: rr, r: rr }, { t: "C", cx: c0, cy: s - rr, r: rr }]
@@ -667,6 +689,7 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
     }
     case "twoRingsV":
       St.push({ t: "C", cx, cy: y + h / 4, r: w / 2 }, { t: "C", cx, cy: y + (3 * h) / 4, r: w / 2 })
+      if (ORBIT.on) d.orbits.push({ cx, cy: y + h / 4, r: w / 2 }, { cx, cy: y + (3 * h) / 4, r: w / 2 })
       return
     case "comet":
       // 流れ星は 1 枚に 1 つまで。枠からはみ出すマスと 2 つ目からは、ふつうの線にする
@@ -686,7 +709,11 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
           ? [{ t: "M", x: x + w, y }, { t: "L", x: x + rad, y }, { t: "A", cx: x + rad, cy, r: rad, a0: -PI / 2, da: -PI }, { t: "L", x: x + w, y: y + h }]
           : [{ t: "M", x, y }, { t: "L", x: x + w - rad, y }, { t: "A", cx: x + w - rad, cy, r: rad, a0: -PI / 2, da: PI }, { t: "L", x, y: y + h }]
       if (k === "pillFill") F.push(...path, { t: "Z" })
-      else St.push(...path)
+      else {
+        St.push(...path)
+        // 角丸の丸い端の上も点が通る（丸い端の半分だけ見える）
+        if (ORBIT.on) d.orbits.push(rot % 2 === 0 ? { cx: x + rad, cy, r: rad, clip: { x, y, w: rad, h } } : { cx: x + w - rad, cy, r: rad, clip: { x: x + w - rad, y, w: rad, h } })
+      }
       return
     }
   }
@@ -950,6 +977,81 @@ function addComet(d: Drawing, x: number, y: number, w: number, h: number, rnd: (
 // ---- 線の先の玉 ----
 export const BEAD = { inset: 3, r: 1.3 }
 
+// ---- 円の上の点の連動（模様そのものが機構になる） ----
+// 模様の輪・ふたつの輪・半円・四分円・角丸の端の上を、小さな点が回る。どれも同じ周期で回すので、時計に合わせてそろって回る。
+// となりあう円が接したり交わったりする点で、両方の点がぴったり出会うように、点の位置をそろえる（接しているところは歯車のように逆回り）。
+// 弧（半円・四分円・角丸の端）の点は、そのマスの中だけ見える（弧の上を通って、つながる円へ受け渡されるように見える）
+// on: false で前の出方（輪の上の点が、ばらばらに回る）/ period: 1 周の秒数 / dot: 点の半径（マスの大きさに対する割合）
+export const ORBIT = { on: true, period: 24, dot: 0.058 }
+// 点が回る円になる図形（回る図形の数の上限には数えない）
+const ORBITAL: Record<string, number> = { ring: 1, twoRings: 1 }
+export type Orbit = { cx: number; cy: number; r: number; clip?: { x: number; y: number; w: number; h: number } }
+
+function linkOrbits(d: Drawing, P: { x: number; y: number; w: number; h: number }, rnd: () => number) {
+  const os = d.orbits
+  const n = os.length
+  if (!n) return
+  const eps = 0.6
+  // その点が、円の見えている部分（弧ならマスの中、どれも枠の内側）にあるか
+  const shows = (o: Orbit, q: { x: number; y: number }) =>
+    q.x > P.x - eps && q.x < P.x + P.w + eps && q.y > P.y - eps && q.y < P.y + P.h + eps &&
+    (!o.clip || (q.x > o.clip.x - eps && q.x < o.clip.x + o.clip.w + eps && q.y > o.clip.y - eps && q.y < o.clip.y + o.clip.h + eps))
+  // 2 つの円の共通点（接点か交点）
+  const meet = (a: Orbit, b: Orbit): { x: number; y: number; tangent: "out" | "in" | "" }[] => {
+    const dx = b.cx - a.cx, dy = b.cy - a.cy, dd = Math.hypot(dx, dy)
+    if (dd < eps) return []
+    if (dd > a.r + b.r + eps || dd < Math.abs(a.r - b.r) - eps) return []
+    const ux = dx / dd, uy = dy / dd
+    if (Math.abs(dd - (a.r + b.r)) <= eps) return [{ x: a.cx + ux * a.r, y: a.cy + uy * a.r, tangent: "out" }]
+    if (Math.abs(dd - Math.abs(a.r - b.r)) <= eps) {
+      const sgn = a.r >= b.r ? 1 : -1
+      return [{ x: a.cx + ux * a.r * sgn, y: a.cy + uy * a.r * sgn, tangent: "in" }]
+    }
+    const l = (a.r * a.r - b.r * b.r + dd * dd) / (2 * dd), hh = Math.sqrt(Math.max(0, a.r * a.r - l * l))
+    const mx = a.cx + ux * l, my = a.cy + uy * l
+    return [{ x: mx - uy * hh, y: my + ux * hh, tangent: "" }, { x: mx + uy * hh, y: my - ux * hh, tangent: "" }]
+  }
+  const adj: { j: number; p: { x: number; y: number }; tangent: string }[][] = os.map(() => [])
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++)
+      for (const q of meet(os[i], os[j]))
+        if (shows(os[i], q) && shows(os[j], q)) {
+          adj[i].push({ j, p: q, tangent: q.tangent })
+          adj[j].push({ j: i, p: q, tangent: q.tangent })
+          break
+        }
+  // 角度は「上から時計回り」。A: 時刻 0 での点の角度 / sgn: 1 で時計回り
+  const ang = (o: Orbit, q: { x: number; y: number }) => Math.atan2(q.x - o.cx, -(q.y - o.cy))
+  const A: number[] = new Array(n).fill(NaN), sgn: number[] = new Array(n).fill(0)
+  for (let r0 = 0; r0 < n; r0++) {
+    if (sgn[r0]) continue
+    sgn[r0] = rnd() < 0.5 ? 1 : -1
+    A[r0] = rnd() * 2 * PI
+    const queue = [r0]
+    while (queue.length) {
+      const i = queue.shift() as number
+      for (const e of adj[i]) {
+        if (sgn[e.j]) continue
+        // 接しているところは、歯車のように：外どうしで接するなら逆回り、内側で接するなら同じ向き
+        sgn[e.j] = e.tangent === "out" ? -sgn[i] : e.tangent === "in" ? sgn[i] : rnd() < 0.5 ? 1 : -1
+        const phi = sgn[i] * (ang(os[i], e.p) - A[i]) // 2 つの点が出会う時刻（回転の角度で）
+        A[e.j] = ang(os[e.j], e.p) - sgn[e.j] * phi
+        queue.push(e.j)
+      }
+    }
+  }
+  const S0 = Math.max(...os.map((o) => o.r)) // 点の大きさのめやす
+  const dotR = Math.max(1.8, Math.min(2.6, S0 * ORBIT.dot * 2))
+  os.forEach((o, i) => {
+    const box = o.clip ?? { x: o.cx - o.r, y: o.cy - o.r, w: 2 * o.r, h: 2 * o.r }
+    d.stars.push({
+      x: box.x + box.w / 2, y: box.y + box.h / 2, size: Math.max(box.w, box.h), w: box.w, h: box.h, fill: [], stroke: [], strokeWidth: d.lineWidth,
+      color: "ink", spin: 1, period: 0, clip: !!o.clip, chrome: false, still: true,
+      rider: { cx: o.cx - box.x, cy: o.cy - box.y, r: o.r, a0: sgn[i] > 0 ? A[i] : -A[i], ccw: sgn[i] < 0, period: ORBIT.period, balls: [{ da: 0, r: dotR, fill: true }] },
+    })
+  })
+}
+
 // ---- 玉が流れるレール ----
 // 四分円の弧（半径はマスの半分）をマスからマスへつないだレールの上を、小さな玉が流れていく。
 // 弧はかならずマスの辺のまん中で次のマスへつながるので、レールは途切れずなめらか。
@@ -960,7 +1062,7 @@ export const BEAD = { inset: 3, r: 1.3 }
 // second: 2 本目のレールを入れる割合 / periods: 腕が 1 周する秒数の候補（レールごとにちがう値を選ぶ。玉は 1 マスを 1/4 の秒数で通る）
 // len・len2: 1 本目・2 本目のレールが通るマスの数 / balls: 腕 1 本に乗せる玉の並び（数が多いほど間隔がつまる。重さで選ぶ）
 export const TRACK = {
-  on: true, chance: 0.35, second: 0, // 元の模様の雰囲気を残すため、ときどき短いレールを 1 本だけ（前は chance: 1, second: 0.8, len: [8, 14]）
+  on: false, chance: 0.35, second: 0, // 円の上の点の連動（ORBIT）にしたので止めてある。 // 元の模様の雰囲気を残すため、ときどき短いレールを 1 本だけ（前は chance: 1, second: 0.8, len: [8, 14]）
   big: 0.4, // 2×2 マスにまたがる大きな弧を先に試す割合（大きな弧では玉が 3 倍速く走る）
   periods: [6, 8, 10, 12],
   len: [5, 9] as [number, number], len2: [6, 12] as [number, number],
@@ -1107,7 +1209,8 @@ function addTrack(d: Drawing, path: Piece[], OX: number, OY: number, S: number, 
 // 全部コマ送り（AnimatedFrames）。どの仕掛けも同じコマ数・同じ秒数なので、そろって進む
 // on: false で止める / chance: 入れる割合 / frames: 1 周のコマ数（仕掛けが 4 つまでのとき、5 つのとき）/ speed: 転がる速さ（pt/秒）の範囲
 // reset: 倒れた板が起き上がる秒数 / ball: 玉の半径 / blocks: 仕掛けの数 / vertical: 上下の段へうつるのを先に試す割合
-export const CHAIN = { on: true, chance: 1, frames: [80, 64], speed: [45, 62], reset: 1.4, ball: 2.5, blocks: [3, 5], vertical: 0.65 }
+// 円の上の点の連動（ORBIT）にしたので、からくりは止めてある
+export const CHAIN = { on: false, chance: 1, frames: [80, 64], speed: [45, 62], reset: 1.4, ball: 2.5, blocks: [3, 5], vertical: 0.65 }
 
 type ChainPt = { x: number; y: number }
 type Trans = "side" | "drop" | "spring" | "end"
