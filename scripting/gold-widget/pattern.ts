@@ -176,6 +176,7 @@ export type Drawing = {
   wind?: number // 風の強さ（0〜1。わからなければなし）
   windLean: number // 吊り飾りが風下へ傾く角度（ラジアン。右がプラス）
   moon: number // 月齢（0〜1）
+  origin: { x: number; y: number; far: number } // 時間差の波が広がり始める点（大きな輪のまん中、なければ枠のまん中）と、いちばん遠い角までの距離
 }
 
 const STAR: Record<string, number> = { star8: 1, star8inv: 1, star8ring: 1, star6: 1, sparkle: 1 }
@@ -211,6 +212,18 @@ export const LINES: { tee: "tee" | "none" | "diamond"; weight: number; motion: "
 export const DIAMOND_MOTION = { slide: { frames: 48, seconds: [11, 13] } }
 
 export const SPACE = { emptyBoost: 1, rows: 3.6, stardust: 9, inset: 0, maxEmpty: 7, dustAlways: true }
+
+// ---- 時間差の波（マス目の交点の小さなひし形が、大きな輪から外へ順番に光る） ----
+// on: false で止める / frames: 1 周のコマ数 / seconds: 1 周の秒数（波が 1 回通る間隔）
+// spread: 波が端まで届くのにかかる時間（1 周のうちの割合）/ rest: 光っていないときの濃さ（0 で見えない）/ r: ひし形の大きさ
+export const WAVE = { on: true, frames: 40, seconds: 12, spread: 0.4, rest: 0.18, r: 2.1 }
+const WAVE_PULSE = [0.35, 0.7, 1, 0.8, 0.55, 0.3] // 波が通るときの明るさ（rest との間を補う）
+
+// ---- 4 分の 1 回転（トルシェタイルのように、円弧のマスがときどき 90 度回って、となりとのつながり方が変わる） ----
+// on: false で止める / seconds: 1 回まわる間隔 / hold・move: 止まっているコマ数・回っているコマ数
+// spread: となりのマスとの時間のずれ（大きな輪から遠いほど遅れて回る。1 回の間隔のうちの割合）
+// kinds: 回すマスの種類（4 分の 1 円弧・その塗り・半円）
+export const TURN = { on: true, seconds: 12, hold: 40, move: 8, spread: 0.35, kinds: ["quarter", "quarterFill", "half"] }
 
 function weighted(list: W, th: Theme): W {
   return list.map(([k, w]) => {
@@ -338,6 +351,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     wind: windLevel(env.wind),
     windLean: 0,
     moon: moonPhase(env.now ?? new Date()),
+    origin: { x: P.x + P.w / 2, y: P.y + P.h / 2, far: 1 },
   }
   // 風が東から西へ吹くと、吊り飾りは左（西）へ傾く。南北の風は画面では向きがないので、東西の分だけ使う
   if (d.wind !== undefined && env.windFrom !== undefined) {
@@ -355,6 +369,12 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       ? { r: Math.floor(rnd() * (ROWS - 1)), c: Math.floor(rnd() * (COLS - 1)) }
       : { r: 1 + Math.floor(rnd() * (ROWS - 3)), c: 1 + Math.floor(rnd() * (COLS - 3)) }
     for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) used[big.r + dr][big.c + dc] = true
+    d.origin.x = OX + (big.c + 1) * S
+    d.origin.y = OY + (big.r + 1) * S
+  }
+  {
+    const o = d.origin
+    o.far = Math.max(...[[P.x, P.y], [P.x + P.w, P.y], [P.x, P.y + P.h], [P.x + P.w, P.y + P.h]].map(([px, py]) => Math.hypot(px - o.x, py - o.y)))
   }
 
   for (let r = 0; r < ROWS; r++) {
@@ -387,6 +407,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       d.grid.push({ t: "R", x, y, w: w * S, h: h * S })
     }
   }
+  if (WAVE.on) addWave(d, OX, OY, S, COLS, ROWS, P, big)
   return d
 }
 
@@ -430,6 +451,12 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       })
       return
     }
+    case "quarter":
+    case "quarterFill":
+    case "half":
+      if (TURN.on && TURN.kinds.includes(k)) return addTurning(d, k, rot, x, y, w, h)
+  }
+  switch (k) {
     case "quarter":
     case "quarterFill": {
       const corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], p = corners[rot]
@@ -803,4 +830,82 @@ function addStardust(d: Drawing, x: number, y: number, w: number, h: number, rot
     })
     d.stardust++
   }
+}
+
+// ---- 時間差の波 ----
+// 大きな輪（なければ枠のまん中）からの距離で、光り始めるコマをずらす（近いほど早く光る）
+function waveDelay(d: Drawing, px: number, py: number, spread: number, n: number): number {
+  const o = d.origin
+  return Math.round((Math.hypot(px - o.x, py - o.y) / o.far) * spread * n)
+}
+
+// 思った順に並べたコマを、実機の再生の向き（後ろから）に合わせて逆にする（流れ星と同じ）
+function forDevice<T>(list: T[]): T[] {
+  return list.slice().reverse()
+}
+
+function addWave(
+  d: Drawing, OX: number, OY: number, S: number, COLS: number, ROWS: number,
+  P: { x: number; y: number; w: number; h: number; n: number }, big: { r: number; c: number } | null,
+) {
+  const n = WAVE.frames, r = WAVE.r, box = 10, c0 = box / 2
+  // 縦に少し長いひし形。光るときに少しだけ大きくなる
+  const diamond = (k: number): Cmd[] => [
+    { t: "M", x: c0, y: c0 - r * 1.5 * k }, { t: "L", x: c0 + r * k, y: c0 }, { t: "L", x: c0, y: c0 + r * 1.5 * k }, { t: "L", x: c0 - r * k, y: c0 }, { t: "Z" },
+  ]
+  const edge = P.n + 2 // 枠の角のへこみや、枠の線の上には置かない
+  for (let rr = 0; rr <= ROWS; rr++) {
+    for (let cc = 0; cc <= COLS; cc++) {
+      if (big && rr === big.r + 1 && cc === big.c + 1) continue // 大きな輪のまん中（月）には置かない
+      const px = OX + cc * S, py = OY + rr * S
+      if (px < P.x + 3 || px > P.x + P.w - 3 || py < P.y + 3 || py > P.y + P.h - 3) continue
+      const nearCorner = (px < P.x + edge || px > P.x + P.w - edge) && (py < P.y + edge || py > P.y + P.h - edge)
+      if (nearCorner) continue
+      const delay = waveDelay(d, px, py, WAVE.spread, n)
+      const level = Array.from({ length: n }, (_, k) => {
+        const i = (k - delay + n) % n
+        return i < WAVE_PULSE.length ? Math.max(WAVE.rest, WAVE_PULSE[i]) : WAVE.rest
+      })
+      d.stars.push({
+        x: px, y: py, size: box, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false,
+        frames: forDevice(level.map((v) => diamond(0.8 + 0.35 * v))),
+        frameOpacity: forDevice(level),
+        frameDuration: WAVE.seconds,
+      })
+    }
+  }
+}
+
+// ---- 4 分の 1 回転 ----
+// 止まって待つ → ゆっくり 90 度回る、を 4 回くり返して 1 周（4 回で元の向きに戻る）
+function addTurning(d: Drawing, k: string, rot: number, x: number, y: number, w: number, h: number) {
+  const s = Math.min(w, h), R = s / 2, cx = w / 2, cy = h / 2
+  // マスの箱の中（左上が 0,0）で描く
+  const shape: Cmd[] = []
+  if (k === "half") {
+    const mids = [[cx, 0], [w, cy], [cx, h], [0, cy]], mm = mids[rot], b0 = [0, 0.5, 1, 1.5][rot] * PI
+    shape.push(...arc(mm[0], mm[1], R, b0, PI))
+  } else {
+    const corners = [[0, 0], [w, 0], [w, h], [0, h]], p = corners[rot]
+    const a0 = [0, 0.5, 1, 1.5][rot] * PI
+    if (k === "quarterFill") shape.push({ t: "M", x: p[0], y: p[1] }, { t: "A", cx: p[0], cy: p[1], r: s, a0, da: PI / 2 }, { t: "Z" })
+    else shape.push(...arc(p[0], p[1], s, a0, PI / 2))
+  }
+  const one = TURN.hold + TURN.move
+  const angles: number[] = []
+  for (let q = 0; q < 4; q++) {
+    for (let i = 0; i < TURN.hold; i++) angles.push(q)
+    for (let i = 1; i <= TURN.move; i++) angles.push(q + 0.5 - 0.5 * Math.cos((PI * i) / TURN.move)) // ゆっくり出て、ゆっくり着く
+  }
+  // 大きな輪から遠いマスほど遅れて回る（波のように順番に回る）
+  const delay = waveDelay(d, x + cx, y + cy, TURN.spread, one)
+  const shifted = angles.map((_, i) => angles[(i - delay + angles.length) % angles.length])
+  const turned = shifted.map((a) => rotateCmds(shape, cx, cy, (a * PI) / 2))
+  const fill = k === "quarterFill"
+  d.stars.push({
+    x: x + cx, y: y + cy, size: s, w, h, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: true, chrome: false,
+    frames: forDevice(fill ? turned : turned.map(() => [])),
+    frameStrokes: fill ? undefined : forDevice(turned),
+    frameDuration: TURN.seconds * 4,
+  })
 }
