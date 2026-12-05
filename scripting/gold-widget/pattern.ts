@@ -100,7 +100,47 @@ export type Star = {
 // wind: 風の強さ（秒速メートル）。わからなければ undefined（いつもの揺れ）
 // windFrom: 風が吹いてくる向き（度。北 0・東 90）。吊り飾りが風下へ少し傾く
 // moon: 月齢（0 = 新月、0.5 = 満月、1 の手前で次の新月）。makeDrawing が now から計算する
-export type Env = { wind?: number; windFrom?: number; now?: Date }
+export type Env = { wind?: number; windFrom?: number; now?: Date; sky?: Sky }
+
+// ---- 天気（WeatherKit の今の天気を 5 つに分ける） ----
+export type Sky = "clear" | "cloudy" | "rain" | "snow" | "storm"
+// WeatherKit の condition（"heavyRain" など）や symbolName（"cloud.rain" など）から分ける。わからないときは undefined（天気を使わない）
+export function skyOf(condition?: string, symbol?: string): Sky | undefined {
+  const t = `${condition ?? ""} ${symbol ?? ""}`.toLowerCase()
+  if (!t.trim()) return undefined
+  if (/thunder|storm|hurricane|hail|tropical|bolt/.test(t)) return "storm"
+  if (/snow|flurr|blizzard|sleet|wintry/.test(t)) return "snow"
+  if (/rain|drizzle|shower/.test(t)) return "rain"
+  if (/partly/.test(t)) return "clear"
+  if (/cloud|fog|haze|smok|dust/.test(t)) return "cloudy"
+  return "clear"
+}
+// ウィジェットのパラメータで天気を決める（ためす用。「晴れ」「くもり」「雨」「雪」「雷」）
+export function skyFromParam(param: string): Sky | undefined {
+  if (/雷|嵐|storm/i.test(param)) return "storm"
+  if (/雪|snow/i.test(param)) return "snow"
+  if (/雨|rain/i.test(param)) return "rain"
+  if (/曇|くもり|cloud/i.test(param)) return "cloudy"
+  if (/晴|clear|sun/i.test(param)) return "clear"
+  return undefined
+}
+// 天気ごとの変え方（1 でそのまま）
+// stars: 星の図形の出やすさ / fills: 塗りの面 / boost: 図形ごとの倍率 / dust: 星くずの数
+// hop・toss・bounce: 落ちてはずむ投げ方・キャッチボール・線の往復の出やすさ / tempo: 1 周の秒数にかける（大きいとゆっくり）
+// moon: false で月の光っている部分を出さない（くもって輪郭だけ見える）
+// starCap: 夜の倍率と重なったときの、星の出やすさの上限（ふだんの何倍まで）
+export const WEATHER = {
+  on: true,
+  starCap: 2.2,
+  clear: { stars: 1.4, fills: 1, boost: {} as Record<string, number>, dust: 1.5, hop: 1, toss: 1, bounce: 1, tempo: 1, moon: true },
+  cloudy: { stars: 0.5, fills: 1.4, boost: { pill: 1.8, pillFill: 1.8 } as Record<string, number>, dust: 0.4, hop: 1, toss: 1, bounce: 1, tempo: 1, moon: false },
+  rain: { stars: 0.6, fills: 1, boost: {} as Record<string, number>, dust: 0.5, hop: 4, toss: 1.8, bounce: 1, tempo: 1, moon: false },
+  snow: { stars: 1, fills: 0.8, boost: { star6: 3 } as Record<string, number>, dust: 1.4, hop: 1, toss: 1, bounce: 1, tempo: 1.3, moon: true },
+  storm: { stars: 0.5, fills: 1.2, boost: {} as Record<string, number>, dust: 0.3, hop: 1, toss: 1, bounce: 3, tempo: 0.75, moon: false },
+}
+type SkyMod = (typeof WEATHER)["clear"]
+const SKY_NONE: SkyMod = { stars: 1, fills: 1, boost: {}, dust: 1, hop: 1, toss: 1, bounce: 1, tempo: 1, moon: true }
+let skyNow: SkyMod = SKY_NONE // makeDrawing の間だけ使う（星くず・月・玉の流れから見る）
 
 // 風の強さで吊り飾りの揺れを決める（WIND_CALM 以下でほぼ止まり、WIND_STRONG 以上でいちばん大きく速く揺れる）
 export const WIND_CALM = 0.5, WIND_STRONG = 10
@@ -359,7 +399,10 @@ function arc(cx: number, cy: number, r: number, a0: number, da: number): Cmd[] {
 
 // rows: 縦に並ぶマスの数のめやす
 export function makeDrawing(seed: number, hour: number, width: number, height: number, rows = SPACE.rows, env: Env = {}): Drawing {
-  const th = themeFor(hour)
+  const th0 = themeFor(hour)
+  skyNow = WEATHER.on && env.sky ? WEATHER[env.sky] : SKY_NONE
+  // 天気で星と塗りの出やすさを変える（星は夜の倍率と重なりすぎないように上限をつける）
+  const th: Theme = { ...th0, stars: Math.min(th0.stars * skyNow.stars, SILVER_WEIGHTS.stars * WEATHER.starCap), fills: th0.fills * skyNow.fills }
   const rnd = mulberry32(seed)
   const pick = (list: W): string => {
     let total = 0
@@ -371,7 +414,8 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     }
     return list[0][0]
   }
-  const S1 = weighted(BASE_1, th), S2H = weighted(BASE_2H, th), S2V = weighted(BASE_2V, th)
+  const sb = (list: W): W => list.map(([k, w]) => [k, w * (skyNow.boost[k] ?? 1)] as [string, number])
+  const S1 = sb(weighted(BASE_1, th)), S2H = sb(weighted(BASE_2H, th)), S2V = sb(weighted(BASE_2V, th))
   // 玉の流れが内側のマスを使うので、残りのマスでは回る図形（星・輪など）を出やすくして、前と同じくらい出るようにする
   const S1F: W = S1.map(([k, w]) => [k, SPIN[k] ? w * FLOW.spinBoost : w] as [string, number])
   let flowed = false
@@ -458,7 +502,8 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     const outside = (r: number, c: number) => r < 0 || r >= ROWS || c < 0 || c >= COLS || !insidePanel(d, OX + c * S, OY + r * S, S, S)
     const path = findFlow(ROWS, COLS, ok, outside, rnd)
     if (path) {
-      const tempo = TEMPO[th.name] ?? { streams: 1, period: FLOW.period }
+      const tempo0 = TEMPO[th.name] ?? { streams: 1, period: FLOW.period }
+      const tempo = { ...tempo0, period: tempo0.period * skyNow.tempo }
       const first = d.stars.length
       const fl = addFlow(d, path, OX, OY, S, rnd, ok, tempo.period)
       // 時間帯で玉の数を変える：同じ道に、半周（2 つなら）ずらした玉の流れをもう 1 本重ねる
@@ -896,7 +941,7 @@ function addBigRing(d: Drawing, cx: number, cy: number, s: number, ang: number, 
     const rm = R3 * 0.78
     d.strokes.push({ t: "C", cx, cy, r: rm }) // 月の輪郭（新月でも形がわかる）
     // 左右反転すると満ち欠けの向きが逆になるので、向きは 1 にする
-    d.stars.push(mover(moonLit(c0, c0, rm, d.moon), [], 0, 1, { chrome: false, still: true }))
+    if (skyNow.moon) d.stars.push(mover(moonLit(c0, c0, rm, d.moon), [], 0, 1, { chrome: false, still: true })) // くもり・雨・雷のときは輪郭だけ
     return
   }
   const pickStar = Math.floor((ang / (PI / 4)) * 3) % 3
@@ -1286,7 +1331,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           targets.push({ B: [qx + R * Math.sin(aL), qy - R * Math.cos(aL)], vB: [sj * Math.cos(aL), sj * Math.sin(aL)], hops: [], land: aL })
         }
         // 落ちてはずむ：着く輪に横から入り、そこで玉が下へ進むときは、手前の床に落ちて、小さくなりながら何回かはずんでから輪に入る
-        if (!lane && FLOW.hop > 0 && Math.abs(Math.sin(aIn)) > 0.99 && vB0[1] > 0.5) {
+        if (!lane && FLOW.hop * skyNow.hop > 0 && Math.abs(Math.sin(aIn)) > 0.99 && vB0[1] > 0.5) {
           const dir = -Math.sin(aIn) // 輪へ向かって進む向き（左から入るなら +1）
           for (const nb of [1, 2, 3]) {
             for (const w1 of [0.9 * S, 1.2 * S]) {
@@ -1389,7 +1434,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           }
           if (tight) continue
           const easeW = Math.pow(vmax / vmin, FLOW.ease)
-          cands.push({ w: ((T.hops.length ? w * FLOW.hop : w) * easeW) / gear, ease: vmax / vmin, gear, to: j, sgn: sj, M, U, V, span, pts, hops: T.hops, aDep: aOut, ring: ringSpan, land: T.land })
+          cands.push({ w: ((T.hops.length ? w * FLOW.hop * skyNow.hop : w) * easeW) / gear, ease: vmax / vmin, gear, to: j, sgn: sj, M, U, V, span, pts, hops: T.hops, aDep: aOut, ring: ringSpan, land: T.land })
         }
         }
       }
@@ -1465,7 +1510,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     // キャッチボール：道の先の輪（2〜5 つ先）へ玉を投げる。あいだのマスは道からはずれて、ふつうの模様になる（玉はその上を飛んでいく）。
     // 弧はだ円の一部で、投げる点では今の輪の向きのまま、着く点では着く輪にそった向きで入る（向きはなめらかにつながる）。
     // 遠くへ投げるほど時間がかかり、山なりのときは、てっぺんでゆっくりになる
-    const toss = !lane && !dip && k < path.length - 2 && rnd() < FLOW.toss ? planToss(k, x, y, aIn, aOut) : null
+    const toss = !lane && !dip && k < path.length - 2 && rnd() < Math.min(0.9, FLOW.toss * skyNow.toss) ? planToss(k, x, y, aIn, aOut) : null
     const leave = lane ?? toss
     if (leave) aOut = leave.aDep
     const span = spanOf(sgn, aIn, aOut)
@@ -1547,7 +1592,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       return
     }
     // ときどき、次の輪へうつる前に、マスの線（四角の辺）を角まで上って、止まって、戻ってくる（坂を上って戻るような緩急）
-    if (k < path.length - 1 && rnd() < FLOW.bounce) {
+    if (k < path.length - 1 && rnd() < Math.min(0.9, FLOW.bounce * skyNow.bounce)) {
       const ax = x + R + R * Math.sin(aOut), ay = y + R - R * Math.cos(aOut) // 接点（辺のまん中）
       const ux = sgn * Math.cos(aOut), uy = sgn * Math.sin(aOut) // 玉が進んでいる向き（辺にそって角へ）
       const pad = FLOW.dot + 1.2
@@ -2254,9 +2299,12 @@ export const DUST = { size: [3.4, 5.6], width: 0.42 }
 function addStardust(d: Drawing, x: number, y: number, w: number, h: number, rot: number, ang: number) {
   // rot と ang（このマスの乱数）から、入れるかどうか・場所・速さを決める
   const u = ang / (PI / 4) // 0〜1
-  if (d.stardust >= SPACE.stardust || (u > 0.45 && !SPACE.dustAlways)) return
-  const n = rot === 0 && !SPACE.dustAlways ? 2 : 1 // どの空きマスにも入れるときは 1 つずつ（上限で足りなくならないように）
-  for (let i = 0; i < n && d.stardust < SPACE.stardust; i++) {
+  const cap = Math.round(SPACE.stardust * skyNow.dust)
+  if (d.stardust >= cap || (u > 0.45 && !SPACE.dustAlways)) return
+  // 天気で星くずを減らすときは、空きマスのうち一部だけに入れる。増やすときは、1 マスに 2 つ入れる
+  if (skyNow.dust < 1 && ((u * 13.7 + rot * 0.29) % 1) > skyNow.dust) return
+  const n = (rot === 0 && !SPACE.dustAlways) || skyNow.dust >= 1.3 ? 2 : 1 // どの空きマスにも入れるときは 1 つずつ（上限で足りなくならないように）
+  for (let i = 0; i < n && d.stardust < cap; i++) {
     const fx = (u * 7.3 + i * 0.37 + rot * 0.21) % 1, fy = (u * 3.1 + i * 0.61 + rot * 0.13) % 1
     // 枠の内側に見えている部分（端のマスは枠で切れる）の中に置く。見える部分が狭すぎたら入れない
     const m = 6 + 5

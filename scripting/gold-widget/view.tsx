@@ -6,7 +6,7 @@
 // 大きな輪のまん中の月（今夜の満ち欠け）は止めておく
 
 import * as S from "scripting"
-import { Cmd, Drawing, Env, makeDrawing } from "./pattern"
+import { Cmd, Drawing, Env, makeDrawing, skyFromParam } from "./pattern"
 import { chooseStyle, makeConstellation } from "./constellation"
 
 const { ZStack, PathShape, AnimatedFrames } = S as any
@@ -199,9 +199,11 @@ export function PatternView({ d }: { d: Drawing }) {
   )
 }
 
-// param: ウィジェットのパラメータ（「星座」「模様」でスタイルを決められる）
+// param: ウィジェットのパラメータ（「星座」「模様」でスタイルを、「晴れ」「くもり」「雨」「雪」「雷」で天気を決められる）
 export function drawingNow(width: number, height: number, now = new Date(), env: Env = {}, param = ""): Drawing {
   const seed = Math.floor(Math.random() * 0x100000000)
   if (chooseStyle(param, now.getHours()) === "constellation") return makeConstellation(seed, now.getHours(), width, height)
-  return makeDrawing(seed, now.getHours(), width, height, undefined, { ...env, now })
+  // パラメータに「雨」「雪」などがあれば、その天気でためせる
+  const sky = skyFromParam(param) ?? env.sky
+  return makeDrawing(seed, now.getHours(), width, height, undefined, { ...env, now, sky })
 }
