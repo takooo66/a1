@@ -205,7 +205,10 @@ const BIG_CHANCE = 0.85
 // ---- 線のマス ----
 // tee: 縦線に横の枝が付く T 字をどうするか。"tee" = T 字のまま / "none" = 枝なし（まっすぐな線だけ）/ "diamond" = 枝の代わりに線のまん中に小さなひし形
 // weight: 線のマスの出やすさ（1 で今まで通り）
-export const LINES: { tee: "tee" | "none" | "diamond"; weight: number } = { tee: "diamond", weight: 1 }
+// motion: ひし形だけの動き。"none" = 線といっしょに動くだけ / "slide" = 線の上を端から端へ行き来
+export const LINES: { tee: "tee" | "none" | "diamond"; weight: number; motion: "none" | "slide" } = { tee: "diamond", weight: 1, motion: "slide" }
+// ひし形が線の上を行き来する動き（コマ数と 1 往復の秒数。秒数はとなりどうしで少しずらす）
+export const DIAMOND_MOTION = { slide: { frames: 48, seconds: [11, 13] } }
 
 export const SPACE = { emptyBoost: 1, rows: 3, stardust: 6, inset: 10, maxEmpty: 4, dustAlways: true }
 
@@ -454,16 +457,33 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
       if (horizontal) seg(e, h / 2, w - e, h / 2, true, true)
       if (w <= h && rot % 2 === 1) seg(w / 2, e, w / 2, h - e, true, true)
       if (rot === 3 && w === h && LINES.tee === "tee") seg(e, h / 2, w / 2, h / 2, true, false) // 縦線につながる側には玉を付けない
+      // 線のまん中に小さなひし形（線の向きに長い）を重ねる。LINES.motion で、ひし形だけの動きをコマ送りで足す
+      let frames: Cmd[][] | undefined, frameDuration: number | undefined
       if (LINES.tee === "diamond" && (rot === 3 || rot === 0)) {
-        // 線のまん中に小さなひし形（縦長）を重ねる
         const dw = Math.max(2.2, s * 0.05), dh = dw * 1.9
-        const mx = w / 2, my = h / 2
-        if (horizontal) beads.push({ t: "M", x: mx - dh, y: my }, { t: "L", x: mx, y: my - dw }, { t: "L", x: mx + dh, y: my }, { t: "L", x: mx, y: my + dw }, { t: "Z" })
-        else beads.push({ t: "M", x: mx, y: my - dh }, { t: "L", x: mx + dw, y: my }, { t: "L", x: mx, y: my + dh }, { t: "L", x: mx - dw, y: my }, { t: "Z" })
+        const len = horizontal ? w : h
+        const diamond = (u: number): Cmd[] => {
+          // u: 線の始まりからの位置（0〜len）
+          const a = dh, b = dw
+          const px = horizontal ? u : w / 2, py = horizontal ? h / 2 : u
+          return horizontal
+            ? [{ t: "M", x: px - a, y: py }, { t: "L", x: px, y: py - b }, { t: "L", x: px + a, y: py }, { t: "L", x: px, y: py + b }, { t: "Z" }]
+            : [{ t: "M", x: px, y: py - a }, { t: "L", x: px + b, y: py }, { t: "L", x: px, y: py + a }, { t: "L", x: px - b, y: py }, { t: "Z" }]
+        }
+        const M = DIAMOND_MOTION
+        if (LINES.motion === "slide") {
+          // 線の上を端から端へ、ゆっくり行き来する（端の玉の手前で折り返す）
+          const reach = len / 2 - e - br - dh - 2
+          frames = Array.from({ length: M.slide.frames }, (_, k) => diamond(len / 2 + reach * Math.sin((2 * PI * k) / M.slide.frames)))
+          frameDuration = M.slide.seconds[spin > 0 ? 0 : 1]
+        } else {
+          beads.push(...diamond(len / 2))
+        }
       }
       d.stars.push({
         x: cx, y: cy, size: s, w, h, fill: beads, stroke: lines, strokeWidth: d.lineWidth, color: "ink", spin, period: 0, clip: true, chrome: false,
         swing: { axis: horizontal ? "y" : "x", distance: (horizontal ? h : w) * 0.3, duration: SWING[spin > 0 ? 0 : 1] },
+        frames, frameDuration,
       })
       return
     }
