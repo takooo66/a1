@@ -1052,13 +1052,14 @@ export const BEAD = { inset: 3, r: 1.3 }
 // 玉はどの輪でも同じ周期で回すので、時計に合わせてそろって進む。1 周の秒数ごとに次の玉が入ってくる
 // on: false で止める / period: 1 周の秒数 / len: 道のマスの数 / dot: 玉の半径
 // carriers: 玉をのせる形の出やすさ（arc: 玉が通る弧だけ / ring: マスいっぱいの輪 / disc: 塗りの丸。玉は背景色になる）
+// hop: キャッチボールで、手前の床に落ちて何回かはずんでから輪に入る投げ方の選ばれやすさ（0 で出ない）
 // oval: 次の輪へ進むかわりに、だ円のレーン（線で描いた、円とちがう曲がり方の道）で 2〜3 つ先の輪へ進む割合
 // hub: 道の輪の中に、玉と同じ速さで回る星を入れる割合（星の先がいつも玉を指して、玉が星を回しているように見える）
 // spinBoost: 流れがあるとき、残りのマスで回る図形（星・輪など）を出やすくする倍率（流れが内側のマスを使うぶん、少なくならないように）
 // dip: まっすぐぬけるマスが 2 つ続くとき、谷にして転がす割合（底で速くなる）
 // toss: 道の先の輪へ玉を投げる割合（キャッチボール）/ reach: いくつ先の輪まで投げるか（2〜reach）/ lob: 使っていない（前の投げ方の高さ）
 // bounce: 次の輪へうつる前に、マスの線を角まで往復する割合（角で止まって戻る、緩急のある動き）
-export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, spinBoost: 4, hub: 0.3, reach: 5, oval: 0.7, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
+export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, spinBoost: 4, hub: 0.3, reach: 5, oval: 0.7, hop: 3, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
 
 type FlowCell = { r: number; c: number; enter: Side; exit: Side }
 
@@ -1181,7 +1182,9 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       }
       return c
     }
-    const cands: { w: number; to: number; sgn: number; M: [number, number]; U: [number, number]; V: [number, number]; span: number; pts: [number, number][] }[] = []
+    // hops: 落ちたあと、床（着く輪の中心の高さ）ではずむ山（左右の端と高さ）
+    type Hop = { xa: number; xb: number; y: number; h: number }
+    const cands: { w: number; to: number; sgn: number; M: [number, number]; U: [number, number]; V: [number, number]; span: number; pts: [number, number][]; hops: Hop[] }[] = []
     // レーンが通ってよいマス（あいだの道のマス）。少しはみ出す（線の上）のは許す
     const near = (px: number, py: number, cells: FlowCell[]) =>
       cells.some((q) => {
@@ -1194,11 +1197,33 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       const q = path[j]
       const aIn = SIDE_ANG[q.enter]
       const qx = OX + q.c * S + R, qy = OY + q.r * S + R
-      const B: [number, number] = [qx + R * Math.sin(aIn), qy - R * Math.cos(aIn)]
-      const D = [B[0] - A[0], B[1] - A[1]]
-      if (Math.hypot(D[0], D[1]) < S * 0.9) continue
+      const B0: [number, number] = [qx + R * Math.sin(aIn), qy - R * Math.cos(aIn)]
       for (const sj of [1, -1]) {
-        const vB = [sj * Math.cos(aIn), sj * Math.sin(aIn)] // 着く輪の上で玉が進む向き
+        const vB0 = [sj * Math.cos(aIn), sj * Math.sin(aIn)] // 着く輪の上で玉が進む向き
+        const targets: { B: [number, number]; vB: number[]; hops: Hop[] }[] = [{ B: B0, vB: vB0, hops: [] }]
+        // 落ちてはずむ：着く輪に横から入り、そこで玉が下へ進むときは、手前の床に落ちて、小さくなりながら何回かはずんでから輪に入る
+        if (!lane && FLOW.hop > 0 && Math.abs(Math.sin(aIn)) > 0.99 && vB0[1] > 0.5) {
+          const dir = -Math.sin(aIn) // 輪へ向かって進む向き（左から入るなら +1）
+          for (const nb of [1, 2, 3]) {
+            for (const w1 of [0.9 * S, 1.2 * S]) {
+              const ws = Array.from({ length: nb }, (_, i) => w1 * Math.pow(0.6, i))
+              const total = ws.reduce((a, b) => a + b, 0)
+              let xa = B0[0] - dir * total
+              const hops: Hop[] = []
+              for (const w of ws) {
+                hops.push({ xa, xb: xa + dir * w, y: B0[1], h: 0.8 * w })
+                xa += dir * w
+              }
+              if (Math.min(B0[0] - dir * total, B0[0]) < m || Math.max(B0[0] - dir * total, B0[0]) > d.width - m) continue
+              if (B0[1] - hops[0].h < m) continue
+              targets.push({ B: [B0[0] - dir * total, B0[1]], vB: [0, 1], hops })
+            }
+          }
+        }
+        for (const T of targets) {
+        const B = T.B, vB = T.vB
+        const D = [B[0] - A[0], B[1] - A[1]]
+        if (Math.hypot(D[0], D[1]) < S * 0.9) continue
         const tries: { span: number; lam: number }[] = []
         if (Math.abs(cross(vA, vB)) < 1e-6) {
           // 向きが平行：半だ円だけ（逆向きのときだけ）
@@ -1243,7 +1268,8 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           const top = Math.min(...pts.map((pp) => pp[1]))
           const ecc = Math.abs(Math.hypot(U[0], U[1]) - Math.hypot(V[0], V[1])) / Math.max(Math.hypot(U[0], U[1]), Math.hypot(V[0], V[1]))
           const w = lane ? (ecc > 0.25 ? 3 : 0.5) : top < Math.min(A[1], B[1]) - S * 0.3 ? 3 : 1
-          cands.push({ w, to: j, sgn: sj, M, U, V, span, pts })
+          cands.push({ w: T.hops.length ? w * FLOW.hop : w, to: j, sgn: sj, M, U, V, span, pts, hops: T.hops })
+        }
         }
       }
     }
@@ -1263,7 +1289,22 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       clipPath,
       shuttle: ellipse([c.M[0] - x0, c.M[1] - y0], c.U, c.V, phi),
     }
-    return { star, span: c.span, sgn: c.sgn, to: c.to, pts: c.pts }
+    // 床ではずむ山（それぞれ縦長の半だ円。床で速く、てっぺんでゆっくり）
+    const stars: Star[] = [star]
+    let ph = phi + c.span
+    for (const hp of c.hops) {
+      const beta = hp.xb > hp.xa ? 0 : PI
+      const s = Math.abs(Math.cos(beta + PI / 2) - 0) < 0.01 && Math.abs(Math.sin(beta + PI / 2) - -1) < 0.01 ? 1 : -1 // 上へふくらむ
+      const hx0 = Math.min(hp.xa, hp.xb) - pad, hx1 = Math.max(hp.xa, hp.xb) + pad
+      const hy0 = hp.y - hp.h - pad, hy1 = hp.y // 床より下は切る（だ円の下半分が床の下に見えないように）
+      const bw2 = hx1 - hx0, bh2 = hy1 - hy0
+      stars.push({
+        x: hx0 + bw2 / 2, y: hy0 + bh2 / 2, size: Math.max(bw2, bh2), w: bw2, h: bh2, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: true, chrome: false, still: true,
+        shuttle: lob((hp.xa + hp.xb) / 2 - hx0, hp.y - hy0, beta, Math.abs(hp.xb - hp.xa) / 2, hp.h, s, ph),
+      })
+      ph += PI
+    }
+    return { star, stars, span: ph - phi, sgn: c.sgn, to: c.to, pts: c.pts }
   }
   let bounced = false
   const skip = new Set<number>()
@@ -1362,7 +1403,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     if (k < path.length - 2 && rnd() < FLOW.toss) {
       const t = planToss(k, x, y, aOut)
       if (t) {
-        d.stars.push(t.star)
+        d.stars.push(...t.stars)
         phi += t.span
         sgn = t.sgn
         bounced = true
