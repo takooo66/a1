@@ -108,7 +108,7 @@ export function PatternView({ d }: { d: Drawing }) {
           return (
             // 置く → マスで切る → 左右反転（逆回りにする）→ 回す、の順に入れ子にする
             <ZStack frame={box} position={{ x: st.x, y: st.y }}>
-              <ZStack frame={box} clipped={st.clip}>
+              <ZStack frame={box} clipped={st.clip} {...(st.clipPath ? { clipShape: toPath(st.clipPath) } : {})}>
                 <ZStack frame={box} scaleEffect={st.spin < 0 ? { x: -1, y: 1 } : 1}>
                   <ZStack frame={box} {...motion}>
                     {st.frames ? (

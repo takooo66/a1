@@ -87,6 +87,7 @@ export type Star = {
   clip: boolean // マスの外にはみ出す分を切る
   chrome: boolean // クロームのグラデーションにする（テーマにあれば）
   still?: boolean // 回さずに止めておく（月）
+  clipPath?: Cmd[] // この形で切る（箱の中の座標）
   rider?: { cx: number; cy: number; r: number; a0: number; ccw: boolean; period: number; balls: { da: number; r: number; fill: boolean }[] } // レールの玉：(cx,cy) を軸に回る腕の先の玉（a0 は上から時計回りの角度）
 }
 
@@ -437,6 +438,20 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
   }
   // 玉が流れるレール（マスをまたいで曲がりくねる）。通るマスは used にして、ほかの図形を置かない
   // 2 本目は 1 本目と同じマスを通ってもよい（そのマスの反対の角を回る弧にして、すれ違う）
+  // 輪をつないだ流れ（模様の輪をマスからマスへつなぎ、玉が受け渡されていく）
+  if (!chained && FLOW.on) {
+    const ok = (r: number, c: number) => r >= 0 && r < ROWS && c >= 0 && c < COLS && !used[r][c] && insidePanel(d, OX + c * S, OY + r * S, S, S)
+    const outside = (r: number, c: number) => r < 0 || r >= ROWS || c < 0 || c >= COLS || !insidePanel(d, OX + c * S, OY + r * S, S, S)
+    const path = findFlow(ROWS, COLS, ok, outside, rnd)
+    if (path) {
+      addFlow(d, path, OX, OY, S, rnd)
+      for (const p of path) {
+        used[p.r][p.c] = true
+        d.grid.push({ t: "R", x: OX + p.c * S, y: OY + p.r * S, w: S, h: S })
+      }
+      chained = true
+    }
+  }
   if (!chained && TRACK.on && rnd() < TRACK.chance) {
     const onTrack = new Map<string, string>() // レールが通ったマス → その弧の中心の角（"TL" など）
     const periods = TRACK.periods.slice()
@@ -977,12 +992,116 @@ function addComet(d: Drawing, x: number, y: number, w: number, h: number, rnd: (
 // ---- 線の先の玉 ----
 export const BEAD = { inset: 3, r: 1.3 }
 
+// ---- 輪をつないだ流れ（模様そのものが機構になって、全体が 1 つにつながる） ----
+// 左右どちらかの枠から反対の枠（か同じ側の枠）まで、となりあうマスに輪（マスいっぱいの円）を並べた道をつくる。
+// となりの輪とは辺のまん中で接しているので、玉はそこで次の輪へ歯車のように受け渡される（となりの輪は逆回り）。
+// 1 つの輪の中では、入ったところから出るところまで（1/4・半分・3/4 周）だけ玉が見えるように、扇の形で切る
+// 玉はどの輪でも同じ周期で回すので、時計に合わせてそろって進む。1 周の秒数ごとに次の玉が入ってくる
+// on: false で止める / period: 1 周の秒数 / len: 道のマスの数 / dot: 玉の半径
+// carriers: 玉をのせる形の出やすさ（arc: 玉が通る弧だけ / ring: マスいっぱいの輪 / disc: 塗りの丸。玉は背景色になる）
+export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
+
+type FlowCell = { r: number; c: number; enter: Side; exit: Side }
+
+function findFlow(
+  ROWS: number, COLS: number,
+  ok: (r: number, c: number) => boolean, outside: (r: number, c: number) => boolean, rnd: () => number,
+): FlowCell[] | null {
+  const shuffle = <T,>(a: T[]): T[] => {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1))
+      ;[a[i], a[j]] = [a[j], a[i]]
+    }
+    return a
+  }
+  const [lo, hi] = FLOW.len
+  const want = lo + Math.floor(rnd() * (hi - lo + 1))
+  const seen = new Set<string>()
+  const path: FlowCell[] = []
+  let best: FlowCell[] | null = null
+  let budget = 4000
+  const go = (r: number, c: number, enter: Side): boolean => {
+    if (--budget < 0) return true
+    seen.add(r + "," + c)
+    for (const exit of shuffle((["L", "R", "T", "B"] as Side[]).filter((x) => x !== enter))) {
+      const [dr, dc] = SIDE_STEP[exit]
+      const nr = r + dr, nc = c + dc
+      path.push({ r, c, enter, exit })
+      if ((exit === "L" || exit === "R") && outside(nr, nc)) {
+        if (path.length >= lo && (!best || Math.abs(path.length - want) < Math.abs(best.length - want))) best = path.slice()
+        if (best && best.length === want) return true
+      } else if (ok(nr, nc) && !seen.has(nr + "," + nc) && path.length < hi) {
+        if (go(nr, nc, OPPOSITE[exit])) return true
+      }
+      path.pop()
+    }
+    seen.delete(r + "," + c)
+    return false
+  }
+  const starts: { r: number; c: number; enter: Side }[] = []
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++) {
+      if (!ok(r, c)) continue
+      if (outside(r, c - 1)) starts.push({ r, c, enter: "L" })
+      if (outside(r, c + 1)) starts.push({ r, c, enter: "R" })
+    }
+  for (const st of shuffle(starts)) {
+    if (go(st.r, st.c, st.enter)) break
+    if (budget < 0) break
+  }
+  return best
+}
+
+function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number) {
+  const R = S / 2
+  const pick = (list: W): string => {
+    let total = 0
+    for (const e of list) total += e[1]
+    let x = rnd() * total
+    for (const e of list) if ((x -= e[1]) <= 0) return e[0]
+    return list[0][0]
+  }
+  // 辺のまん中の、輪の中心から見た角度（上から時計回り）
+  const SIDE_ANG: Record<Side, number> = { T: 0, R: PI / 2, B: PI, L: (3 * PI) / 2 }
+  let sgn = rnd() < 0.5 ? 1 : -1 // 1 で時計回り
+  let phi = 0 // この輪に玉が入る時刻（回転の角度で）
+  path.forEach((p, k) => {
+    if (k > 0) sgn = -sgn // となりの輪は逆回り（歯車のように）
+    const x = OX + p.c * S, y = OY + p.r * S
+    const aIn = SIDE_ANG[p.enter], aOut = SIDE_ANG[p.exit]
+    let span = sgn * (aOut - aIn)
+    while (span <= 0) span += 2 * PI
+    while (span > 2 * PI) span -= 2 * PI
+    // 玉をのせる形：玉が通る弧だけ（arc）/ マスいっぱいの輪（ring）/ 塗りの丸（disc。玉は背景色になる）
+    const carrier = pick(FLOW.carriers)
+    if (carrier === "ring") d.strokes.push({ t: "C", cx: x + R, cy: y + R, r: R })
+    else if (carrier === "disc") d.fills.push({ t: "C", cx: x + R, cy: y + R, r: R })
+    else d.strokes.push(...arc(x + R, y + R, R, aIn - PI / 2, sgn * span))
+    const A = aIn - sgn * phi // 時刻 0 での玉の角度
+    // 通る弧だけが見えるように、扇の形で切る（マスの中の座標）
+    const sector: Cmd[] = [{ t: "M", x: R, y: R }]
+    const steps = Math.max(4, Math.ceil(span / (PI / 12)))
+    const RR = R + FLOW.dot + 3
+    for (let i = 0; i <= steps; i++) {
+      const a = aIn + sgn * span * (i / steps)
+      sector.push({ t: "L", x: R + RR * Math.sin(a), y: R - RR * Math.cos(a) })
+    }
+    sector.push({ t: "Z" })
+    d.stars.push({
+      x: x + R, y: y + R, size: S, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true,
+      clipPath: sector,
+      rider: { cx: R, cy: R, r: R, a0: sgn > 0 ? A : -A, ccw: sgn < 0, period: FLOW.period, balls: [{ da: 0, r: FLOW.dot, fill: carrier !== "disc" }] },
+    })
+    phi += span
+  })
+}
+
 // ---- 円の上の点の連動（模様そのものが機構になる） ----
 // 模様の輪・ふたつの輪・半円・四分円・角丸の端の上を、小さな点が回る。どれも同じ周期で回すので、時計に合わせてそろって回る。
 // となりあう円が接したり交わったりする点で、両方の点がぴったり出会うように、点の位置をそろえる（接しているところは歯車のように逆回り）。
 // 弧（半円・四分円・角丸の端）の点は、そのマスの中だけ見える（弧の上を通って、つながる円へ受け渡されるように見える）
 // on: false で前の出方（輪の上の点が、ばらばらに回る）/ period: 1 周の秒数 / dot: 点の半径（マスの大きさに対する割合）
-export const ORBIT = { on: true, period: 24, dot: 0.058 }
+export const ORBIT = { on: false, period: 24, dot: 0.058 } // 輪をつないだ流れ（FLOW）にしたので止めてある
 // 点が回る円になる図形（回る図形の数の上限には数えない）
 const ORBITAL: Record<string, number> = { ring: 1, twoRings: 1 }
 export type Orbit = { cx: number; cy: number; r: number; clip?: { x: number; y: number; w: number; h: number } }
