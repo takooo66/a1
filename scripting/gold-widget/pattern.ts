@@ -210,7 +210,7 @@ export const LINES: { tee: "tee" | "none" | "diamond"; weight: number; motion: "
 // ひし形が線の上を行き来する動き（コマ数と 1 往復の秒数。秒数はとなりどうしで少しずらす）
 export const DIAMOND_MOTION = { slide: { frames: 48, seconds: [11, 13] } }
 
-export const SPACE = { emptyBoost: 1, rows: 3, stardust: 8, inset: 10, maxEmpty: 4, dustAlways: true }
+export const SPACE = { emptyBoost: 1, rows: 3.6, stardust: 9, inset: 0, maxEmpty: 7, dustAlways: true }
 
 function weighted(list: W, th: Theme): W {
   return list.map(([k, w]) => {
@@ -788,7 +788,7 @@ function addStardust(d: Drawing, x: number, y: number, w: number, h: number, rot
   // rot と ang（このマスの乱数）から、入れるかどうか・場所・速さを決める
   const u = ang / (PI / 4) // 0〜1
   if (d.stardust >= SPACE.stardust || (u > 0.45 && !SPACE.dustAlways)) return
-  const n = rot === 0 ? 2 : 1
+  const n = rot === 0 && !SPACE.dustAlways ? 2 : 1 // どの空きマスにも入れるときは 1 つずつ（上限で足りなくならないように）
   for (let i = 0; i < n && d.stardust < SPACE.stardust; i++) {
     const fx = (u * 7.3 + i * 0.37 + rot * 0.21) % 1, fy = (u * 3.1 + i * 0.61 + rot * 0.13) % 1
     const px = x + w * (0.18 + 0.64 * fx), py = y + h * (0.18 + 0.64 * fy)
