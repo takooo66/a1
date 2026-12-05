@@ -88,6 +88,9 @@ export type Star = {
   chrome: boolean // クロームのグラデーションにする（テーマにあれば）
   still?: boolean // 回さずに止めておく（月）
   clipPath?: Cmd[] // この形で切る（箱の中の座標）
+  // まっすぐ往復する玉（2 つの逆回りの回転を重ねると、点はまっすぐ行き来する）。(ax,ay) から beta の向きへ len まで行って戻る。
+  // 回転の角度 φ のとき、位置は a + len·sin(φ − phi0)（a で速く、端でゆっくり）
+  shuttle?: { ax: number; ay: number; beta: number; len: number; phi0: number; period: number; ballR: number }
   rider?: { cx: number; cy: number; r: number; a0: number; ccw: boolean; period: number; balls: { da: number; r: number; fill: boolean }[] } // レールの玉：(cx,cy) を軸に回る腕の先の玉（a0 は上から時計回りの角度）
 }
 
@@ -999,7 +1002,8 @@ export const BEAD = { inset: 3, r: 1.3 }
 // 玉はどの輪でも同じ周期で回すので、時計に合わせてそろって進む。1 周の秒数ごとに次の玉が入ってくる
 // on: false で止める / period: 1 周の秒数 / len: 道のマスの数 / dot: 玉の半径
 // carriers: 玉をのせる形の出やすさ（arc: 玉が通る弧だけ / ring: マスいっぱいの輪 / disc: 塗りの丸。玉は背景色になる）
-export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
+// bounce: 次の輪へうつる前に、マスの線を角まで往復する割合（角で止まって戻る、緩急のある動き）
+export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.35, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
 
 type FlowCell = { r: number; c: number; enter: Side; exit: Side }
 
@@ -1065,8 +1069,10 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
   const SIDE_ANG: Record<Side, number> = { T: 0, R: PI / 2, B: PI, L: (3 * PI) / 2 }
   let sgn = rnd() < 0.5 ? 1 : -1 // 1 で時計回り
   let phi = 0 // この輪に玉が入る時刻（回転の角度で）
+  let bounced = false
   path.forEach((p, k) => {
-    if (k > 0) sgn = -sgn // となりの輪は逆回り（歯車のように）
+    if (k > 0 && !bounced) sgn = -sgn // となりの輪は逆回り（歯車のように）。マスの線を往復してきたときは、同じ向きのまま
+    bounced = false
     const x = OX + p.c * S, y = OY + p.r * S
     const aIn = SIDE_ANG[p.enter], aOut = SIDE_ANG[p.exit]
     let span = sgn * (aOut - aIn)
@@ -1093,6 +1099,22 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       rider: { cx: R, cy: R, r: R, a0: sgn > 0 ? A : -A, ccw: sgn < 0, period: FLOW.period, balls: [{ da: 0, r: FLOW.dot, fill: carrier !== "disc" }] },
     })
     phi += span
+    // ときどき、次の輪へうつる前に、マスの線（四角の辺）を角まで上って、止まって、戻ってくる（坂を上って戻るような緩急）
+    if (k < path.length - 1 && rnd() < FLOW.bounce) {
+      const ax = x + R + R * Math.sin(aOut), ay = y + R - R * Math.cos(aOut) // 接点（辺のまん中）
+      const ux = sgn * Math.cos(aOut), uy = sgn * Math.sin(aOut) // 玉が進んでいる向き（辺にそって角へ）
+      const pad = FLOW.dot + 1.2
+      // 接点から角までの細い帯（角のほうは玉の半径ぶん広げる）
+      const x0 = Math.min(ax, ax + ux * (R + pad)) - (Math.abs(ux) < 0.5 ? pad : 0), x1 = Math.max(ax, ax + ux * (R + pad)) + (Math.abs(ux) < 0.5 ? pad : 0)
+      const y0 = Math.min(ay, ay + uy * (R + pad)) - (Math.abs(uy) < 0.5 ? pad : 0), y1 = Math.max(ay, ay + uy * (R + pad)) + (Math.abs(uy) < 0.5 ? pad : 0)
+      const bw = x1 - x0, bh = y1 - y0
+      d.stars.push({
+        x: x0 + bw / 2, y: y0 + bh / 2, size: Math.max(bw, bh), w: bw, h: bh, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: true, chrome: false, still: true,
+        shuttle: { ax: ax - x0, ay: ay - y0, beta: Math.atan2(uy, ux), len: R, phi0: phi, period: FLOW.period, ballR: FLOW.dot },
+      })
+      phi += PI
+      bounced = true
+    }
   })
 }
 

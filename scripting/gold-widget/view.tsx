@@ -75,6 +75,33 @@ function riderView(rd: NonNullable<Drawing["stars"][number]["rider"]>, color: an
   )
 }
 
+// まっすぐ往復する玉：時計回りに回る腕（長さ len/2）の先に、絶対で逆回りになる腕（長さ len/2）をつなぐと、先の点はまっすぐ行き来する
+// 位置 = a + len·sin(ψ)·u（ψ = φ − phi0、u は beta の向き）= a + (len/2)·e^{i(beta − π/2 + ψ)} + (len/2)·e^{i(beta + π/2 − ψ)}
+function shuttleView(sh: NonNullable<Drawing["stars"][number]["shuttle"]>, color: any) {
+  const h = sh.len / 2
+  const a1 = sh.beta - PI / 2 - sh.phi0 // φ = 0 のときの 1 本目の腕の角度（画面の角度。右が 0、時計回りがプラス）
+  const a2 = sh.beta + PI / 2 + sh.phi0 // 2 本目の腕
+  const n1 = 2 * (h * 2 + sh.ballR) + 4 // 1 本目の回転の箱
+  const n2 = 2 * (h + sh.ballR) + 4 // 2 本目の回転の箱
+  // 2 本目の腕は左右反転した中で回すので、点も反転して置く
+  const dot: Cmd[] = [{ t: "C", cx: n2 / 2 - h * Math.cos(a2), cy: n2 / 2 + h * Math.sin(a2), r: sh.ballR }]
+  return (
+    <ZStack frame={{ width: n1, height: n1 }} position={{ x: sh.ax, y: sh.ay }}>
+      <ZStack frame={{ width: n1, height: n1 }} clockHandRotationEffect={sh.period}>
+        <ZStack frame={{ width: n2, height: n2 }} position={{ x: n1 / 2 + h * Math.cos(a1), y: n1 / 2 + h * Math.sin(a1) }}>
+          <ZStack frame={{ width: n2, height: n2 }} scaleEffect={{ x: -1, y: 1 }}>
+            <ZStack frame={{ width: n2, height: n2 }} clockHandRotationEffect={sh.period / 2}>
+              <PathShape path={toPath(dot)} fill={color} frame={{ width: n2, height: n2 }} />
+            </ZStack>
+          </ZStack>
+        </ZStack>
+      </ZStack>
+    </ZStack>
+  )
+}
+
+const PI = Math.PI
+
 export function PatternView({ d }: { d: Drawing }) {
   const th = d.theme
   const W = d.width, H = d.height
@@ -149,6 +176,7 @@ export function PatternView({ d }: { d: Drawing }) {
                       </ZStack>
                     ) : null}
                     {st.rider ? riderView(st.rider, color, th.panel, st.strokeWidth) : null}
+                    {st.shuttle ? shuttleView(st.shuttle, color) : null}
                     {st.fill.length ? <PathShape path={toPath(st.fill)} fill={color} frame={box} /> : null}
                     {st.stroke.length ? <PathShape path={toPath(st.stroke)} stroke={line(color, st.strokeWidth, st.dash)} frame={box} /> : null}
                   </ZStack>
