@@ -453,8 +453,9 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     const outside = (r: number, c: number) => r < 0 || r >= ROWS || c < 0 || c >= COLS || !insidePanel(d, OX + c * S, OY + r * S, S, S)
     const path = findFlow(ROWS, COLS, ok, outside, rnd)
     if (path) {
-      addFlow(d, path, OX, OY, S, rnd)
+      const freed = new Set(addFlow(d, path, OX, OY, S, rnd))
       for (const p of path) {
+        if (freed.has(p)) continue // 玉が上を飛んでいくマスは、ふつうの模様にする
         used[p.r][p.c] = true
         d.grid.push({ t: "R", x: OX + p.c * S, y: OY + p.r * S, w: S, h: S })
       }
@@ -1054,9 +1055,9 @@ export const BEAD = { inset: 3, r: 1.3 }
 // hub: 道の輪の中に、玉と同じ速さで回る星を入れる割合（星の先がいつも玉を指して、玉が星を回しているように見える）
 // spinBoost: 流れがあるとき、残りのマスで回る図形（星・輪など）を出やすくする倍率（流れが内側のマスを使うぶん、少なくならないように）
 // dip: まっすぐぬけるマスが 2 つ続くとき、谷にして転がす割合（底で速くなる）
-// toss: まっすぐぬけるマスを飛びこえて玉を投げる割合（キャッチボール）/ lob: 投げる高さ（マスの何倍）
+// toss: 道の先の輪へ玉を投げる割合（キャッチボール）/ reach: いくつ先の輪まで投げるか（2〜reach）/ lob: 使っていない（前の投げ方の高さ）
 // bounce: 次の輪へうつる前に、マスの線を角まで往復する割合（角で止まって戻る、緩急のある動き）
-export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, spinBoost: 4, hub: 0.3, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
+export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, spinBoost: 4, hub: 0.3, reach: 5, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
 
 type FlowCell = { r: number; c: number; enter: Side; exit: Side }
 
@@ -1109,7 +1110,8 @@ function findFlow(
   return best
 }
 
-function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number) {
+// 道からはずれたマス（キャッチボールで玉が飛びこえるマス）を返す。そこには、ふつうの模様を置く
+function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number): FlowCell[] {
   const R = S / 2
   const pick = (list: W): string => {
     let total = 0
@@ -1134,6 +1136,121 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       h2: Math.abs(c2), a2: beta + phi0 + (c2 < 0 ? PI : 0),
       period: FLOW.period, ballR: FLOW.dot,
     }
+  }
+  // だ円の弧 p(ψ) = M + U·cosψ + V·sinψ（ψ = φ − phi0）を、2 本の腕の回転にする
+  const ellipse = (M: [number, number], U: [number, number], V: [number, number], phi0: number) => {
+    // c1 = (U − iV)/2、c2 = (U + iV)/2（複素数。画面の座標で）
+    const c1x = (U[0] + V[1]) / 2, c1y = (U[1] - V[0]) / 2
+    const c2x = (U[0] - V[1]) / 2, c2y = (U[1] + V[0]) / 2
+    return {
+      ax: M[0], ay: M[1],
+      h1: Math.hypot(c1x, c1y), a1: Math.atan2(c1y, c1x) - phi0,
+      h2: Math.hypot(c2x, c2y), a2: Math.atan2(c2y, c2x) + phi0,
+      period: FLOW.period, ballR: FLOW.dot,
+    }
+  }
+  const freed: FlowCell[] = []
+  // 輪 k の出口 (aOut) から、道の先の輪 j の入口へ投げる弧を探す
+  const planToss = (k: number, x: number, y: number, aOut: number) => {
+    const A: [number, number] = [x + R + R * Math.sin(aOut), y + R - R * Math.cos(aOut)]
+    const vA: [number, number] = [sgn * Math.cos(aOut), sgn * Math.sin(aOut)] // 投げる向き
+    const cross = (a: number[], b: number[]) => a[0] * b[1] - a[1] * b[0]
+    const m = 9, pad = FLOW.dot + 1.2
+    // 弧にそった細い帯（玉が弧の上にいるときだけ見えるように、これで切る）
+    const bandOf = (pts: [number, number][]): [number, number][] => {
+      const nrm = (i: number): [number, number] => {
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]
+        const tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1
+        return [-ty / l, tx / l]
+      }
+      const left = pts.map((pp, i) => [pp[0] + nrm(i)[0] * pad, pp[1] + nrm(i)[1] * pad] as [number, number])
+      const right = pts.map((pp, i) => [pp[0] - nrm(i)[0] * pad, pp[1] - nrm(i)[1] * pad] as [number, number]).reverse()
+      return [...left, ...right]
+    }
+    // 点が帯の中か、帯から r 以内か
+    const inside = (poly: [number, number][], px: number, py: number, r: number) => {
+      let c = false
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i], [xj, yj] = poly[j]
+        if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) c = !c
+        const ex = xj - xi, ey = yj - yi, l2 = ex * ex + ey * ey || 1
+        const t = Math.max(0, Math.min(1, ((px - xi) * ex + (py - yi) * ey) / l2))
+        if (Math.hypot(px - xi - t * ex, py - yi - t * ey) < r) return true
+      }
+      return c
+    }
+    const cands: { w: number; to: number; sgn: number; M: [number, number]; U: [number, number]; V: [number, number]; span: number; pts: [number, number][] }[] = []
+    for (let j = k + 2; j <= Math.min(k + FLOW.reach, path.length - 1); j++) {
+      const q = path[j]
+      const aIn = SIDE_ANG[q.enter]
+      const qx = OX + q.c * S + R, qy = OY + q.r * S + R
+      const B: [number, number] = [qx + R * Math.sin(aIn), qy - R * Math.cos(aIn)]
+      const D = [B[0] - A[0], B[1] - A[1]]
+      if (Math.hypot(D[0], D[1]) < S * 0.9) continue
+      for (const sj of [1, -1]) {
+        const vB = [sj * Math.cos(aIn), sj * Math.sin(aIn)] // 着く輪の上で玉が進む向き
+        const tries: { span: number; lam: number }[] = []
+        if (Math.abs(cross(vA, vB)) < 1e-6) {
+          // 向きが平行：半だ円だけ（逆向きのときだけ）
+          if (vA[0] * vB[0] + vA[1] * vB[1] < 0) for (const f of [0.7, 1, 1.4, 1.8]) tries.push({ span: PI, lam: f * R * Math.max(1, Math.hypot(D[0], D[1]) / S) })
+        } else {
+          for (let i = 3; i <= 13; i++) {
+            const span = (i * PI) / 8
+            const sn = Math.sin(span), cs = Math.cos(span)
+            tries.push({ span, lam: (sn * cross(D, vB)) / ((1 - cs) * cross(vA, vB)) })
+          }
+        }
+        for (const { span, lam } of tries) {
+          if (!(lam > 0)) continue
+          const sn = Math.sin(span), cs = Math.cos(span)
+          const V: [number, number] = [lam * vA[0], lam * vA[1]]
+          const U: [number, number] = Math.abs(cs - 1) < 1e-9 ? [0, 0] : [(D[0] - V[0] * sn) / (cs - 1), (D[1] - V[1] * sn) / (cs - 1)]
+          const M: [number, number] = [A[0] - U[0], A[1] - U[1]]
+          const P = (ps: number): [number, number] => [M[0] + U[0] * Math.cos(ps) + V[0] * Math.sin(ps), M[1] + U[1] * Math.cos(ps) + V[1] * Math.sin(ps)]
+          const W = [-U[0] * sn + V[0] * cs, -U[1] * sn + V[1] * cs] // 着くときの速さ
+          if (W[0] * vB[0] + W[1] * vB[1] <= 0) continue
+          if (Math.hypot(P(span)[0] - B[0], P(span)[1] - B[1]) > 0.5) continue
+          // つぶれた（ほとんどまっすぐな）だ円にしない
+          if (Math.abs(cross(U, V)) < 0.25 * R * R) continue
+          // 速さ（輪の速さ R に対して）が極端でないこと
+          const vs = [lam, Math.hypot(W[0], W[1])]
+          if (vs.some((v) => v < 0.5 * R || v > 3.2 * R)) continue
+          const n = 40
+          const pts: [number, number][] = []
+          for (let i = 0; i <= n; i++) pts.push(P((span * i) / n))
+          if (pts.some(([px, py]) => px < m || px > d.width - m || py < m || py > d.height - m)) continue
+          // だ円の見えない側が、弧の帯の中を通らないこと（通ると、そこで玉がちらっと見える）
+          const bandPts = bandOf(pts)
+          let near = false
+          for (let i = 2; i < 78 && !near; i++) {
+            const o = P(span + ((2 * PI - span) * i) / 80)
+            if (inside(bandPts, o[0], o[1], FLOW.dot)) near = true
+          }
+          if (near) continue
+          // 山なり（弦より上にふくらむ）ものを選びやすく
+          const top = Math.min(...pts.map((pp) => pp[1]))
+          const w = top < Math.min(A[1], B[1]) - S * 0.3 ? 3 : 1
+          cands.push({ w, to: j, sgn: sj, M, U, V, span, pts })
+        }
+      }
+    }
+    if (!cands.length) return null
+    let tot = 0
+    for (const c of cands) tot += c.w
+    let r = rnd() * tot
+    const c = cands.find((cc) => (r -= cc.w) <= 0) ?? cands[0]
+    const band = bandOf(c.pts)
+    const x0 = Math.min(...band.map((b) => b[0])), x1 = Math.max(...band.map((b) => b[0]))
+    const y0 = Math.min(...band.map((b) => b[1])), y1 = Math.max(...band.map((b) => b[1]))
+    const bw = x1 - x0, bh = y1 - y0
+    const clipPath: Cmd[] = band.map((b, i) => ({ t: i === 0 ? "M" : "L", x: b[0] - x0, y: b[1] - y0 }) as Cmd)
+    clipPath.push({ t: "Z" })
+    const star: Star = {
+      x: x0 + bw / 2, y: y0 + bh / 2, size: Math.max(bw, bh), w: bw, h: bh, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true,
+      clipPath,
+      shuttle: ellipse([c.M[0] - x0, c.M[1] - y0], c.U, c.V, phi),
+    }
+    return { star, span: c.span, sgn: c.sgn, to: c.to }
   }
   let bounced = false
   const skip = new Set<number>()
@@ -1212,36 +1329,20 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       skip.add(k + 2)
       return
     }
-    // キャッチボール：まっすぐぬけるマスを 1 つ飛びこえて、その先のマスへ玉を投げる。
-    // 縦長のだ円の半分を通るので、投げた瞬間は速く、てっぺんでゆっくり、落ちてきてまた速くなる
-    const q = path[k + 1]
-    if (k < path.length - 2 && q.exit === OPPOSITE[q.enter] && rnd() < FLOW.toss) {
-      const ax = x + R + R * Math.sin(aOut), ay = y + R - R * Math.cos(aOut) // 投げる点（辺のまん中）
-      const ex = Math.sin(aOut), ey = -Math.cos(aOut) // 飛ぶ向き（となりのマスを横切る）
-      const nx = sgn * Math.cos(aOut), ny = sgn * Math.sin(aOut) // 玉が出ていく向き（だ円がふくらむ側）
-      const mx = ax + ex * R, my = ay + ey * R // 飛びこえるマスの中心
-      const hgt = S * FLOW.lob
-      const tx = mx + nx * hgt, ty = my + ny * hgt // てっぺん
-      const m = 11
-      if (tx > m && tx < d.width - m && ty > m && ty < d.height - m) {
-        const beta = Math.atan2(ey, ex)
-        // n が e から時計回りに 90° なら s = 1
-        const s = Math.abs(Math.cos(beta + PI / 2) - nx) < 0.01 && Math.abs(Math.sin(beta + PI / 2) - ny) < 0.01 ? 1 : -1
-        const pad = FLOW.dot + 1.2
-        // だ円の半分（ふくらむ側）だけ見える箱
-        const xs = [ax - ex * pad, ax + ex * (S + pad), tx + nx * pad], ys = [ay - ey * pad, ay + ey * (S + pad), ty + ny * pad]
-        const x0 = Math.min(...xs, mx), x1 = Math.max(...xs, mx), y0 = Math.min(...ys, my), y1 = Math.max(...ys, my)
-        const bw = x1 - x0, bh = y1 - y0
-        d.stars.push({
-          x: x0 + bw / 2, y: y0 + bh / 2, size: Math.max(bw, bh), w: bw, h: bh, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: true, chrome: false, still: true,
-          shuttle: lob(mx - x0, my - y0, beta, R, hgt, s, phi),
-        })
-        // 飛びこえるマスには、小さな輪をひとつ（玉が上を飛んでいく目じるし）
-        const qx = OX + q.c * S, qy = OY + q.r * S
-        d.strokes.push({ t: "C", cx: qx + R, cy: qy + R, r: R * 0.32 })
-        phi += PI
+    // キャッチボール：道の先の輪（2〜5 つ先）へ玉を投げる。あいだのマスは道からはずれて、ふつうの模様になる（玉はその上を飛んでいく）。
+    // 弧はだ円の一部で、投げる点では今の輪の向きのまま、着く点では着く輪にそった向きで入る（向きはなめらかにつながる）。
+    // 遠くへ投げるほど時間がかかり、山なりのときは、てっぺんでゆっくりになる
+    if (k < path.length - 2 && rnd() < FLOW.toss) {
+      const t = planToss(k, x, y, aOut)
+      if (t) {
+        d.stars.push(t.star)
+        phi += t.span
+        sgn = t.sgn
         bounced = true
-        skip.add(k + 1)
+        for (let i = k + 1; i < t.to; i++) {
+          skip.add(i)
+          freed.push(path[i])
+        }
         return
       }
     }
@@ -1262,6 +1363,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       bounced = true
     }
   })
+  return freed
 }
 
 // ---- 円の上の点の連動（模様そのものが機構になる） ----
