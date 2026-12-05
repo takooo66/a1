@@ -403,18 +403,19 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) used[r + dr][c + dc] = true
       const list = w === 2 ? S2H : h === 2 ? S2V : S1
       let kind = pick(list)
-      if (kind === "pendant") {
-        if (pendants >= PENDANT_MAX) {
-          const rest = list.filter((e) => e[0] !== "pendant" && e[0] !== "empty")
-          if (rest.length) kind = pick(rest)
-        } else pendants++
-      }
       if (kind === "empty") {
         if (empties >= SPACE.maxEmpty) {
           const rest = list.filter((e) => e[0] !== "empty")
           if (rest.length) kind = pick(rest)
         }
         if (kind === "empty") empties++
+      }
+      // 吊り飾りの上限は、空きマスの選び直しのあとで見る（選び直しで吊り飾りが出ることもあるので）
+      if (kind === "pendant") {
+        if (pendants >= PENDANT_MAX) {
+          const rest = list.filter((e) => e[0] !== "pendant" && e[0] !== "empty")
+          if (rest.length) kind = pick(rest)
+        } else pendants++
       }
       const rot = Math.floor(rnd() * 4)
       const ang = rnd() * (PI / 4)
