@@ -6,7 +6,7 @@
 // 大きな輪のまん中の月（今夜の満ち欠け）は止めておく
 
 import * as S from "scripting"
-import { Cmd, Drawing, Env, makeDrawing, skyFromParam } from "./pattern"
+import { Cmd, Drawing, Env, LAYER, makeDrawing, skyFromParam } from "./pattern"
 import { chooseStyle, makeConstellation } from "./constellation"
 
 const { ZStack, PathShape, AnimatedFrames } = S as any
@@ -115,15 +115,7 @@ export function PatternView({ d }: { d: Drawing }) {
   const W = d.width, H = d.height
   const size = { width: W, height: H }
   const panel = toPath(d.panel)
-  return (
-    <ZStack frame={size} widgetBackground={th.outer}>
-      <PathShape path={panel} fill={th.panel} frame={size} />
-      <ZStack frame={size} clipShape={panel}>
-        {d.fills.length ? <PathShape path={toPath(d.fills)} fill={th.ink} frame={size} /> : null}
-        {d.bgStrokes.length ? <PathShape path={toPath(d.bgStrokes)} stroke={line(th.panel, d.lineWidth)} frame={size} /> : null}
-        {d.strokes.length ? <PathShape path={toPath(d.strokes)} stroke={line(th.ink, d.lineWidth)} frame={size} /> : null}
-        <PathShape path={toPath(d.grid)} stroke={line(th.ink, d.lineWidth)} frame={size} />
-        {d.stars.map((st) => {
+  const starNode = (st: Drawing["stars"][number]) => {
           const color: any = st.color === "bg" ? th.panel : st.chrome && th.chrome ? chromeStyle(th.chrome) : th.ink
           const box = { width: st.w ?? st.size, height: st.h ?? st.size }
           // 回る（clockHandRotationEffect）か、行き来する（swingAnimation）か、コマ送り（回転なし）
@@ -192,7 +184,25 @@ export function PatternView({ d }: { d: Drawing }) {
               </ZStack>
             </ZStack>
           )
-        })}
+  }
+  const back = d.stars.filter((st) => st.layer === "back")
+  return (
+    <ZStack frame={size} widgetBackground={th.outer}>
+      <PathShape path={panel} fill={th.panel} frame={size} />
+      <ZStack frame={size} clipShape={panel}>
+        {/* 奥の層（交差する 2 本目の道）：うすく、ほかの図形より下に描く */}
+        {d.back?.length || back.length ? (
+          <ZStack frame={size} opacity={LAYER.backOpacity}>
+            {d.back?.length ? <PathShape path={toPath(d.back)} stroke={line(th.ink, d.lineWidth)} frame={size} /> : null}
+            {back.map(starNode)}
+          </ZStack>
+        ) : null}
+        {d.casing?.length ? <PathShape path={toPath(d.casing)} stroke={line(th.panel, LAYER.casing)} frame={size} /> : null}
+        {d.fills.length ? <PathShape path={toPath(d.fills)} fill={th.ink} frame={size} /> : null}
+        {d.bgStrokes.length ? <PathShape path={toPath(d.bgStrokes)} stroke={line(th.panel, d.lineWidth)} frame={size} /> : null}
+        {d.strokes.length ? <PathShape path={toPath(d.strokes)} stroke={line(th.ink, d.lineWidth)} frame={size} /> : null}
+        <PathShape path={toPath(d.grid)} stroke={line(th.ink, d.lineWidth)} frame={size} />
+        {d.stars.filter((st) => st.layer !== "back").map(starNode)}
       </ZStack>
       <PathShape path={panel} stroke={line(th.ink, d.lineWidth)} opacity={0.35} frame={size} />
     </ZStack>
