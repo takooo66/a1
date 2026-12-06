@@ -102,6 +102,21 @@ export type Star = {
 // moon: 月齢（0 = 新月、0.5 = 満月、1 の手前で次の新月）。makeDrawing が now から計算する
 export type Env = { wind?: number; windFrom?: number; now?: Date; sky?: Sky }
 
+// ---- 今日のテーマ（日付で決まる「今日の形」を、その日の模様に多めに出す） ----
+// on: false で使わない / boost: 出やすさの倍率 / cap: 夜・天気・テーマを重ねたときの上限（ふだんの何倍まで）
+// kinds: テーマにする形（いつもよく出る形は入れない。10 日で一巡し、となりの日は必ずちがう形になる）
+export const TODAY = {
+  on: true,
+  boost: 2.5,
+  cap: 4,
+  kinds: [["triangle"], ["twoRings", "twoRingsV"], ["star6"], ["pill", "pillFill"], ["ring"], ["sparkle"], ["discInv"], ["quarterFill"], ["star8", "star8inv"], ["dot"]] as string[][],
+}
+export function todayTheme(now: Date): string[] {
+  if (!TODAY.on) return []
+  const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000) // その土地の日付で数える
+  return TODAY.kinds[(day * 3) % TODAY.kinds.length] // 3 は 10 と共通の約数がないので、全部の形を順にめぐる
+}
+
 // ---- 天気（WeatherKit の今の天気を 5 つに分ける） ----
 export type Sky = "clear" | "cloudy" | "rain" | "snow" | "storm"
 // WeatherKit の condition（"heavyRain" など）や symbolName（"cloud.rain" など）から分ける。わからないときは undefined（天気を使わない）
@@ -418,7 +433,15 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
     }
     return list[0][0]
   }
-  const sb = (list: W): W => list.map(([k, w]) => [k, w * (skyNow.boost[k] ?? 1)] as [string, number])
+  // 天気の図形ごとの倍率と、今日のテーマの倍率をかける。夜・天気・テーマが重なっても、ふだんの TODAY.cap 倍までにする
+  const today = todayTheme(env.now ?? new Date())
+  const sb = (list: W): W =>
+    list.map(([k, w]) => {
+      const base = STAR[k] ? th.stars / SILVER_WEIGHTS.stars : FILL[k] ? th.fills / SILVER_WEIGHTS.fills : 1
+      const extra = (skyNow.boost[k] ?? 1) * (today.includes(k) ? TODAY.boost : 1)
+      const total = base * extra
+      return [k, total > TODAY.cap ? (w * extra * TODAY.cap) / total : w * extra] as [string, number]
+    })
   const S1 = sb(weighted(BASE_1, th)), S2H = sb(weighted(BASE_2H, th)), S2V = sb(weighted(BASE_2V, th))
   // 玉の流れが内側のマスを使うので、残りのマスでは回る図形（星・輪など）を出やすくして、前と同じくらい出るようにする
   const S1F: W = S1.map(([k, w]) => [k, SPIN[k] ? w * FLOW.spinBoost : w] as [string, number])
