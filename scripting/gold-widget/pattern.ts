@@ -185,6 +185,10 @@ export function moonLit(cx: number, cy: number, r: number, phase: number, n = 28
 // 1 周する秒数。星は種類ごとに少しずらす（軽い形は速く、重い形はゆっくり）
 // 大きな輪の惑星が 1 周する秒数（外の大きな惑星・点線の輪の中くらいの惑星・内の小さな惑星）
 export const PLANETS = [48, 26, 13]
+// 隠れ時計：大きな輪の惑星を、時針（点線の輪の大きな惑星）・分針（外の輪）・秒針（小さな輪）にする
+// on: false で前の惑星（ふわふわ揺れながら回る）にもどす / ticks: 文字盤の 12 個の点 / seconds: 秒針の惑星
+// offsetHours: 針がずれていたときの直し（時間で。例：9 時間進んでいたら -9）
+export const CLOCK = { on: true, ticks: true, seconds: true, offsetHours: 0 }
 export const PERIOD = { sparkle: 12, star8: 15, star6: 20, twoRings: 24, dot: 36, satellite: 30 }
 // チクタク回転（4 本の星）：止まって待つ → ゆっくり回って、ほんの少し行きすぎて戻る、を 1 コマずつの角度で表す（90 度 = 1）
 // 36 コマを TICK 秒で 1 周（となりどうしで少しずらす）。止まっている 16 コマ + 動く 20 コマ
@@ -932,9 +936,27 @@ function addBigRing(d: Drawing, cx: number, cy: number, s: number, ang: number, 
     mover([], [], period, sp, {
       epicycle: { cx: c0 + Math.sin(theta) * r, cy: c0 - Math.cos(theta) * r, rho, period: wobble, dotR },
     })
-  d.stars.push(planet(R, th0, Math.max(3.2, s * 0.05), PLANETS[0], spin, Math.max(2.6, s * 0.035), 4.5))
-  d.stars.push(planet(r1, th0 + 2.1, Math.max(2.3, s * 0.034), PLANETS[1], rev, Math.max(2.2, s * 0.03), 3.5))
-  d.stars.push(planet(r2, th0 + 4.2, Math.max(1.6, s * 0.022), PLANETS[2], spin, Math.max(1.8, s * 0.025), 2.5))
+  if (CLOCK.on) {
+    // 隠れ時計：惑星を本物の時計の針と同じ周期で回す（12 時の位置に置いて、時計の針と同じように回る）
+    //   外の輪 = 分針（1 時間で 1 周）、まん中の点線の輪 = 時針（12 時間で 1 周。いちばん大きい惑星）、小さな輪 = 秒針（1 分で 1 周）
+    const off = (CLOCK.offsetHours * 2 * PI) / 12 // ずれていたときの直し（時針の角度）
+    const hand = (r: number, size: number, period: number, a: number) => mover([{ t: "C", cx: c0 + Math.sin(a) * r, cy: c0 - Math.cos(a) * r, r: size }], [], period, 1)
+    // 文字盤のしるし：外の輪と点線の輪のあいだに 12 個の小さな点（12・3・6・9 時は少し大きく）
+    if (CLOCK.ticks) {
+      const rt = (R + r1) / 2
+      for (let i = 0; i < 12; i++) {
+        const a = (i * PI) / 6
+        d.fills.push({ t: "C", cx: cx + Math.sin(a) * rt, cy: cy - Math.cos(a) * rt, r: i % 3 === 0 ? Math.max(1.1, s * 0.014) : Math.max(0.6, s * 0.007) })
+      }
+    }
+    d.stars.push(hand(r1, Math.max(3.2, s * 0.05), 12 * 3600, off))
+    d.stars.push(hand(R, Math.max(2.3, s * 0.036), 3600, (CLOCK.offsetHours % 1) * 2 * PI))
+    if (CLOCK.seconds) d.stars.push(hand(r2, Math.max(1.6, s * 0.022), 60, 0))
+  } else {
+    d.stars.push(planet(R, th0, Math.max(3.2, s * 0.05), PLANETS[0], spin, Math.max(2.6, s * 0.035), 4.5))
+    d.stars.push(planet(r1, th0 + 2.1, Math.max(2.3, s * 0.034), PLANETS[1], rev, Math.max(2.2, s * 0.03), 3.5))
+    d.stars.push(planet(r2, th0 + 4.2, Math.max(1.6, s * 0.022), PLANETS[2], spin, Math.max(1.8, s * 0.025), 2.5))
+  }
   // まん中は今夜の月（止まっていて、線と同じ銀一色。暗い側もうっすら輪郭だけ見える）
   const R3 = r2 * 0.62
   if (d.moon !== undefined) {
