@@ -190,14 +190,15 @@ export function PatternView({ d }: { d: Drawing }) {
     <ZStack frame={size} widgetBackground={th.outer}>
       <PathShape path={panel} fill={th.panel} frame={size} />
       <ZStack frame={size} clipShape={panel}>
-        {/* 奥の層（交差する 2 本目の道）：うすく、ほかの図形より下に描く */}
+        {/* 奥の層（奥の道）：うすく、細く、ほかの図形より下に描く */}
         {d.back?.length || back.length ? (
           <ZStack frame={size} opacity={LAYER.backOpacity}>
-            {d.back?.length ? <PathShape path={toPath(d.back)} stroke={line(th.ink, d.lineWidth)} frame={size} /> : null}
+            {d.back?.length ? <PathShape path={toPath(d.back)} stroke={line(th.ink, d.lineWidth * LAYER.line)} frame={size} /> : null}
             {back.map(starNode)}
           </ZStack>
         ) : null}
-        {d.casing?.length ? <PathShape path={toPath(d.casing)} stroke={line(th.panel, LAYER.casing)} frame={size} /> : null}
+        {/* 手前の線のまわりを背景色でぬいて、奥の道がその下をくぐって見えるようにする */}
+        {d.back?.length && d.strokes.length ? <PathShape path={toPath(d.strokes)} stroke={line(th.panel, LAYER.casing)} frame={size} /> : null}
         {d.fills.length ? <PathShape path={toPath(d.fills)} fill={th.ink} frame={size} /> : null}
         {d.bgStrokes.length ? <PathShape path={toPath(d.bgStrokes)} stroke={line(th.panel, d.lineWidth)} frame={size} /> : null}
         {d.strokes.length ? <PathShape path={toPath(d.strokes)} stroke={line(th.ink, d.lineWidth)} frame={size} /> : null}

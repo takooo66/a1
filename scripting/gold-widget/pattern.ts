@@ -537,23 +537,22 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       const first = d.stars.length
       const rings = new Map<string, RingInfo>()
       const fl = addFlow(d, path, OX, OY, S, rnd, ok, tempo.period, { rings })
-      // 交差する道：上の枠から下の枠へ、1 列をまっすぐ縦にぬける 2 本目の道。1 本目とは 1 マスだけ共有する（十字路）
-      // 共有するマスでは、2 つの玉が同じ円の上を逆向きに回り、通る弧が重なるところのまん中ですれちがう
-      const path2 = CROSS.on && rnd() < CROSS.chance ? crossPath(path, rings, fl, ROWS, COLS, ok, outside, rnd, (r, c) => !used[r][c] && !path.some((p) => p.r === r && p.c === c)) : null
-      if (path2) {
-        const s0 = d.strokes.length, st0 = d.stars.length
-        addFlow(d, path2.cells, OX, OY, S, rnd, ok, tempo.period, { plain: true, back: true, sgn0: path2.sgn0, phi0: path2.phi0, shared: new Set([path2.shared]) })
-        // 2 本目は奥の層：線は奥の層へうつし、玉も奥の層にする
-        d.back!.push(...d.strokes.splice(s0))
-        for (const st of d.stars.slice(st0)) st.layer = "back"
-        // 十字路では、1 本目の通る弧のまわりをぬいて、2 本目がその下をくぐるように見せる
-        const info = rings.get(path2.shared)!
-        const [sr, sc] = path2.shared.split(",").map(Number)
-        d.casing!.push(...arc(OX + sc * S + S / 2, OY + sr * S + S / 2, S / 2, info.aIn - PI / 2, info.sgn * info.span))
-        for (const p of path2.cells) {
-          if (p.r + "," + p.c === path2.shared) continue
-          used[p.r][p.c] = true
-          d.grid.push({ t: "R", x: OX + p.c * S, y: OY + p.r * S, w: S, h: S })
+      // 奥の道：もう 1 枚奥にある、少し小さいマス目（LAYER.scale 倍）の上を、上の枠から下の枠へ、左右に曲がりながら下りる道。
+      // 奥の層なので、手前の図形の下をくぐってよい（手前のマスはふさがない）。輪が小さいぶん、玉も少しゆっくり進む
+      if (CROSS.on && rnd() < CROSS.chance) {
+        const n2 = Math.max(3, Math.round(P.h / (S * LAYER.scale)))
+        const S2 = P.h / n2
+        const C2 = Math.floor(P.w / S2)
+        const OX2 = P.x + (P.w - C2 * S2) / 2, OY2 = P.y - S2 / 2 // 上下のはしの段は、枠をまたぐ
+        const cells = backPath(n2 + 1, C2, rnd)
+        if (cells) {
+          const s0 = d.strokes.length, st0 = d.stars.length
+          addFlow(d, cells, OX2, OY2, S2, rnd, () => false, tempo.period, { plain: true, back: true })
+          d.back!.push(...d.strokes.splice(s0))
+          for (const st of d.stars.slice(st0)) {
+            st.layer = "back"
+            if (st.rider) for (const b of st.rider.balls) b.r *= LAYER.ball
+          }
         }
       }
       // 時間帯で玉の数を変える：同じ道に、半周（2 つなら）ずらした玉の流れをもう 1 本重ねる
@@ -1236,56 +1235,49 @@ export const TEMPO: Record<string, { streams: number; period: number }> = {
 
 type FlowCell = { r: number; c: number; enter: Side; exit: Side }
 
-// 交差する道（ためし中）：on: false で出さない / chance: 出す割合（置ける列があるときだけ）
+// 奥の道（ためし中）：on: false で出さない / chance: 出す割合
 export const CROSS = { on: true, chance: 1 }
-// 層：交差する 2 本目の道は奥の層にして、うすく（backOpacity）、ほかの図形の下に描く。
-// 十字路では、手前の道の弧のまわりを背景色の太いふち（casing、線の太さの何倍か。玉より太く）でぬくので、奥の道の線と玉がその下をくぐって見える
-export const LAYER = { backOpacity: 0.45, casing: 2 * (2.3 + 1.2) }
+// 層：奥の道は奥の層にして、うすく（backOpacity）、ほかの図形の下に描く。
+// 手前の線のまわりを背景色の太いふち（casing。奥の玉より太く）でぬくので、奥の道の線と玉が、手前の道や図形の下をくぐって見える
+// 遠近感：奥のマス目は手前の scale 倍。玉は ball 倍、線は line 倍の太さ。道の長さは、段の数 + extra（最小〜最大）。turn: 横へ曲がりやすさ（下へ進むのを 1 として）
+export const LAYER = { backOpacity: 0.45, casing: 2 * (2.3 * 0.7 + 1.5), scale: 0.75, ball: 0.7, line: 0.7, extra: [2, 6] as [number, number], turn: 0.7 }
 
-// 1 本目の道と 1 マスだけ交わる、縦にまっすぐの道を探す。交わるマスで玉がすれちがう時刻になるように、玉が入る時刻（phi0）を決める
-function crossPath(
-  path: FlowCell[], rings: Map<string, RingInfo>, fl: { freed: FlowCell[]; reserved: [number, number][] }, ROWS: number, COLS: number,
-  ok: (r: number, c: number) => boolean, outside: (r: number, c: number) => boolean, rnd: () => number, unused: (r: number, c: number) => boolean,
-): { cells: FlowCell[]; shared: string; sgn0: number; phi0: number } | null {
-  const key = (r: number, c: number) => r + "," + c
-  const on1 = new Set(path.map((p) => key(p.r, p.c)))
-  const reserved = new Set(fl.reserved.map(([r, c]) => key(r, c)))
-  const freed = new Set(fl.freed.map((p) => key(p.r, p.c)))
-  const norm = (a: number) => ((a % (2 * PI)) + 2 * PI) % (2 * PI)
-  const cands: { cells: FlowCell[]; shared: string; sgn0: number; phi0: number }[] = []
-  for (let c = 0; c < COLS; c++) {
-    const inner: number[] = []
-    for (let r = 0; r < ROWS; r++) if (!outside(r, c)) inner.push(r)
-    if (inner.length < 3 || inner[inner.length - 1] - inner[0] !== inner.length - 1) continue
-    // 上下の枠で切れるマスまでのばして、玉が枠の外から入ってきて、枠の外へ出ていくようにする
-    const top = inner[0] - 1, bottom = inner[inner.length - 1] + 1
-    if (top < 0 || bottom >= ROWS || !unused(top, c) || !unused(bottom, c)) continue
-    const rows = [top, ...inner, bottom]
-    const sharedRows = rows.filter((r) => on1.has(key(r, c)))
-    if (sharedRows.length !== 1) continue
-    const sk = key(sharedRows[0], c)
-    const info = rings.get(sk)
-    if (!info || info.carrier === "disc") continue // 1 本目の玉が輪の上を回るマスで交わる（塗りの丸はのぞく）
-    if (inner.some((r) => r !== sharedRows[0] && (!ok(r, c) || on1.has(key(r, c)) || reserved.has(key(r, c)) || freed.has(key(r, c))))) continue
-    const k2 = rows.indexOf(sharedRows[0])
-    const s2 = -info.sgn // 交わるマスでは 1 本目と逆向きに回す
-    // 2 本目は上（0）から入って下（π）へ半周。1 本目の通る弧と重なるところを探す
-    const us: number[] = []
-    for (let i = 1; i < 48; i++) {
-      const u = (PI * i) / 48, th = s2 * u
-      const v = norm(info.sgn * (th - info.aIn))
-      if (v > 0.2 && v < info.span - 0.2) us.push(u)
+// 奥の道：0 段目の上から入り、下・左・右へ進んで、いちばん下の段から下へぬける道（同じマスは通らない）。
+// 横へは 2 マスまで続けてよく、上下のはしの段（枠をまたぐ段）では横へ進まない。長さは段の数 + LAYER.extra くらい
+function backPath(ROWS: number, COLS: number, rnd: () => number): FlowCell[] | null {
+  if (COLS < 1 || ROWS < 3) return null
+  const [lo, hi] = [ROWS + LAYER.extra[0], ROWS + LAYER.extra[1]]
+  for (let tries = 0; tries < 200; tries++) {
+    const seen = new Set<string>()
+    let r = 0, c = Math.floor(rnd() * COLS), enter: Side = "T", side = 0
+    const cells: FlowCell[] = []
+    let ok = true
+    while (true) {
+      seen.add(r + "," + c)
+      const opts: Side[] = []
+      if (r === ROWS - 1) opts.push("B")
+      else {
+        opts.push("B")
+        if (r > 0 && side < 2) {
+          if (c > 0 && !seen.has(r + "," + (c - 1))) opts.push("L")
+          if (c < COLS - 1 && !seen.has(r + "," + (c + 1))) opts.push("R")
+        }
+      }
+      // 横へ曲がりやすく（道を長くする）
+      const w = opts.map((o) => (o === "B" ? 1 : LAYER.turn))
+      let x = rnd() * w.reduce((s2, v) => s2 + v, 0), exit = opts[0]
+      for (let i = 0; i < opts.length; i++) if ((x -= w[i]) <= 0) { exit = opts[i]; break }
+      cells.push({ r, c, enter, exit })
+      if (exit === "B" && r === ROWS - 1) break
+      const [dr, dc] = SIDE_STEP[exit]
+      r += dr; c += dc
+      side = exit === "B" ? 0 : side + 1
+      enter = OPPOSITE[exit]
+      if (cells.length > hi) { ok = false; break }
     }
-    if (!us.length) continue // 重ならない（すれちがわない）列は使わない
-    const u = us[Math.floor(us.length / 2)], th = s2 * u
-    const v = norm(info.sgn * (th - info.aIn))
-    const meet = info.phi + v // 1 本目の玉がそこに来る時刻
-    const phi0 = meet - u - k2 * PI // 2 本目の玉もそこに来るように、入る時刻を決める（縦にぬける輪は、どれも半周）
-    const sgn0 = k2 % 2 === 0 ? s2 : -s2
-    cands.push({ cells: rows.map((r) => ({ r, c, enter: "T" as Side, exit: "B" as Side })), shared: sk, sgn0, phi0 })
+    if (ok && cells.length >= lo && cells.length <= hi) return cells
   }
-  if (!cands.length) return null
-  return cands[Math.floor(rnd() * cands.length)]
+  return null
 }
 
 function findFlow(
