@@ -92,8 +92,10 @@ function shuttleView(sh: NonNullable<Drawing["stars"][number]["shuttle"]>, color
         <ZStack frame={{ width: n2, height: n2 }} position={{ x: n1 / 2 + sh.h1 * Math.cos(sh.a1), y: n1 / 2 + sh.h1 * Math.sin(sh.a1) }}>
           <ZStack frame={{ width: n2, height: n2 }} scaleEffect={{ x: -1, y: 1 }}>
             <ZStack frame={{ width: n2, height: n2 }} clockHandRotationEffect={sh.period / 2}>
-              <PathShape path={toPath(halo)} fill={bg} frame={{ width: n2, height: n2 }} />
-              {sh.hollow ? (
+              {sh.ghost === undefined ? <PathShape path={toPath(halo)} fill={bg} frame={{ width: n2, height: n2 }} /> : null}
+              {sh.ghost !== undefined ? (
+                <PathShape path={toPath(dot)} fill={color} opacity={sh.ghost} frame={{ width: n2, height: n2 }} />
+              ) : sh.hollow ? (
                 <PathShape path={toPath(dot)} stroke={line(color, 1)} frame={{ width: n2, height: n2 }} />
               ) : (
                 <PathShape path={toPath(dot)} fill={color} frame={{ width: n2, height: n2 }} />

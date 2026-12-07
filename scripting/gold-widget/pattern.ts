@@ -92,7 +92,7 @@ export type Star = {
   clipPath?: Cmd[] // この形で切る（箱の中の座標）
   // 2 本の腕を逆向きに回して重ねた先を動く玉（まっすぐの往復や、だ円の放物線のような弧になる）。
   // 回転の角度 φ のとき、位置は (ax,ay) + h1·e^{i(a1+φ)} + h2·e^{i(a2−φ)}（画面の角度：右が 0、時計回りがプラス）
-  shuttle?: { ax: number; ay: number; h1: number; a1: number; h2: number; a2: number; period: number; ballR: number; hollow?: boolean } // hollow: 白抜きの玉
+  shuttle?: { ax: number; ay: number; h1: number; a1: number; h2: number; a2: number; period: number; ballR: number; hollow?: boolean; ghost?: number } // hollow: 白抜きの玉 / ghost: 尾の玉（この濃さで、ふちをぬかずに描く）
   rider?: { cx: number; cy: number; r: number; a0: number; ccw: boolean; period: number; balls: { da: number; r: number; fill: boolean }[] } // レールの玉：(cx,cy) を軸に回る腕の先の玉（a0 は上から時計回りの角度）
 }
 
@@ -1199,6 +1199,9 @@ export const BEAD = { inset: 3, r: 1.3 }
 // ease: レーン・キャッチボールで、途中の緩急（いちばん速いとき÷いちばん遅いとき）が大きい形を選びやすくする強さ（0 で気にしない。2 なら比が 2 倍の形は 4 倍選ばれやすい）
 // match: レーン・キャッチボールの両はしで、玉の速さが輪の速さからどれだけちがってよいか（0.15 で ±15%。大きくすると継ぎ目で玉が欠けて見える）
 // bounce: 次の輪へうつる前に、マスの線を角まで往復する割合（角で止まって戻る、緩急のある動き）
+// 投げた玉の尾（ためし中）：玉のうしろに、lag 秒ずつ遅れる小さな玉を並べる。size: 本体の玉に対する大きさ / opacity: 濃さ（尾の先ほど小さく・うすく）
+// 速いところでは尾がのびて、遅いところでは縮む。コマは使わない（玉と同じ回転の組み合わせ）
+export const TRAIL = { on: true, lag: 0.35, size: [0.8, 0.62, 0.45], opacity: [0.55, 0.35, 0.2] }
 export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, spinBoost: 4, hub: 0.3, reach: 5, oval: 0.3, hop: 3, match: 0.15, ease: 2, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
 
 // 時間帯ごとの玉の流れ：streams は同じ道に流れる玉の列の数（2 なら倍の玉が、半周ずつ間をあけて流れる）/ period は輪を 1 周する秒数（大きいほどゆっくり）
@@ -1527,6 +1530,16 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
         shuttle: lob((hp.xa + hp.xb) / 2 - hx0, hp.y - hy0, beta, Math.abs(hp.xb - hp.xa) / 2, hp.h, s, ph),
       })
       ph += PI
+    }
+    // 投げた玉の尾：同じ弧の上を、少しずつ遅れて走る小さくうすい玉（先に描いて、本体の玉の下にする）
+    if (!lane && TRAIL.on) {
+      const tails: Star[] = []
+      for (const st of stars)
+        TRAIL.size.forEach((k, i) => {
+          const sh2 = st.shuttle!, dl = (2 * PI * TRAIL.lag * (i + 1)) / sh2.period
+          tails.push({ ...st, shuttle: { ...sh2, a1: sh2.a1 - dl, a2: sh2.a2 + dl, ballR: sh2.ballR * k, ghost: TRAIL.opacity[i] } })
+        })
+      stars.unshift(...tails.reverse())
     }
     return { star, stars, span: ph - ph0, sgn: c.sgn, to: c.to, pts: c.pts, aDep: c.aDep, land: c.land }
   }
