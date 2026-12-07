@@ -1304,7 +1304,7 @@ function easeRing(R: number, aIn: number, sgn: number, span: number, phi: number
 // 玉は軸の中に入り、その輪から出てきて、また道を流れる。向きは縦・横・斜め、どれでもよい。棒がのびるあいだ、玉は爪の付け根（四角い頭）の下にかくれている。
 // chance: 輪ごとに選ぶ割合（1 枚に 1 本まで）/ window: 棒が見えている時間の半分（輪の回転の角度で。小さいほど速い）/ lead: 引き寄せるとき、玉が爪の付け根より前に出る量 /
 // reach: 軸までの距離（マスの中心どうしで、マスいくつ分）/ hub: 軸の丸の大きさ（玉に対して）
-export const GRAB = { on: true, chance: 0.03, window: 0.9, lead: 5, reach: [2, 4.5] as [number, number], hub: 1.35, open: 2, air: 0.4 }
+export const GRAB = { on: true, chance: 0.03, window: 0.9, lead: 3.5, reach: [2, 4.5] as [number, number], hub: 1.35, open: 2, air: 0.4 }
 
 type Grab = { to: number; aDep: number; span: number; sgn: number; land: number; rk: number; ck: number; rj: number; cj: number }
 
@@ -1380,7 +1380,7 @@ function addGrab(d: Drawing, Gx: number, Gy: number, Bx: number, By: number, uG:
   const rw = Math.max(0.7, d.lineWidth * 0.75) // 棒の太さの半分
   const O = (s: number, o: number): [number, number] => P(s * kk, o * kk, 0, 0)
   const Lbar = (L + hubR + 4) / kk
-  const pl = 9.2 * kk, hw = (5.0 + GRAB.open) * kk
+  const pl = 9.8 * kk, hw = (5.4 + GRAB.open) * kk
   const clipPath = band(0, L + pl + 4, hw + 3)
   // 爪の付け根の動き：腕 2 本を逆向きに回す（rate ±1）。横へのずれ（刃の開き）も同じ 2 本にまとめる
   const arm = (lat: number, phase: number): { h: number; a: number; rate: number }[] => {
@@ -1399,9 +1399,10 @@ function addGrab(d: Drawing, Gx: number, Gy: number, Bx: number, By: number, uG:
   // 刃の開き：w(ψ) = a·cos(ψ + ph)。のびるあいだは開いていて、つかむ瞬間（ψ = 0）に閉じ、引き寄せるあいだは閉じたまま
   const ph = PI - D / 2
   const a0 = (GRAB.open * kk) / (Math.cos(ph - D) - Math.cos(ph))
-  const shift = -a0 * Math.cos(ph) // ψ = 0 で、刃が設計どおりの位置（閉じた形）に来るように
+  const shift = a0 // いちばん閉じたとき（ψ = window/2）に、刃が設計どおりの位置に来るように（それより内側には入らない）
   // 刃（片方）。うしろの出っぱりは頭の下にかくれて、開いても頭からはなれて見えない
-  const blade = (m: number): Cmd[] => poly([O(-2.6, 1.2 * m), O(-2.6, 2.9 * m), O(2.6, 5.0 * m), O(9.2, 1.3 * m), O(2.0, 2.9 * m), O(0.3, 1.2 * m)])
+  // 内側は、引き寄せるあいだに玉が前へ動くはば（lead·sin）より長く、玉より少し広くあけて、玉が刃に当たって見えないようにする
+  const blade = (m: number): Cmd[] => poly([O(-2.6, 2.0 * m), O(-2.6, 3.1 * m), O(2.6, 5.4 * m), O(9.8, 1.7 * m), O(6.8, 2.9 * m), O(0.3, 2.9 * m), O(0.3, 2.0 * m)])
   const moved = (cmds: Cmd[], m: number): Cmd[] => cmds.map((q) => (q.t === "M" || q.t === "L" ? { ...q, x: q.x - vy * shift * m, y: q.y + vx * shift * m } : q) as Cmd)
   part(moved(blade(1), 1), a0, ph)
   part(moved(blade(-1), -1), -a0, ph)
