@@ -144,20 +144,21 @@ export function skyFromParam(param: string): Sky | undefined {
 }
 // 天気ごとの変え方（1 でそのまま）
 // stars: 星の図形の出やすさ / fills: 塗りの面 / boost: 図形ごとの倍率 / dust: 星くずの数
-// hop・toss・bounce: 落ちてはずむ投げ方・キャッチボール・線の往復の出やすさ / tempo: 1 周の秒数にかける（大きいとゆっくり）
+// hop・toss・bounce: 落ちてはずむ投げ方・キャッチボール・線の往復の出やすさ / zig: ジグザグの坂（雨どいを流れる水のように、雨で増やす）/
+// slope: 曲がった床（そりで滑るように、雪で増やす）/ tempo: 1 周の秒数にかける（大きいとゆっくり）
 // moon: false で月の光っている部分を出さない（くもって輪郭だけ見える）
 // starCap: 夜の倍率と重なったときの、星の出やすさの上限（ふだんの何倍まで）
 export const WEATHER = {
   on: true,
   starCap: 2.2,
-  clear: { stars: 1.4, fills: 1, boost: {} as Record<string, number>, dust: 1.5, hop: 1, toss: 1, bounce: 1, tempo: 1, moon: true },
-  cloudy: { stars: 0.5, fills: 1.4, boost: { pill: 1.8, pillFill: 1.8 } as Record<string, number>, dust: 0.4, hop: 1, toss: 1, bounce: 1, tempo: 1, moon: false },
-  rain: { stars: 0.6, fills: 1, boost: {} as Record<string, number>, dust: 0.5, hop: 4, toss: 1.8, bounce: 1, tempo: 1, moon: false },
-  snow: { stars: 1, fills: 0.8, boost: { star6: 3 } as Record<string, number>, dust: 1.4, hop: 1, toss: 1, bounce: 1, tempo: 1.3, moon: true },
-  storm: { stars: 0.5, fills: 1.2, boost: {} as Record<string, number>, dust: 0.3, hop: 1, toss: 1, bounce: 3, tempo: 0.75, moon: false },
+  clear: { stars: 1.4, fills: 1, boost: {} as Record<string, number>, dust: 1.5, hop: 1, toss: 1, bounce: 1, tempo: 1, moon: true, zig: 1, slope: 1 },
+  cloudy: { stars: 0.5, fills: 1.4, boost: { pill: 1.8, pillFill: 1.8 } as Record<string, number>, dust: 0.4, hop: 1, toss: 1, bounce: 1, tempo: 1, moon: false, zig: 1, slope: 1 },
+  rain: { stars: 0.6, fills: 1, boost: {} as Record<string, number>, dust: 0.5, hop: 4, toss: 1.8, bounce: 1, tempo: 1, moon: false, zig: 2.5, slope: 1 },
+  snow: { stars: 1, fills: 0.8, boost: { star6: 3 } as Record<string, number>, dust: 1.4, hop: 1, toss: 1, bounce: 1, tempo: 1.3, moon: true, zig: 1, slope: 6 },
+  storm: { stars: 0.5, fills: 1.2, boost: {} as Record<string, number>, dust: 0.3, hop: 1, toss: 1, bounce: 3, tempo: 0.75, moon: false, zig: 1, slope: 1 },
 }
 type SkyMod = (typeof WEATHER)["clear"]
-const SKY_NONE: SkyMod = { stars: 1, fills: 1, boost: {}, dust: 1, hop: 1, toss: 1, bounce: 1, tempo: 1, moon: true }
+const SKY_NONE: SkyMod = { stars: 1, fills: 1, boost: {}, dust: 1, hop: 1, toss: 1, bounce: 1, tempo: 1, moon: true, zig: 1, slope: 1 }
 let skyNow: SkyMod = SKY_NONE // makeDrawing の間だけ使う（星くず・月・玉の流れから見る）
 
 // 風の強さで吊り飾りの揺れを決める（WIND_CALM 以下でほぼ止まり、WIND_STRONG 以上でいちばん大きく速く揺れる）
@@ -1956,7 +1957,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           }
           if (tight) continue
           const easeW = Math.pow(vmax / vmin, FLOW.ease)
-          cands.push({ w: ((T.hops.length ? w * FLOW.hop * skyNow.hop : T.bowl ? w * SLOPE.weight : w) * easeW) / gear, ease: vmax / vmin, gear, to: j, sgn: sj, M, U, V, span, pts, hops: T.hops, aDep: aOut, ring: ringSpan, land: T.land, bowl: T.bowl ?? null })
+          cands.push({ w: ((T.hops.length ? w * FLOW.hop * skyNow.hop : T.bowl ? w * SLOPE.weight * skyNow.slope : w) * easeW) / gear, ease: vmax / vmin, gear, to: j, sgn: sj, M, U, V, span, pts, hops: T.hops, aDep: aOut, ring: ringSpan, land: T.land, bowl: T.bowl ?? null })
         }
         }
       }
@@ -2102,7 +2103,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     const grab = GRAB.on && !grabbed && k < path.length - 2 && rnd() < GRAB.chance ? planGrab(path, k, sgn, aIn, rnd, (g) => rodClear(ringRod(g))) : null
     const carrier = grab && carrier0 === "disc" ? "arc" : carrier0 // 棒が取りに来る輪は、塗りの丸にしない（玉の色が変わらないように）
     // ジグザグの坂（道がまっすぐ下へ続くところ）
-    const zig = ZIGZAG.on && !grab && k < path.length - 2 && rnd() < ZIGZAG.chance ? planZig(k) : null
+    const zig = ZIGZAG.on && !grab && k < path.length - 2 && rnd() < Math.min(0.95, ZIGZAG.chance * skyNow.zig) ? planZig(k) : null
     let lane = !grab && !zig && k < path.length - 2 && rnd() < FLOW.oval ? planToss(k, x, y, aIn, aOut, true) : null
     // 谷：まっすぐぬけるマスが 2 つ続くとき、2 マスにまたがる浅い谷（横長のだ円の半分）を転がす。
     // 入るときは輪と同じ速さで、谷の底で 2 倍の速さになり、上ってまた輪の速さにもどる（坂を転がるような緩急）
