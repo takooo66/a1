@@ -1428,6 +1428,11 @@ function addGrab(d: Drawing, Gx: number, Gy: number, Bx: number, By: number, uG:
 // hit: 床にぶつかる角度（床にそった向きから、床の中へ）
 export const SLOPE = { on: true, weight: 1, travel: [PI / 2 + 0.7, PI / 2 + 0.45, PI / 2 + 0.2], hit: [0.35, 0.6] }
 
+// ジグザグの坂（ためし中）：道がまっすぐ下へ続くところで、あいだの 1 マスに折れた坂を置き、玉が左右に向きを変えながら転がり下りる。
+// chance: 置ける輪で選ぶ割合 / legs: 坂の本数 / width: 坂の横のはば（輪の半径に対して、まん中から）/ start: 1 本の坂の転がり始めの角度（小さいほど、上でゆっくり）/
+// bow: 坂のふくらみ（もどりの動きを坂の下側へ逃がす量。小さいものから試す） / peg: 角の留め具の半径（玉の半径より、これだけ大きく）
+export const ZIGZAG = { on: true, chance: 0.6, legs: [3, 4], width: 0.7, start: 0.55, bow: [3, 4, 5, 6, 8], peg: 1.2 }
+
 export const STRIKER = { on: true, chance: 1, tip: 0.11, hub: 0.07 }
 
 // はじく振り子を置く。置けたらそのマス（行・列）を返す
@@ -1610,6 +1615,112 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
   }
   const freed: FlowCell[] = []
   const reserved: [number, number][] = []
+  // ジグザグの坂：道がまっすぐ下へ続くとき（輪 k の下 → 1 マス → 輪 k+2 の上）、あいだのマスに折れた坂を置く。
+  // 玉は左右に向きを変えながら坂を転がり下りる。1 本の坂は、上でゆっくり、下で速い（だ円の 4 分の 1 くらい。腕 2 本の回転で動かす）。
+  // まっすぐ行き来させると、もどりの動きが同じ線の上に見えてしまうので、坂を少しふくらませて（bow）、もどりは坂の下側を通して切る
+  type ZigLeg = { M: [number, number]; U: [number, number]; V: [number, number]; band: [number, number][]; ramp: [number, number][]; pts: [number, number][] }
+  const planZig = (k: number) => {
+    const p = path[k], q1 = path[k + 1], q2 = path[k + 2]
+    if (!q1 || !q2 || p.exit !== "B" || q1.enter !== "T" || q1.exit !== "B" || q2.enter !== "T") return null
+    const cx = OX + q1.c * S + R, y0 = OY + q1.r * S
+    const n = ZIGZAG.legs[Math.floor(rnd() * ZIGZAG.legs.length)]
+    const h0 = -sgn // 輪 k の底で、玉が進む横の向き
+    const mx = R * ZIGZAG.width
+    const P: [number, number][] = []
+    for (let i = 0; i <= n; i++) P.push([i === 0 || i === n ? cx : cx + h0 * mx * (i % 2 === 1 ? 1 : -1), y0 + (S * i) / n])
+    const pa = ZIGZAG.start, pad = FLOW.dot + 1.2, br = FLOW.dot
+    // もどりの動き（楕円の見えない部分）が、帯の中や帯の近くを通るか
+    // （坂の両はしのすぐ外は、玉が坂に入る前・出たあとの続きなので見ない）
+    const ghostHit = (M: [number, number], U: [number, number], V: [number, number], band: [number, number][]) => {
+      for (let j = 4; j <= 56; j++) {
+        const ps = PI / 2 + ((2 * PI - (PI / 2 - pa)) * j) / 60
+        const o: [number, number] = [M[0] + U[0] * Math.cos(ps) + V[0] * Math.sin(ps), M[1] + U[1] * Math.cos(ps) + V[1] * Math.sin(ps)]
+        let inside = false
+        for (let a = 0, c = band.length - 1; a < band.length; c = a++) {
+          const [xi, yi] = band[a], [xj, yj] = band[c]
+          const ex = xj - xi, ey = yj - yi, l2 = ex * ex + ey * ey || 1
+          const t = Math.max(0, Math.min(1, ((o[0] - xi) * ex + (o[1] - yi) * ey) / l2))
+          if (Math.hypot(o[0] - xi - t * ex, o[1] - yi - t * ey) < br) return true
+          if (yi > o[1] !== yj > o[1] && o[0] < ((xj - xi) * (o[1] - yi)) / (yj - yi) + xi) inside = !inside
+        }
+        if (inside) return true
+      }
+      return false
+    }
+    const unit = (a: [number, number], b: [number, number]): [number, number] => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l] }
+    const capDir = (t1: [number, number], t2: [number, number]): [number, number] => { const ax = t1[0] + t2[0], ay = t1[1] + t2[1], l = Math.hypot(ax, ay) || 1; return [-ay / l, ax / l] }
+    // 線 (o + τ·t) と、点 c を通る向き m の線の交わり
+    const meet = (o: [number, number], t: [number, number], c: [number, number], m: [number, number]): [number, number] => {
+      const den = t[0] * m[1] - t[1] * m[0]
+      if (Math.abs(den) < 1e-6) return o
+      const tau = ((c[0] - o[0]) * m[1] - (c[1] - o[1]) * m[0]) / den
+      return Math.abs(tau) > pad * 4 ? o : [o[0] + t[0] * tau, o[1] + t[1] * tau]
+    }
+    const legs: ZigLeg[] = []
+    for (let i = 0; i < n; i++) {
+      const Sx = P[i][0], Sy = P[i][1], Ex = P[i + 1][0], Ey = P[i + 1][1]
+      const l = Math.hypot(Ex - Sx, Ey - Sy), ux = (Ex - Sx) / l, uy = (Ey - Sy) / l
+      // 坂の上側（玉がのる側）の向き：線に直角で、上を向くほう
+      let upx = -uy, upy = ux
+      if (upy > 0) { upx = -upx; upy = -upy }
+      let leg: ZigLeg | null = null
+      for (const b of ZIGZAG.bow) {
+        for (const sg of [1, -1]) {
+          const V: [number, number] = [upx * b * sg, upy * b * sg]
+          const M: [number, number] = [Ex - V[0], Ey - V[1]]
+          const U: [number, number] = [(Sx - Ex + V[0] * (1 - Math.sin(pa))) / Math.cos(pa), (Sy - Ey + V[1] * (1 - Math.sin(pa))) / Math.cos(pa)]
+          const at = (ps: number): [number, number] => [M[0] + U[0] * Math.cos(ps) + V[0] * Math.sin(ps), M[1] + U[1] * Math.cos(ps) + V[1] * Math.sin(ps)]
+          // 見える部分が、坂の上側へふくらむこと
+          const mid = at((pa + PI / 2) / 2)
+          if ((mid[0] - (Sx + Ex) / 2) * upx + (mid[1] - (Sy + Ey) / 2) * upy <= 0) continue
+          const pts: [number, number][] = []
+          for (let j = 0; j <= 16; j++) pts.push(at(pa + ((PI / 2 - pa) * j) / 16))
+          // 玉が見える帯
+          const nrm = (j: number): [number, number] => {
+            const a = pts[Math.max(0, j - 1)], c = pts[Math.min(pts.length - 1, j + 1)]
+            const tx = c[0] - a[0], ty = c[1] - a[1], ll = Math.hypot(tx, ty) || 1
+            return [-ty / ll, tx / ll]
+          }
+          const band = [...pts.map((pp, j) => [pp[0] + nrm(j)[0] * pad, pp[1] + nrm(j)[1] * pad] as [number, number]), ...pts.map((pp, j) => [pp[0] - nrm(j)[0] * pad, pp[1] - nrm(j)[1] * pad] as [number, number]).reverse()]
+          // もどりの動き（見えない部分）が、帯の中や帯の近くを通らないこと
+          if (ghostHit(M, U, V, band)) continue
+          // 坂の線：玉の通り道から、玉の半径ぶん下（坂の下側）にずらす
+          const ramp = pts.map((pp) => [pp[0] - upx * (br + 0.7), pp[1] - upy * (br + 0.7)] as [number, number])
+          leg = { M, U, V, band, ramp, pts }
+          break
+        }
+        if (leg) break
+      }
+      if (!leg) return null
+      legs.push(leg)
+    }
+    const dx = P[n][0] - P[n - 1][0]
+    const sj = dx > 0 ? 1 : -1 // 輪 k+2 の上で、玉が進む横の向き（右なら時計回り）
+    const tStart = legs.map((lg) => unit(lg.pts[0], lg.pts[1])), tEnd = legs.map((lg) => unit(lg.pts[lg.pts.length - 2], lg.pts[lg.pts.length - 1]))
+    // 帯の切り口：坂の終わりは角を二等分する線、坂の出だしは角でまっすぐ（玉は出だしで折り返すように動くので、角の向こうへのばすと、もどりが見える）。
+    // 輪とのつなぎ目は、輪の半径の線＝たての線。角で玉が欠けて見えるところは、角の留め具でかくす
+    const capBand = (i: number) => {
+      const lg = legs[i]
+      const mS: [number, number] = [0, 1]
+      const mE: [number, number] = i === n - 1 ? [0, 1] : capDir(tEnd[i], tStart[i + 1])
+      const pts = lg.pts, m = pts.length - 1
+      const nS: [number, number] = [-tStart[i][1], tStart[i][0]], nE: [number, number] = [-tEnd[i][1], tEnd[i][0]]
+      const nrm = (j: number): [number, number] => { const a = pts[Math.max(0, j - 1)], c = pts[Math.min(m, j + 1)], tx = c[0] - a[0], ty = c[1] - a[1], ll = Math.hypot(tx, ty) || 1; return [-ty / ll, tx / ll] }
+      const left = pts.map((pp, j) => [pp[0] + nrm(j)[0] * pad, pp[1] + nrm(j)[1] * pad] as [number, number])
+      const right = pts.map((pp, j) => [pp[0] - nrm(j)[0] * pad, pp[1] - nrm(j)[1] * pad] as [number, number])
+      if (i === 0) {
+        left[0] = meet([pts[0][0] + nS[0] * pad, pts[0][1] + nS[1] * pad], tStart[i], pts[0], mS)
+        right[0] = meet([pts[0][0] - nS[0] * pad, pts[0][1] - nS[1] * pad], tStart[i], pts[0], mS)
+      }
+      left[m] = meet([pts[m][0] + nE[0] * pad, pts[m][1] + nE[1] * pad], tEnd[i], pts[m], mE)
+      right[m] = meet([pts[m][0] - nE[0] * pad, pts[m][1] - nE[1] * pad], tEnd[i], pts[m], mE)
+      return [...left, ...right.reverse()]
+    }
+    legs.forEach((lg, i) => { lg.band = capBand(i) })
+    // 両はしを切りなおした帯で、もう一度たしかめる
+    if (legs.some((lg) => ghostHit(lg.M, lg.U, lg.V, lg.band))) return null
+    return { to: k + 2, aDep: PI, span: n * (PI / 2 - pa), sgn: sj, land: null as number | null, legs }
+  }
   const onPath = new Set(path.map((q) => q.r + "," + q.c))
   // 輪 k の出口 (aOut) から、道の先の輪 j の入口へ投げる弧を探す
   // lane: false で投げる（あいだのマスの上を飛んでいく）、true でだ円のレーン（あいだの道のマスの中だけを通る、描いた線の上を転がる）
@@ -1949,18 +2060,20 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     // 引き寄せる棒：道の先の、同じ行か列にある輪（2〜4 マス先）の軸から棒がのびて、玉を捕まえて引き寄せる
     const grab = GRAB.on && !grabbed && k < path.length - 2 && rnd() < GRAB.chance ? planGrab(path, k, sgn, aIn, rnd, (g) => rodClear(ringRod(g))) : null
     const carrier = grab && carrier0 === "disc" ? "arc" : carrier0 // 棒が取りに来る輪は、塗りの丸にしない（玉の色が変わらないように）
-    let lane = !grab && k < path.length - 2 && rnd() < FLOW.oval ? planToss(k, x, y, aIn, aOut, true) : null
+    // ジグザグの坂（道がまっすぐ下へ続くところ）
+    const zig = ZIGZAG.on && !grab && k < path.length - 2 && rnd() < ZIGZAG.chance ? planZig(k) : null
+    let lane = !grab && !zig && k < path.length - 2 && rnd() < FLOW.oval ? planToss(k, x, y, aIn, aOut, true) : null
     // 谷：まっすぐぬけるマスが 2 つ続くとき、2 マスにまたがる浅い谷（横長のだ円の半分）を転がす。
     // 入るときは輪と同じ速さで、谷の底で 2 倍の速さになり、上ってまた輪の速さにもどる（坂を転がるような緩急）
     // 底が上を向く（山になる）ときは、てっぺんで速くなって不自然なので作らない
     const q1 = path[k + 1], q2 = path[k + 2]
     const sinOut = Math.sin(aOut)
-    const dip = !grab && !lane && k < path.length - 3 && q1.exit === OPPOSITE[q1.enter] && q2.exit === OPPOSITE[q2.enter] && q2.exit === q1.exit && sgn * sinOut > -0.5 && rnd() < FLOW.dip
+    const dip = !grab && !zig && !lane && k < path.length - 3 && q1.exit === OPPOSITE[q1.enter] && q2.exit === OPPOSITE[q2.enter] && q2.exit === q1.exit && sgn * sinOut > -0.5 && rnd() < FLOW.dip
     // キャッチボール：道の先の輪（2〜5 つ先）へ玉を投げる。あいだのマスは道からはずれて、ふつうの模様になる（玉はその上を飛んでいく）。
     // 弧はだ円の一部で、投げる点では今の輪の向きのまま、着く点では着く輪にそった向きで入る（向きはなめらかにつながる）。
     // 遠くへ投げるほど時間がかかり、山なりのときは、てっぺんでゆっくりになる
-    const toss = !grab && !lane && !dip && k < path.length - 2 && rnd() < Math.min(0.9, FLOW.toss * skyNow.toss) ? planToss(k, x, y, aIn, aOut, false, GRAB.on && !grabbed && rnd() < GRAB.air) : null
-    const leave = lane ?? toss ?? grab
+    const toss = !grab && !zig && !lane && !dip && k < path.length - 2 && rnd() < Math.min(0.9, FLOW.toss * skyNow.toss) ? planToss(k, x, y, aIn, aOut, false, GRAB.on && !grabbed && rnd() < GRAB.air) : null
+    const leave = lane ?? toss ?? grab ?? zig
     if (leave) aOut = leave.aDep
     const span = spanOf(sgn, aIn, aOut)
     if (carrier === "ring") d.strokes.push({ t: "C", cx: x + R, cy: y + R, r: R })
@@ -2004,6 +2117,31 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       arcs.push(lane.pts)
       lane.pts.forEach((pp, i) => d.strokes.push({ t: i === 0 ? "M" : "L", x: pp[0], y: pp[1] }))
       d.stars.push(...lane.stars)
+    }
+    if (zig) {
+      // 坂を 1 本ずつ：線を描き、玉は輪を離れた時刻から、坂ごとに順に転がる
+      const dur = PI / 2 - ZIGZAG.start
+      zig.legs.forEach((lg, i) => {
+        lg.ramp.forEach((pp, j) => d.strokes.push({ t: j === 0 ? "M" : "L", x: pp[0], y: pp[1] }))
+        const x0 = Math.min(...lg.band.map((b) => b[0])), x1 = Math.max(...lg.band.map((b) => b[0]))
+        const y0 = Math.min(...lg.band.map((b) => b[1])), y1 = Math.max(...lg.band.map((b) => b[1]))
+        const bw = x1 - x0, bh = y1 - y0
+        const clipPath: Cmd[] = lg.band.map((b, j) => ({ t: j === 0 ? "M" : "L", x: b[0] - x0, y: b[1] - y0 }) as Cmd)
+        clipPath.push({ t: "Z" })
+        d.stars.push({
+          x: x0 + bw / 2, y: y0 + bh / 2, size: Math.max(bw, bh), w: bw, h: bh, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true,
+          clipPath,
+          shuttle: ellipse([lg.M[0] - x0, lg.M[1] - y0], lg.U, lg.V, phi + i * dur - ZIGZAG.start),
+        })
+      })
+      // 角の留め具：坂から坂へ玉を受けわたすところ（玉が欠けて見えるところ）を、玉より上に描いた丸でかくす
+      const pegR = FLOW.dot + ZIGZAG.peg, pb = 2 * pegR + 2
+      zig.legs.slice(1).forEach((lg) => {
+        const fill: Cmd[] = []
+        for (let j = 0; j < 16; j++) fill.push({ t: j === 0 ? "M" : "L", x: pb / 2 + pegR * Math.cos((2 * PI * j) / 16), y: pb / 2 + pegR * Math.sin((2 * PI * j) / 16) })
+        fill.push({ t: "Z" })
+        d.stars.push({ x: lg.pts[0][0], y: lg.pts[0][1], size: pb, fill, stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true })
+      })
     }
     if (grab) {
       grabbed = true
