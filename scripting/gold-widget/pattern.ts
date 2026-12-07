@@ -93,6 +93,8 @@ export type Star = {
   // 2 本の腕を逆向きに回して重ねた先を動く玉（まっすぐの往復や、だ円の放物線のような弧になる）。
   // 回転の角度 φ のとき、位置は (ax,ay) + h1·e^{i(a1+φ)} + h2·e^{i(a2−φ)}（画面の角度：右が 0、時計回りがプラス）
   shuttle?: { ax: number; ay: number; h1: number; a1: number; h2: number; a2: number; period: number; ballR: number; hollow?: boolean; ghost?: number } // hollow: 白抜きの玉 / ghost: 尾の玉（この濃さで、ふちをぬかずに描く）
+  // 腕をつないだ玉：位置 = (ax, ay) + Σ h·e^{i(a + rate·p)}（p = 2π·時刻/period。画面の座標で、角度は x 軸から時計回り）
+  epi?: { ax: number; ay: number; period: number; arms: { h: number; a: number; rate: number }[]; ballR: number; fill: boolean }
   rider?: { cx: number; cy: number; r: number; a0: number; ccw: boolean; period: number; balls: { da: number; r: number; fill: boolean }[] } // レールの玉：(cx,cy) を軸に回る腕の先の玉（a0 は上から時計回りの角度）
 }
 
@@ -539,6 +541,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
         const dl = (2 * PI * k) / tempo.streams
         for (const st of flowStars) {
           if (st.rider) st.rider.balls.push(...st.rider.balls.filter((b) => b.da === 0).map((b) => ({ ...b, da: -dl })))
+          if (st.epi) d.stars.push({ ...st, epi: { ...st.epi, arms: st.epi.arms.map((am) => ({ ...am, a: am.a - am.rate * dl })) } })
           if (st.shuttle) { const ds = (dl * tempo.period) / st.shuttle.period; d.stars.push({ ...st, shuttle: { ...st.shuttle, a1: st.shuttle.a1 - ds, a2: st.shuttle.a2 + ds } }) }
         }
       }
@@ -1199,6 +1202,97 @@ export const BEAD = { inset: 3, r: 1.3 }
 // ease: レーン・キャッチボールで、途中の緩急（いちばん速いとき÷いちばん遅いとき）が大きい形を選びやすくする強さ（0 で気にしない。2 なら比が 2 倍の形は 4 倍選ばれやすい）
 // match: レーン・キャッチボールの両はしで、玉の速さが輪の速さからどれだけちがってよいか（0.15 で ±15%。大きくすると継ぎ目で玉が欠けて見える）
 // bounce: 次の輪へうつる前に、マスの線を角まで往復する割合（角で止まって戻る、緩急のある動き）
+// 輪の上の緩急（ためし中）：chance の割合の輪で、玉の速さを途中で変える。4 分の 1 周の角では途中でゆっくり（slow 倍まで）、
+// 半周・4 分の 3 周では途中で速く（fast 倍まで）。入口と出口は輪と同じ速さなので、つなぎ目では切れない。
+// 腕を 3 本つないだ回転で、円にそわせる（円からのずれが maxErr を超えるときは、ふつうの輪にもどす）
+export const RING_EASE = { on: true, chance: 0.6, slow: 0.5, fast: 1.5, maxErr: 0.35 }
+
+// 輪の上を、速さを変えながら回る玉を、回る腕の組み合わせで作る。うまくいかないときは null
+// 戻り値：c0 = 輪の中心からのずれ（回らない腕）/ arms = 回る腕 / L = 輪の上にいる時間（回転の角度で）
+function easeRing(R: number, aIn: number, sgn: number, span: number, phi: number, sector: Cmd[], margin: number): { c0: [number, number]; arms: { h: number; a: number; rate: number }[]; L: number } | null {
+  const slowFirst = span < 0.75 * PI
+  const profiles: { sg: number; eps: number }[] = []
+  const epsS = 1 - RING_EASE.slow, epsF = RING_EASE.fast - 1
+  for (const k of [1, 0.8, 0.6]) {
+    if (slowFirst) profiles.push({ sg: -1, eps: epsS * k })
+    else profiles.push({ sg: 1, eps: epsF * k })
+  }
+  const sets = [[1, 2, -1], [1, 2, 3]]
+  const poly = sector.filter((c) => c.t === "L" || c.t === "M").map((c: any) => [c.x - R, c.y - R] as [number, number])
+  const inPoly = (px: number, py: number) => {
+    let c = false
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j]
+      if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) c = !c
+    }
+    return c
+  }
+  const segD = (px: number, py: number) => {
+    let m = Infinity
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [ax, ay] = poly[j], [bx, by] = poly[i]
+      const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1
+      const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / l2))
+      m = Math.min(m, Math.hypot(px - ax - t * vx, py - ay - t * vy))
+    }
+    return m
+  }
+  for (const { sg, eps } of profiles) {
+    // 速さ 1 + sg·eps·sin(πs/L)（s: 輪に入ってからの時間）。角度の進みが span になる L
+    const L = span / (1 + (sg * eps * 2) / PI)
+    if (L > 2 * PI - 0.3) continue
+    const ang = (s: number) => aIn + sgn * (s + sg * eps * (L / PI) * (1 - Math.cos((PI * s) / L))) - PI / 2
+    for (const set of sets) {
+      const K = [0, ...set.map((r) => r * sgn)]
+      const n = 2 * K.length
+      const A: number[][] = Array.from({ length: n }, () => new Array(n).fill(0)), b = new Array(n).fill(0)
+      const N = 60
+      for (let j = 0; j <= N; j++) {
+        const sv = (L * j) / N, u = phi + sv, al = ang(sv), w = j === 0 || j === N ? 30 : 1
+        const rx: number[] = [], ry: number[] = []
+        for (const k of K) { const c = Math.cos(k * u), si = Math.sin(k * u); rx.push(c, -si); ry.push(si, c) }
+        for (const [row, y] of [[rx, R * Math.cos(al)], [ry, R * Math.sin(al)]] as [number[], number][])
+          for (let a = 0; a < n; a++) { b[a] += row[a] * y * w * w; for (let c = 0; c < n; c++) A[a][c] += row[a] * row[c] * w * w }
+      }
+      // ガウスの消去法
+      for (let i = 0; i < n; i++) {
+        let pv = i
+        for (let j = i + 1; j < n; j++) if (Math.abs(A[j][i]) > Math.abs(A[pv][i])) pv = j
+        ;[A[i], A[pv]] = [A[pv], A[i]]
+        ;[b[i], b[pv]] = [b[pv], b[i]]
+        for (let j = i + 1; j < n; j++) { const f = A[j][i] / A[i][i]; for (let k = i; k < n; k++) A[j][k] -= f * A[i][k]; b[j] -= f * b[i] }
+      }
+      const xs = new Array(n)
+      for (let i = n - 1; i >= 0; i--) { let sum = b[i]; for (let k = i + 1; k < n; k++) sum -= A[i][k] * xs[k]; xs[i] = sum / A[i][i] }
+      const pos = (u: number): [number, number] => {
+        let px = 0, py = 0
+        K.forEach((k, i) => { const pp = xs[2 * i], q = xs[2 * i + 1]; px += pp * Math.cos(k * u) - q * Math.sin(k * u); py += pp * Math.sin(k * u) + q * Math.cos(k * u) })
+        return [px, py]
+      }
+      // 輪にそっているか（ずれ）と、入口・出口の速さ
+      let err = 0
+      for (let j = 0; j <= 200; j++) { const sv = (L * j) / 200, al = ang(sv), [px, py] = pos(phi + sv); err = Math.max(err, Math.hypot(px - R * Math.cos(al), py - R * Math.sin(al))) }
+      if (err > RING_EASE.maxErr) continue
+      const sp = (u: number) => { const h = 1e-4, a1 = pos(u - h), a2 = pos(u + h); return Math.hypot(a2[0] - a1[0], a2[1] - a1[1]) / (2 * h) / R }
+      if (Math.abs(sp(phi) - 1) > 0.05 || Math.abs(sp(phi + L) - 1) > 0.05) continue
+      // 輪の上にいないあいだに、扇の中（切りぬく形）へもどってこないか
+      let ghost = false
+      for (let j = 1; j < 300 && !ghost; j++) {
+        const sv = L + ((2 * PI - L) * j) / 300, [px, py] = pos(phi + sv)
+        if (inPoly(px, py) || segD(px, py) < margin) {
+          // 出口・入口のすぐそば（まだ扇のふちにいる）はよい
+          const near = Math.min(sv - L, 2 * PI - sv)
+          if (near > 0.25) ghost = true
+        }
+      }
+      if (ghost) continue
+      const arms = K.slice(1).map((k, i) => ({ h: Math.hypot(xs[2 * i + 2], xs[2 * i + 3]), a: Math.atan2(xs[2 * i + 3], xs[2 * i + 2]), rate: k }))
+      return { c0: [xs[0], xs[1]], arms, L }
+    }
+  }
+  return null
+}
+
 // 投げた玉の尾（ためし中）：玉のうしろに、lag 秒ずつ遅れる小さな玉を並べる。size: 本体の玉に対する大きさ / opacity: 濃さ（尾の先ほど小さく・うすく）
 // 速いところでは尾がのびて、遅いところでは縮む。コマは使わない（玉と同じ回転の組み合わせ）
 export const TRAIL = { on: true, lag: 0.35, size: [0.8, 0.62, 0.45], opacity: [0.55, 0.35, 0.2] }
@@ -1585,13 +1679,18 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       sector.push({ t: "L", x: R + RR * Math.sin(a), y: R - RR * Math.cos(a) })
     }
     sector.push({ t: "Z" })
+    // 輪の上の緩急：腕を 3 本つないで、ほぼ円のまま速さを変える（入口と出口は輪と同じ速さ）。
+    // レーン・キャッチボールへ出ていく輪は、出る時刻を先に決めているので、ふつうの輪のまま
+    const eased = RING_EASE.on && !leave && rnd() < RING_EASE.chance ? easeRing(R, aIn, sgn, span, phi, sector, FLOW.dot + 1.1) : null
     d.stars.push({
       x: x + R, y: y + R, size: S, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true,
       clipPath: sector,
-      rider: { cx: R, cy: R, r: R, a0: sgn > 0 ? A : -A, ccw: sgn < 0, period: T, balls: [{ da: 0, r: FLOW.dot, fill: carrier !== "disc" }] },
+      ...(eased
+        ? { epi: { ax: R + eased.c0[0], ay: R + eased.c0[1], period: T, arms: eased.arms, ballR: FLOW.dot, fill: carrier !== "disc" } }
+        : { rider: { cx: R, cy: R, r: R, a0: sgn > 0 ? A : -A, ccw: sgn < 0, period: T, balls: [{ da: 0, r: FLOW.dot, fill: carrier !== "disc" }] } }),
     })
-    // 輪の中に、玉と同じ速さで回る星を置く。星の先がいつも玉を指すので、玉が星を回しているように見える
-    if (carrier !== "disc" && rnd() < FLOW.hub) {
+    // 輪の中に、玉と同じ速さで回る星を置く。星の先がいつも玉を指すので、玉が星を回しているように見える（緩急のある輪には置かない）
+    if (!eased && carrier !== "disc" && rnd() < FLOW.hub) {
       const a0 = sgn > 0 ? A : -A // 玉の角度（左右反転する前の向き。星も同じように反転して回す）
       const star: Star = { x: x + R, y: y + R, size: S, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: sgn > 0 ? 1 : -1, period: T, clip: false, chrome: true }
       if (rnd() < 0.65) star.fill = star8(R, R, R * 0.62, a0)
@@ -1603,7 +1702,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       }
       d.stars.push(star)
     }
-    phi += span
+    phi += eased ? eased.L : span
     if (lane) {
       lane.pts.forEach((pp, i) => d.strokes.push({ t: i === 0 ? "M" : "L", x: pp[0], y: pp[1] }))
       d.stars.push(...lane.stars)

@@ -108,6 +108,66 @@ function shuttleView(sh: NonNullable<Drawing["stars"][number]["shuttle"]>, color
   )
 }
 
+// 腕をつないだ玉（緩急のある輪）：腕を 1 本ずつ入れ子にして、それぞれの速さで回す。
+// 腕 i は、ひとつ外の腕から見て (rate_i − rate_{i−1}) の速さで回る。逆回りが要るときは、左右反転した中で回す（反転の中では、置く位置も左右反転）
+function epiView(e: NonNullable<Drawing["stars"][number]["epi"]>, color: any, bg: any, width: number) {
+  const arms = [...e.arms].sort((a, b) => a.rate - b.rate)
+  const pad = e.ballR + HALO + 2
+  const build = (i: number, flipped: boolean, prevRate: number): any => {
+    const rest = arms.slice(i).reduce((s, a) => s + a.h, 0)
+    const n = 2 * (rest + pad)
+    const box = { width: n, height: n }
+    const am = arms[i]
+    let local = flipped ? -(am.rate - prevRate) : am.rate - prevRate
+    const flip = local < 0
+    if (flip) local = -local
+    const inner = flip ? !flipped : flipped
+    const vx = am.h * Math.cos(am.a), vy = am.h * Math.sin(am.a)
+    const px = n / 2 + (inner ? -vx : vx), py = n / 2 + vy
+    let tip: any
+    if (i === arms.length - 1) {
+      const dot: Cmd[] = [{ t: "C", cx: px, cy: py, r: e.ballR }]
+      const halo: Cmd[] = [{ t: "C", cx: px, cy: py, r: e.ballR + HALO }]
+      tip = e.fill ? (
+        <ZStack frame={box}>
+          <PathShape path={toPath(halo)} fill={bg} frame={box} />
+          <PathShape path={toPath(dot)} fill={color} frame={box} />
+        </ZStack>
+      ) : (
+        <ZStack frame={box}>
+          <PathShape path={toPath(dot)} fill={bg} frame={box} />
+          <PathShape path={toPath(dot)} stroke={line(color, width)} frame={box} />
+        </ZStack>
+      )
+    } else {
+      const next = 2 * (arms.slice(i + 1).reduce((s, a) => s + a.h, 0) + pad)
+      tip = (
+        <ZStack frame={{ width: next, height: next }} position={{ x: px, y: py }}>
+          {build(i + 1, inner, am.rate)}
+        </ZStack>
+      )
+    }
+    const spun = (
+      <ZStack frame={box} clockHandRotationEffect={e.period / local}>
+        {tip}
+      </ZStack>
+    )
+    return flip ? (
+      <ZStack frame={box} scaleEffect={{ x: -1, y: 1 }}>
+        {spun}
+      </ZStack>
+    ) : (
+      spun
+    )
+  }
+  const n0 = 2 * (arms.reduce((s, a) => s + a.h, 0) + pad)
+  return (
+    <ZStack frame={{ width: n0, height: n0 }} position={{ x: e.ax, y: e.ay }}>
+      {build(0, false, 0)}
+    </ZStack>
+  )
+}
+
 const PI = Math.PI
 // 玉のまわりの背景色のふち（塗りの丸の上を通るときも、玉が見えるように）
 const HALO = 1.1
@@ -186,6 +246,7 @@ export function PatternView({ d }: { d: Drawing }) {
                       </ZStack>
                     ) : null}
                     {st.rider ? riderView(st.rider, color, th.panel, st.strokeWidth) : null}
+                    {st.epi ? epiView(st.epi, color, th.panel, st.strokeWidth) : null}
                     {st.shuttle ? shuttleView(st.shuttle, color, th.panel) : null}
                     {st.fill.length ? <PathShape path={toPath(st.fill)} fill={color} frame={box} /> : null}
                     {st.stroke.length ? <PathShape path={toPath(st.stroke)} stroke={line(color, st.strokeWidth, st.dash)} frame={box} /> : null}
