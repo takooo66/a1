@@ -1685,7 +1685,20 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           // もどりの動き（見えない部分）が、帯の中や帯の近くを通らないこと
           if (ghostHit(M, U, V, band)) continue
           // 坂の線：玉の通り道から、玉の半径ぶん下（坂の下側）にずらす
-          const ramp = pts.map((pp) => [pp[0] - upx * (br + 0.7), pp[1] - upy * (br + 0.7)] as [number, number])
+          const ramp0 = pts.map((pp) => [pp[0] - upx * (br + 0.7), pp[1] - upy * (br + 0.7)] as [number, number])
+          // マスの上下の線からはみ出す分は切る（坂の線は玉の通り道より下にずらすので、いちばん下の坂の終わりがマスの外に出る）
+          const yLo = y0, yHi = y0 + S, ramp: [number, number][] = []
+          ramp0.forEach((pp, j) => {
+            const inside = pp[1] >= yLo && pp[1] <= yHi
+            if (j > 0) {
+              const a = ramp0[j - 1], aIn = a[1] >= yLo && a[1] <= yHi
+              if (aIn !== inside) {
+                const yc = (a[1] < yLo) !== (pp[1] < yLo) ? yLo : yHi, t = (yc - a[1]) / (pp[1] - a[1])
+                ramp.push([a[0] + (pp[0] - a[0]) * t, yc])
+              }
+            }
+            if (inside) ramp.push(pp)
+          })
           leg = { M, U, V, band, ramp, pts }
           break
         }
