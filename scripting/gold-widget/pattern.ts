@@ -206,6 +206,18 @@ export const PLANETS = [48, 26, 13]
 // on: false で前の惑星（ふわふわ揺れながら回る）にもどす / ticks: 文字盤の 12 個の点 / seconds: 秒針の惑星
 // offsetHours: 針がずれていたときの直し（時間で。例：9 時間進んでいたら -9）
 export const CLOCK = { on: true, ticks: true, seconds: true, offsetHours: 0 }
+// 花びらの形（ためし中）：rates = 2 本の腕の回る速さ（1 周の間に何回まわるか。マイナスは逆回り）/ h = 腕の長さの比 / big = 2×2 の大きいマスだけ
+// rose4: 4 枚の花びら / rose3: 3 枚 / rose5: 5 枚 / star5: 5 つの角の星（スピログラフ）/ loop6: 6 つの輪をつないだ形
+export const ROSE = {
+  weight: 1.2, bigWeight: 1.2, period: 30,
+  shapes: [
+    { name: "rose4", rates: [3, -1], h: [1, 1] },
+    { name: "rose3", rates: [2, -1], h: [1, 1] },
+    { name: "rose5", rates: [3, -2], h: [1, 1], big: true },
+    { name: "star5", rates: [1, -4], h: [1, 0.45] },
+    { name: "loop6", rates: [1, 7], h: [1, 0.3], big: true },
+  ] as { name: string; rates: number[]; h: number[]; big?: boolean }[],
+}
 export const PERIOD = { sparkle: 12, star8: 15, star6: 20, twoRings: 24, dot: 36, satellite: 30 }
 // チクタク回転（4 本の星）：止まって待つ → ゆっくり回って、ほんの少し行きすぎて戻る、を 1 コマずつの角度で表す（90 度 = 1）
 // 36 コマを TICK 秒で 1 周（となりどうしで少しずらす）。止まっている 16 コマ + 動く 20 コマ
@@ -261,13 +273,13 @@ const BASE_1: W = [
   ["half", 3], ["dot", 2], ["split", 4], ["fill", 1.2], ["triangle", 1],
   ["star8", 1.2], ["star8inv", 0.8], ["star8ring", 0.8], ["star6", 1.2], ["sparkle", 1.2],
   ["twoRings", 1.5], ["discInv", 0.8], ["pendant", 3],
-  ["halve", 3], ["quad", 2],
+  ["halve", 3], ["quad", 2], ["rose", ROSE.weight],
 ]
 const BASE_2H: W = [["pill", 3], ["pillFill", 1.5], ["fill", 1], ["split", 2], ["empty", 3], ["comet", 8], ["catch", 8]]
 const BASE_2V: W = [["fill", 1.5], ["twoRingsV", 2], ["empty", 3], ["pendant", 2.5]]
 // 4 マス分の大きな図形（ほとんどは大きな輪。衛星の点も回る）
 // bigRing: 大きな輪の中に、点線の輪・小さな輪・まん中の星が入れ子になって、それぞれの速さで回る
-const BASE_BIG: W = [["bigRing", 5], ["star8ring", 1], ["twoRings", 0.6]]
+const BASE_BIG: W = [["bigRing", 5], ["star8ring", 1], ["twoRings", 0.6], ["roseBig", ROSE.bigWeight]]
 const BIG_CHANCE = 0.85
 
 // ---- 余白 ----
@@ -290,7 +302,7 @@ export const DIAMOND_MOTION = { slide: { frames: 48, seconds: [11, 13] } }
 // spinMax: 回る図形（星・輪・ふたつの輪・小さな丸）のマスの数の上限。超えたら静かな図形にする
 export const CALM: { overflow: "any" | "quiet"; spinMax: number } = { overflow: "quiet", spinMax: 6 }
 // 回る図形と、動かない静かな図形（blank は星くずも入れない、ほんとうに何もないマス）
-const SPIN: Record<string, number> = { ring: 1, dot: 1, twoRings: 1, star8: 1, star8inv: 1, star8ring: 1, star6: 1, sparkle: 1 }
+const SPIN: Record<string, number> = { rose: 1, ring: 1, dot: 1, twoRings: 1, star8: 1, star8inv: 1, star8ring: 1, star6: 1, sparkle: 1 }
 const QUIET: Record<string, number> = { halve: 1, quad: 1, blank: 1, fill: 1, disc: 1, discInv: 1, quarter: 1, quarterFill: 1, half: 1, triangle: 1, twoRingsV: 1, pill: 1, pillFill: 1 }
 
 // 端のマス：calm が true なら、枠で切れるマスには動くものを置かない（false で前の出方）
@@ -859,6 +871,37 @@ function addShape(d: Drawing, k: string, rot: number, ang: number, x: number, y:
         d.bgStrokes.push({ t: "M", x, y: y + h }, { t: "L", x: x + w, y })
       }
       return
+    case "rose":
+    case "roseBig": {
+      // 花びらの形（バラ曲線・スピログラフ）を線で描き、その上を玉が回る。回る腕 2 本を組み合わせるので、形にぴったりそう。
+      // 花びらの先でゆっくり、まん中を通るときに速くなる（自然な緩急）
+      const pad = FLOW.dot + 3
+      const big = k === "roseBig"
+      const shapes = ROSE.shapes.filter((sh) => big || !sh.big)
+      const sh = shapes[Math.floor(rnd() * shapes.length)]
+      // 2 本の腕の長さの合計が、マスの半分（すき間をのぞく）になるように
+      const scale = (R - pad) / (sh.h[0] + sh.h[1])
+      const tilt = ang * 2 + (rot * PI) / 2
+      // 形を tilt だけ回す（どの腕の角度にも tilt を足す）
+      const arms = sh.rates.map((rate, i) => ({ h: sh.h[i] * scale, a: tilt, rate }))
+      const N = 360
+      for (let j = 0; j <= N; j++) {
+        const pp = (2 * PI * j) / N
+        let px = cx, py = cy
+        for (const am of arms) { px += am.h * Math.cos(am.a + am.rate * pp); py += am.h * Math.sin(am.a + am.rate * pp) }
+        St.push({ t: j === 0 ? "M" : "L", x: px, y: py })
+      }
+      const period = ROSE.period * (big ? 1.5 : 1)
+      const n = big ? 2 : 1 // 大きい形には玉を 2 つ（半周ずらして）
+      for (let b = 0; b < n; b++) {
+        const dl = (2 * PI * b) / n
+        d.stars.push({
+          x: cx, y: cy, size: s, w, h, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true,
+          epi: { ax: w / 2, ay: h / 2, period, arms: arms.map((am) => ({ ...am, a: am.a - am.rate * dl })), ballR: FLOW.dot, fill: true },
+        })
+      }
+      return
+    }
     case "twoRings": {
       // ふたつの輪が、マスの中心のまわりを回る
       const rr = s / 4, c0 = s / 2
