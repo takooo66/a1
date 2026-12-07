@@ -1697,26 +1697,54 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     const dx = P[n][0] - P[n - 1][0]
     const sj = dx > 0 ? 1 : -1 // 輪 k+2 の上で、玉が進む横の向き（右なら時計回り）
     const tStart = legs.map((lg) => unit(lg.pts[0], lg.pts[1])), tEnd = legs.map((lg) => unit(lg.pts[lg.pts.length - 2], lg.pts[lg.pts.length - 1]))
-    // 帯の切り口：坂の終わりは角を二等分する線、坂の出だしは角でまっすぐ（玉は出だしで折り返すように動くので、角の向こうへのばすと、もどりが見える）。
-    // 輪とのつなぎ目は、輪の半径の線＝たての線。角で玉が欠けて見えるところは、角の留め具でかくす
+    // 帯の切り口：輪とのつなぎ目は、輪の半径の線＝たての線。坂と坂の角は、角の留め具の輪にそって丸く切りぬく。
+    // そうすると、受けわたしで玉が切られるところは、どれも留め具の輪の中（玉より上に描いて、かくしてある）に入る
+    const pegR = FLOW.dot + ZIGZAG.peg, cutR = pegR - 0.5
     const capBand = (i: number) => {
-      const lg = legs[i]
-      const mS: [number, number] = [0, 1]
-      const mE: [number, number] = i === n - 1 ? [0, 1] : capDir(tEnd[i], tStart[i + 1])
-      const pts = lg.pts, m = pts.length - 1
-      const nS: [number, number] = [-tStart[i][1], tStart[i][0]], nE: [number, number] = [-tEnd[i][1], tEnd[i][0]]
-      const nrm = (j: number): [number, number] => { const a = pts[Math.max(0, j - 1)], c = pts[Math.min(m, j + 1)], tx = c[0] - a[0], ty = c[1] - a[1], ll = Math.hypot(tx, ty) || 1; return [-ty / ll, tx / ll] }
-      const left = pts.map((pp, j) => [pp[0] + nrm(j)[0] * pad, pp[1] + nrm(j)[1] * pad] as [number, number])
-      const right = pts.map((pp, j) => [pp[0] - nrm(j)[0] * pad, pp[1] - nrm(j)[1] * pad] as [number, number])
+      const lg = legs[i], N = 80
+      const at = (ps: number): [number, number] => [lg.M[0] + lg.U[0] * Math.cos(ps) + lg.V[0] * Math.sin(ps), lg.M[1] + lg.U[1] * Math.cos(ps) + lg.V[1] * Math.sin(ps)]
+      const q: [number, number][] = []
+      for (let j = 0; j <= N; j++) q.push(at(pa + ((PI / 2 - pa) * j) / N))
+      const nrm = (j: number): [number, number] => { const a = q[Math.max(0, j - 1)], c = q[Math.min(N, j + 1)], tx = c[0] - a[0], ty = c[1] - a[1], ll = Math.hypot(tx, ty) || 1; return [-ty / ll, tx / ll] }
+      let left = q.map((pp, j) => [pp[0] + nrm(j)[0] * pad, pp[1] + nrm(j)[1] * pad] as [number, number])
+      let right = q.map((pp, j) => [pp[0] - nrm(j)[0] * pad, pp[1] - nrm(j)[1] * pad] as [number, number])
+      const C0 = q[0], C1 = q[N]
+      // 輪とのつなぎ目：たての線で切る
+      const vcut = (o: [number, number], t: [number, number], c: [number, number]) => meet(o, t, c, [0, 1])
       if (i === 0) {
-        left[0] = meet([pts[0][0] + nS[0] * pad, pts[0][1] + nS[1] * pad], tStart[i], pts[0], mS)
-        right[0] = meet([pts[0][0] - nS[0] * pad, pts[0][1] - nS[1] * pad], tStart[i], pts[0], mS)
+        const t = unit(q[0], q[1]), nn: [number, number] = [-t[1], t[0]]
+        left[0] = vcut([C0[0] + nn[0] * pad, C0[1] + nn[1] * pad], t, C0)
+        right[0] = vcut([C0[0] - nn[0] * pad, C0[1] - nn[1] * pad], t, C0)
       }
-      left[m] = meet([pts[m][0] + nE[0] * pad, pts[m][1] + nE[1] * pad], tEnd[i], pts[m], mE)
-      right[m] = meet([pts[m][0] - nE[0] * pad, pts[m][1] - nE[1] * pad], tEnd[i], pts[m], mE)
-      return [...left, ...right.reverse()]
+      if (i === n - 1) {
+        const t = unit(q[N - 1], q[N]), nn: [number, number] = [-t[1], t[0]]
+        left[N] = vcut([C1[0] + nn[0] * pad, C1[1] + nn[1] * pad], t, C1)
+        right[N] = vcut([C1[0] - nn[0] * pad, C1[1] - nn[1] * pad], t, C1)
+      }
+      // 角のまわり：留め具の輪の中の点を落として、輪にそった弧でつなぐ
+      const far = (pp: [number, number]) => (i === 0 || Math.hypot(pp[0] - C0[0], pp[1] - C0[1]) > cutR) && (i === n - 1 || Math.hypot(pp[0] - C1[0], pp[1] - C1[1]) > cutR)
+      left = left.filter(far)
+      right = right.filter(far)
+      if (left.length < 2 || right.length < 2) return null
+      // a から b へ、中心 c のまわりを、向き dir（c から坂のほう）の側を通って回る弧
+      const arc = (c: [number, number], a: [number, number], b: [number, number], dir: [number, number]) => {
+        const aa = Math.atan2(a[1] - c[1], a[0] - c[0])
+        let da = Math.atan2(b[1] - c[1], b[0] - c[0]) - aa
+        while (da <= -PI) da += 2 * PI
+        while (da > PI) da -= 2 * PI
+        const mid = aa + da / 2
+        if (Math.cos(mid) * dir[0] + Math.sin(mid) * dir[1] < 0) da += da > 0 ? -2 * PI : 2 * PI
+        const out: [number, number][] = []
+        for (let j = 0; j <= 12; j++) out.push([c[0] + cutR * Math.cos(aa + (da * j) / 12), c[1] + cutR * Math.sin(aa + (da * j) / 12)])
+        return out
+      }
+      const startArc = i === 0 ? [] : arc(C0, right[0], left[0], unit(C0, q[N]))
+      const endArc = i === n - 1 ? [] : arc(C1, left[left.length - 1], right[right.length - 1], unit(C1, q[0]))
+      return [...startArc, ...left, ...endArc, ...right.reverse()]
     }
-    legs.forEach((lg, i) => { lg.band = capBand(i) })
+    const bands = legs.map((_, i) => capBand(i))
+    if (bands.some((b) => !b)) return null
+    legs.forEach((lg, i) => { lg.band = bands[i] as [number, number][] })
     // 両はしを切りなおした帯で、もう一度たしかめる
     if (legs.some((lg) => ghostHit(lg.M, lg.U, lg.V, lg.band))) return null
     return { to: k + 2, aDep: PI, span: n * (PI / 2 - pa), sgn: sj, land: null as number | null, legs }
@@ -2135,7 +2163,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
         })
       })
       // 角の留め具：坂から坂へ玉を受けわたすところ（玉が欠けて見えるところ）を、玉より上に描いた小さな輪でかくす
-      const pegR = FLOW.dot + ZIGZAG.peg, pb = 2 * pegR + 2
+      const pegR = FLOW.dot + ZIGZAG.peg, pb = 2 * pegR + 2 // 帯の切りぬき (planZig) と同じ大きさ
       zig.legs.slice(1).forEach((lg) => {
         const fill: Cmd[] = []
         for (let j = 0; j < 16; j++) fill.push({ t: j === 0 ? "M" : "L", x: pb / 2 + pegR * Math.cos((2 * PI * j) / 16), y: pb / 2 + pegR * Math.sin((2 * PI * j) / 16) })
