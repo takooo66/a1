@@ -2134,13 +2134,15 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           shuttle: ellipse([lg.M[0] - x0, lg.M[1] - y0], lg.U, lg.V, phi + i * dur - ZIGZAG.start),
         })
       })
-      // 角の留め具：坂から坂へ玉を受けわたすところ（玉が欠けて見えるところ）を、玉より上に描いた丸でかくす
+      // 角の留め具：坂から坂へ玉を受けわたすところ（玉が欠けて見えるところ）を、玉より上に描いた小さな輪でかくす
       const pegR = FLOW.dot + ZIGZAG.peg, pb = 2 * pegR + 2
       zig.legs.slice(1).forEach((lg) => {
         const fill: Cmd[] = []
         for (let j = 0; j < 16; j++) fill.push({ t: j === 0 ? "M" : "L", x: pb / 2 + pegR * Math.cos((2 * PI * j) / 16), y: pb / 2 + pegR * Math.sin((2 * PI * j) / 16) })
         fill.push({ t: "Z" })
-        d.stars.push({ x: lg.pts[0][0], y: lg.pts[0][1], size: pb, fill, stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true })
+        // 背景の色でぬった丸（玉をかくす）に、坂と同じ細い線のふちをつける（ぬりつぶすと、ごつく見える）
+        d.stars.push({ x: lg.pts[0][0], y: lg.pts[0][1], size: pb, fill, stroke: [], strokeWidth: 0, color: "bg", spin: 1, period: 0, clip: false, chrome: false, still: true })
+        d.stars.push({ x: lg.pts[0][0], y: lg.pts[0][1], size: pb, fill: [], stroke: fill, strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true })
       })
     }
     if (grab) {
