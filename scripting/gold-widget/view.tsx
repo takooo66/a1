@@ -112,7 +112,10 @@ function shuttleView(sh: NonNullable<Drawing["stars"][number]["shuttle"]>, color
 // 腕 i は、ひとつ外の腕から見て (rate_i − rate_{i−1}) の速さで回る。逆回りが要るときは、左右反転した中で回す（反転の中では、置く位置も左右反転）
 function epiView(e: NonNullable<Drawing["stars"][number]["epi"]>, color: any, bg: any, width: number) {
   const arms = [...e.arms].sort((a, b) => a.rate - b.rate)
-  const pad = e.ballR + HALO + 2
+  // upright：最後に、それまでの回転を打ち消す段（長さ 0）を足す。先の形は傾かずに平行に動く
+  if (e.upright) arms.push({ h: 0, a: 0, rate: 0 })
+  const cmax = e.content ? Math.max(0, ...e.content.flatMap((c: any) => [Math.abs(c.x ?? 0), Math.abs(c.y ?? 0), Math.abs(c.cx ?? 0) + (c.r ?? 0), Math.abs(c.cy ?? 0) + (c.r ?? 0)])) : 0
+  const pad = Math.max(e.ballR + HALO, cmax) + 2
   const build = (i: number, flipped: boolean, prevRate: number): any => {
     const rest = arms.slice(i).reduce((s, a) => s + a.h, 0)
     const n = 2 * (rest + pad)
@@ -125,7 +128,17 @@ function epiView(e: NonNullable<Drawing["stars"][number]["epi"]>, color: any, bg
     const vx = am.h * Math.cos(am.a), vy = am.h * Math.sin(am.a)
     const px = n / 2 + (inner ? -vx : vx), py = n / 2 + vy
     let tip: any
-    if (i === arms.length - 1) {
+    if (i === arms.length - 1 && e.content) {
+      // 先の形：反転の中では左右反転して置く
+      const m = (c: any): Cmd => {
+        const fx = (v: number) => px + (inner ? -v : v), fy = (v: number) => py + v
+        if (c.t === "C") return { ...c, cx: fx(c.cx), cy: fy(c.cy) }
+        if (c.t === "Z") return c
+        if (c.t === "Q") return { ...c, x: fx(c.x), y: fy(c.y), cx: fx(c.cx), cy: fy(c.cy) }
+        return { ...c, x: fx(c.x), y: fy(c.y) }
+      }
+      tip = <PathShape path={toPath(e.content.map(m))} fill={color} frame={box} />
+    } else if (i === arms.length - 1) {
       const dot: Cmd[] = [{ t: "C", cx: px, cy: py, r: e.ballR }]
       const halo: Cmd[] = [{ t: "C", cx: px, cy: py, r: e.ballR + HALO }]
       tip = e.fill ? (
@@ -147,7 +160,9 @@ function epiView(e: NonNullable<Drawing["stars"][number]["epi"]>, color: any, bg
         </ZStack>
       )
     }
-    const spun = (
+    const spun = local === 0 ? (
+      <ZStack frame={box}>{tip}</ZStack>
+    ) : (
       <ZStack frame={box} clockHandRotationEffect={e.period / local}>
         {tip}
       </ZStack>
