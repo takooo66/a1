@@ -1209,7 +1209,7 @@ export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], do
 export const TEMPO: Record<string, { streams: number; period: number }> = {
   midnight: { streams: 1, period: 14 },
   dawn: { streams: 1, period: 11 },
-  day: { streams: 2, period: 9 },
+  day: { streams: 1, period: 9 },
   dusk: { streams: 2, period: 10 },
   night: { streams: 1, period: 12 },
 }
