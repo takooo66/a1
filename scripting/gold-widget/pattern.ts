@@ -1304,7 +1304,7 @@ function easeRing(R: number, aIn: number, sgn: number, span: number, phi: number
 // 玉は軸の中に入り、その輪から出てきて、また道を流れる。向きは縦・横・斜め、どれでもよい。棒がのびるあいだ、玉は爪の付け根（四角い頭）の下にかくれている。
 // chance: 輪ごとに選ぶ割合（1 枚に 1 本まで）/ window: 棒が見えている時間の半分（輪の回転の角度で。小さいほど速い）/ lead: 引き寄せるとき、玉が爪の付け根より前に出る量 /
 // reach: 軸までの距離（マスの中心どうしで、マスいくつ分）/ hub: 軸の丸の大きさ（玉に対して）
-export const GRAB = { on: true, chance: 0.06, window: 0.9, lead: 5, reach: [2, 4.5] as [number, number], hub: 2.2 }
+export const GRAB = { on: true, chance: 0.03, window: 0.9, lead: 5, reach: [2, 4.5] as [number, number], hub: 2.2, open: 2, air: 0.4 }
 
 type Grab = { to: number; aDep: number; span: number; sgn: number; land: number; rk: number; ck: number; rj: number; cj: number }
 
@@ -1346,15 +1346,10 @@ function planGrab(path: FlowCell[], k: number, sgn: number, aIn: number, rnd: ()
   return cands[Math.floor(rnd() * cands.length)]
 }
 
-// 引き寄せる棒を描く。玉が軸に入るまでの時間（回転の角度で）を返す
-function addGrab(d: Drawing, g: Grab, OX: number, OY: number, S: number, R: number, uG: number, T: number, late: Star[]): number {
-  const Ckx = OX + g.ck * S + R, Cky = OY + g.rk * S + R, Cjx = OX + g.cj * S + R, Cjy = OY + g.rj * S + R
-  const dl = Math.hypot(Cjx - Ckx, Cjy - Cky)
-  const ux = (Cjx - Ckx) / dl, uy = (Cjy - Cky) / dl // 輪 k → 輪 j の向き
-  const vx = -ux, vy = -uy // 軸 → 玉の向き
-  const Gx = Ckx + R * ux, Gy = Cky + R * uy // 玉をつかむ点（輪 k の上）
-  const Bx = Cjx - R * ux, By = Cjy - R * uy // 軸（輪 j の上）
+// 引き寄せる棒を描く。G: 玉をつかむ点、B: 軸。uG: 玉をつかむ時刻（回転の角度で）。玉が軸に入るまでの時間（つかんでから）を返す
+function addGrab(d: Drawing, Gx: number, Gy: number, Bx: number, By: number, uG: number, T: number, late: Star[]): number {
   const L = Math.hypot(Gx - Bx, Gy - By)
+  const vx = (Gx - Bx) / L, vy = (Gy - By) / L // 軸 → 玉の向き
   const D = GRAB.window
   const A = L / (1 - Math.cos(D)), c = L - A // 爪の付け根の位置 s = c + A·cos(u − uG)（軸からの距離）
   const e = GRAB.lead
@@ -1369,7 +1364,7 @@ function addGrab(d: Drawing, g: Grab, OX: number, OY: number, S: number, R: numb
   const P = (s: number, o: number, ox = half, oy = half): [number, number] => [ox + vx * s - vy * o, oy + vy * s + vx * o]
   const poly = (pts: [number, number][]): Cmd[] => [...pts.map(([px, py], i) => ({ t: i === 0 ? "M" : "L", x: px, y: py }) as Cmd), { t: "Z" }]
   const band = (s0: number, s1: number, wd: number): Cmd[] => poly([P(s0, -wd), P(s1, -wd), P(s1, wd), P(s0, wd)])
-  // 玉：棒と同じ線の上を、s_b = c + A·cos ψ + e·sin ψ で動く（のびるときは爪の付け根の下、引き寄せるときは爪のあいだ）
+  // 玉：棒と同じ線の上を、s_b = c + A·cos ψ + e·sin ψ で動く（のびるときは爪の頭の下、引き寄せるときは刃のあいだ）
   {
     const U = [A * vx, A * vy], V = [e * vx, e * vy]
     const c1x = (U[0] + V[1]) / 2, c1y = (U[1] - V[0]) / 2, c2x = (U[0] - V[1]) / 2, c2y = (U[1] + V[0]) / 2
@@ -1380,29 +1375,42 @@ function addGrab(d: Drawing, g: Grab, OX: number, OY: number, S: number, R: numb
     })
   }
   // 棒と爪：爪の付け根（原点）から軸の向きへ細い棒、付け根にとがった頭、前に 2 枚のとがった刃（先が内側に寄る）
-  // 形は玉の大きさ（2.3）を基準にした数字。塗りは重なると打ち消すので、すべて重ならない多角形にする
+  // 形は玉の大きさ（2.3）を基準にした数字。塗りは重なると打ち消すので、1 つの形の中では重ならない多角形にする
   const kk = br / 2.3
   const rw = Math.max(0.7, d.lineWidth * 0.75) // 棒の太さの半分
   const O = (s: number, o: number): [number, number] => P(s * kk, o * kk, 0, 0)
   const Lbar = (L + hubR + 4) / kk
-  const blade = (m: number): [number, number][] => [O(0.3, 2.3 * m), O(0.3, 2.7 * m), O(2.6, 5.0 * m), O(9.2, 1.3 * m), O(2.0, 2.9 * m)]
-  const content: Cmd[] = [
+  const pl = 9.2 * kk, hw = (5.0 + GRAB.open) * kk
+  const clipPath = band(0, L + pl + 4, hw + 3)
+  // 爪の付け根の動き：腕 2 本を逆向きに回す（rate ±1）。横へのずれ（刃の開き）も同じ 2 本にまとめる
+  const arm = (lat: number, phase: number): { h: number; a: number; rate: number }[] => {
+    // 線の向きの成分：A/2·e^{i(β − uG + p)} + A/2·e^{i(β + uG − p)}
+    // 横（+o）の成分：lat·cos(p − uG + phase) = lat/2·e^{i(θn + phase − uG + p)} + lat/2·e^{i(θn − phase + uG − p)}
+    const thn = Math.atan2(vx, -vy)
+    const z1 = [A / 2 * Math.cos(beta - uG) + lat / 2 * Math.cos(thn + phase - uG), A / 2 * Math.sin(beta - uG) + lat / 2 * Math.sin(thn + phase - uG)]
+    const z2 = [A / 2 * Math.cos(beta + uG) + lat / 2 * Math.cos(thn - phase + uG), A / 2 * Math.sin(beta + uG) + lat / 2 * Math.sin(thn - phase + uG)]
+    return [{ h: Math.hypot(z1[0], z1[1]), a: Math.atan2(z1[1], z1[0]), rate: 1 }, { h: Math.hypot(z2[0], z2[1]), a: Math.atan2(z2[1], z2[0]), rate: -1 }]
+  }
+  const part = (content: Cmd[], lat: number, phase: number) => d.stars.push({
+    x: Bx, y: By, size: box, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true,
+    clipPath,
+    epi: { ax: half + vx * c, ay: half + vy * c, period: T, ballR: 0, fill: true, upright: true, content, arms: arm(lat, phase) },
+  })
+  // 刃の開き：w(ψ) = a·cos(ψ + ph)。のびるあいだは開いていて、つかむ瞬間（ψ = 0）に閉じ、引き寄せるあいだは閉じたまま
+  const ph = PI - D / 2
+  const a0 = (GRAB.open * kk) / (Math.cos(ph - D) - Math.cos(ph))
+  const shift = -a0 * Math.cos(ph) // ψ = 0 で、刃が設計どおりの位置（閉じた形）に来るように
+  // 刃（片方）。うしろの出っぱりは頭の下にかくれて、開いても頭からはなれて見えない
+  const blade = (m: number): Cmd[] => poly([O(-2.6, 1.2 * m), O(-2.6, 2.9 * m), O(2.6, 5.0 * m), O(9.2, 1.3 * m), O(2.0, 2.9 * m), O(0.3, 1.2 * m)])
+  const moved = (cmds: Cmd[], m: number): Cmd[] => cmds.map((q) => (q.t === "M" || q.t === "L" ? { ...q, x: q.x - vy * shift * m, y: q.y + vx * shift * m } : q) as Cmd)
+  part(moved(blade(1), 1), a0, ph)
+  part(moved(blade(-1), -1), -a0, ph)
+  part([
     ...poly([O(-8, -rw / kk), O(-Lbar, -rw / kk), O(-Lbar, rw / kk), O(-8, rw / kk)]), // 棒
     ...poly([O(-6.6, -1.0), O(-8, -1.0), O(-8, 1.0), O(-6.6, 1.0)]), // 首
-    // 頭：のびるあいだの玉（爪の付け根から最大 lead·sin(window) うしろ）をかくす
+    // 頭：のびるあいだの玉（爪の付け根から最大 lead·sin(window) うしろ）と、刃のうしろの出っぱりをかくす
     ...poly([O(0.3, 2.7), O(-4.4, 3.4), O(-6.6, 1.2), O(-6.6, -1.2), O(-4.4, -3.4), O(0.3, -2.7)]),
-    ...poly(blade(1)), // 刃（片方）
-    ...poly(blade(-1)), // 刃（もう片方）
-  ]
-  const pl = 9.2 * kk, hw = 5.0 * kk
-  d.stars.push({
-    x: Bx, y: By, size: box, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true,
-    clipPath: band(0, L + pl + 4, hw + 3),
-    epi: {
-      ax: half + vx * c, ay: half + vy * c, period: T, ballR: 0, fill: true, upright: true, content,
-      arms: [{ h: A / 2, a: beta - uG, rate: 1 }, { h: A / 2, a: beta + uG, rate: -1 }],
-    },
-  })
+  ], 0, 0)
   // 軸：輪 j の上の台（玉が入って、また出てくるところ）。輪 j の玉より上に描くので、最後に足す
   // 形は爪の頭に合わせた、棒の向きにとがった六角形（内側に半径 hubR の丸が入る大きさ）
   const hb = 2 * 1.3 * hubR + 4, hh = hb / 2
@@ -1588,7 +1596,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
   // hops: 落ちたあと、床（着く輪の中心の高さ）ではずむ山（左右の端と高さ）
   type Hop = { xa: number; xb: number; y: number; h: number; cells: [number, number][] }
   const SHIFTS = [0, PI / 8, -PI / 8, PI / 4, -PI / 4, (3 * PI) / 8]
-  const planToss = (k: number, x: number, y: number, aIn: number, aOut0: number, lane = false) => {
+  const planToss = (k: number, x: number, y: number, aIn: number, aOut0: number, lane = false, wantAir = false) => {
     const cands: { w: number; to: number; sgn: number; M: [number, number]; U: [number, number]; V: [number, number]; span: number; pts: [number, number][]; hops: Hop[]; ease: number; gear: number; aDep: number; ring: number; land: number | null }[] = []
     const cross = (a: number[], b: number[]) => a[0] * b[1] - a[1] * b[0]
     const m = 9, pad = FLOW.dot + 1.2
@@ -1759,6 +1767,51 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     for (const c of cands) tot += c.w
     let r = rnd() * tot
     const c = cands.find((cc) => (r -= cc.w) <= 0) ?? cands[0]
+    // 空中でつかむ棒：着く輪のふちから棒がのびて、飛んでいる玉を途中でつかむ。
+    // 玉が棒の刃のあいだへまっすぐ飛びこむ点（玉の進む向きが、軸のほうを向いている点）を選ぶ。つかんだあとの弧は切る
+    type Air = { Gx: number; Gy: number; Bx: number; By: number; psc: number; land: number; sgn: number }
+    let air = null as Air | null
+    if (wantAir && !c.hops.length) {
+      const q = path[c.to]
+      const qx = OX + q.c * S + R, qy = OY + q.r * S + R
+      const idx = new Map(path.map((qq, i) => [qq.r + "," + qq.c, i]))
+      const P = (ps: number): [number, number] => [c.M[0] + c.U[0] * Math.cos(ps) + c.V[0] * Math.sin(ps), c.M[1] + c.U[1] * Math.cos(ps) + c.V[1] * Math.sin(ps)]
+      const opts: Air[] = []
+      for (let f = 0.35; f <= 0.8; f += 0.05) {
+        const psc = c.span * f
+        const [Gx, Gy] = P(psc)
+        const tx = -c.U[0] * Math.sin(psc) + c.V[0] * Math.cos(psc), ty = -c.U[1] * Math.sin(psc) + c.V[1] * Math.cos(psc)
+        const gq = Math.hypot(Gx - qx, Gy - qy)
+        if (gq < R + S * 0.8) continue
+        const Bx = qx + (R * (Gx - qx)) / gq, By = qy + (R * (Gy - qy)) / gq
+        const L = gq - R
+        if (L > GRAB.reach[1] * S) continue
+        // 玉の進む向きと、つかむ点 → 軸の向きのずれが小さいこと（刃のあいだへ飛びこみ、つかんだあとの玉は頭の下にかくれる）
+        const cosA = (tx * (Bx - Gx) + ty * (By - Gy)) / (Math.hypot(tx, ty) * L)
+        if (cosA < Math.cos(0.45)) continue
+        // 棒が通るマス：あいだの道のマスか、着く輪のマスか、道からはずれたマスだけ
+        let ok = true
+        for (let t = 0; t <= 1 && ok; t += 0.02) {
+          const px = Bx + (Gx - Bx) * t, py = By + (Gy - By) * t
+          const i = idx.get(Math.floor((py - OY) / S) + "," + Math.floor((px - OX) / S))
+          if (i !== undefined && !(i > k && i <= c.to)) ok = false
+        }
+        if (!ok) continue
+        const land = Math.atan2(Bx - qx, -(By - qy))
+        const sgns = [c.sgn, -c.sgn].filter((sj) => { const v = spanOf(sj, land, SIDE_ANG[q.exit]); return v > 0.5 && v < 2 * PI - 0.5 })
+        if (!sgns.length) continue
+        opts.push({ Gx, Gy, Bx, By, psc, land, sgn: sgns[0] })
+      }
+      if (opts.length) air = opts[Math.floor(rnd() * opts.length)]
+    }
+    if (air) {
+      // 弧は、つかむ点の少し先までで切る（先は棒の頭の下にかくれる）
+      const n = 40, end = air.psc + 1.5 / Math.max(1e-6, Math.hypot(-c.U[0] * Math.sin(air.psc) + c.V[0] * Math.cos(air.psc), -c.U[1] * Math.sin(air.psc) + c.V[1] * Math.cos(air.psc)))
+      c.pts = Array.from({ length: n + 1 }, (_, i) => {
+        const ps = (end * i) / n
+        return [c.M[0] + c.U[0] * Math.cos(ps) + c.V[0] * Math.sin(ps), c.M[1] + c.U[1] * Math.cos(ps) + c.V[1] * Math.sin(ps)] as [number, number]
+      })
+    }
     const band = bandOf(c.pts)
     const x0 = Math.min(...band.map((b) => b[0])), x1 = Math.max(...band.map((b) => b[0]))
     const y0 = Math.min(...band.map((b) => b[1])), y1 = Math.max(...band.map((b) => b[1]))
@@ -1798,7 +1851,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       ph += PI
     }
     // 投げた玉の尾：同じ弧の上を、少しずつ遅れて走る小さくうすい玉（先に描いて、本体の玉の下にする）
-    if (!lane && TRAIL.on) {
+    if (!lane && !air && TRAIL.on) { // 空中でつかむときは尾をつけない（つかんだあとに尾だけ残るので）
       const tails: Star[] = []
       for (const st of stars)
         TRAIL.size.forEach((k, i) => {
@@ -1807,7 +1860,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
         })
       stars.unshift(...tails.reverse())
     }
-    return { star, stars, span: ph - ph0, sgn: c.sgn, to: c.to, pts: c.pts, aDep: c.aDep, land: c.land }
+    return { star, stars, span: ph - ph0, sgn: c.sgn, to: c.to, pts: c.pts, aDep: c.aDep, land: c.land, gear: c.gear, air }
   }
   let bounced = false
   const skip = new Set<number>()
@@ -1837,7 +1890,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     // キャッチボール：道の先の輪（2〜5 つ先）へ玉を投げる。あいだのマスは道からはずれて、ふつうの模様になる（玉はその上を飛んでいく）。
     // 弧はだ円の一部で、投げる点では今の輪の向きのまま、着く点では着く輪にそった向きで入る（向きはなめらかにつながる）。
     // 遠くへ投げるほど時間がかかり、山なりのときは、てっぺんでゆっくりになる
-    const toss = !grab && !lane && !dip && k < path.length - 2 && rnd() < Math.min(0.9, FLOW.toss * skyNow.toss) ? planToss(k, x, y, aIn, aOut) : null
+    const toss = !grab && !lane && !dip && k < path.length - 2 && rnd() < Math.min(0.9, FLOW.toss * skyNow.toss) ? planToss(k, x, y, aIn, aOut, false, GRAB.on && !grabbed && rnd() < GRAB.air) : null
     const leave = lane ?? toss ?? grab
     if (leave) aOut = leave.aDep
     const span = spanOf(sgn, aIn, aOut)
@@ -1884,12 +1937,25 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     }
     if (grab) {
       grabbed = true
-      grab.span = addGrab(d, grab, OX, OY, S, R, phi, T, late)
+      {
+        const Ckx = OX + grab.ck * S + R, Cky = OY + grab.rk * S + R, Cjx = OX + grab.cj * S + R, Cjy = OY + grab.rj * S + R
+        const dl = Math.hypot(Cjx - Ckx, Cjy - Cky), ux = (Cjx - Ckx) / dl, uy = (Cjy - Cky) / dl
+        grab.span = addGrab(d, Ckx + R * ux, Cky + R * uy, Cjx - R * ux, Cjy - R * uy, phi, T, late)
+      }
       for (let i = k + 1; i < grab.to; i++) if (!reserved.some(([r, c]) => r === path[i].r && c === path[i].c)) freed.push(path[i])
     }
+    if (toss?.air) {
+      // 空中でつかむ：玉をつかむ時刻は、輪を離れてから弧を psc 進んだとき（ゆっくり回す弧は gear 倍の時間）
+      grabbed = true
+      d.stars.push(...toss.stars) // 飛んでいる玉は棒の下に描く（つかんだあとの玉と、玉のまわりの背景色の縁を、爪の頭でかくす）
+      const tc = toss.air.psc * toss.gear
+      toss.span = tc + addGrab(d, toss.air.Gx, toss.air.Gy, toss.air.Bx, toss.air.By, phi + tc, T, late)
+      toss.land = toss.air.land
+      toss.sgn = toss.air.sgn
+    }
     if (toss) {
-      if (STRIKER.on && !cat && rnd() < STRIKER.chance) cat = addStriker(d, path, k, toss.to, reserved, OX, OY, S, x, y, R, sgn, aOut, phi, T, (r, c) => isFree(r, c) && !onPath.has(r + "," + c))
-      d.stars.push(...toss.stars)
+      if (STRIKER.on && !toss.air && !cat && rnd() < STRIKER.chance) cat = addStriker(d, path, k, toss.to, reserved, OX, OY, S, x, y, R, sgn, aOut, phi, T, (r, c) => isFree(r, c) && !onPath.has(r + "," + c))
+      if (!toss.air) d.stars.push(...toss.stars)
       // 星を置いたマスは、模様にもどさず空けておく
       for (let i = k + 1; i < toss.to; i++) if (!reserved.some(([r, c]) => r === path[i].r && c === path[i].c)) freed.push(path[i])
     }
