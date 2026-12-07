@@ -545,6 +545,12 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
           if (st.shuttle) { const ds = (dl * tempo.period) / st.shuttle.period; d.stars.push({ ...st, shuttle: { ...st.shuttle, a1: st.shuttle.a1 - ds, a2: st.shuttle.a2 + ds } }) }
         }
       }
+      // はじく振り子のマス：ほかの図形を置かない
+      if (fl.cat) {
+        const [cr, cc] = fl.cat
+        used[cr][cc] = true
+        d.grid.push({ t: "R", x: OX + cc * S, y: OY + cr * S, w: S, h: S })
+      }
       const freed = new Set(fl.freed)
       for (const p of path) {
         if (freed.has(p)) continue // 玉が上を飛んでいくマスは、ふつうの模様にする
@@ -1293,6 +1299,57 @@ function easeRing(R: number, aIn: number, sgn: number, span: number, phi: number
   return null
 }
 
+// はじく振り子（ためし中）：キャッチボールで玉が輪を離れる瞬間に、となりのマスで回る腕の先の小さな星が、うしろから追いついて玉をはじき出す。
+// 腕は輪と同じ長さで、輪と同じ速さでずっと回っている（歯車のように、ふれる点で玉と同じ向き・同じ速さになる）。chance: 置ける場所があるときに置く割合（1 枚に 1 つまで）
+export const STRIKER = { on: true, chance: 1, tip: 0.11, hub: 0.07 }
+
+// はじく振り子を置く。置けたらそのマス（行・列）を返す
+function addStriker(
+  d: Drawing, path: FlowCell[], k: number, to: number, reserved: [number, number][], OX: number, OY: number, S: number,
+  x: number, y: number, R: number, sgn: number, aDep: number, uDep: number, T: number, offPath: (r: number, c: number) => boolean,
+): [number, number] | null {
+  const tipR = S * STRIKER.tip, gap = FLOW.dot + tipR * 0.6 + 0.8
+  // 玉が離れる点 D と、そのときの向き t（輪の上で）、輪の外向き m
+  const Dx = x + R + R * Math.sin(aDep), Dy = y + R - R * Math.cos(aDep)
+  const tx = sgn * Math.cos(aDep), ty = sgn * Math.sin(aDep)
+  const mx = Math.sin(aDep), my = -Math.cos(aDep)
+  // 星の先：玉のすぐうしろ。軸 P は、そこから輪の外向きに R
+  const cx0 = Dx - tx * gap, cy0 = Dy - ty * gap
+  const Px = cx0 + R * mx, Py = cy0 + R * my
+  const c = Math.floor((Px - OX) / S), r = Math.floor((Py - OY) / S)
+  // 置くマスは、玉が上を飛びこえるマスか、道からはずれた空きマスで、はずむ星のマスでないこと。軸がマスのまん中近くにあること
+  let skipped = false
+  for (let i = k + 1; i < to; i++) if (path[i].r === r && path[i].c === c) skipped = true
+  if (!(skipped || offPath(r, c)) || reserved.some(([rr, cc]) => rr === r && cc === c)) return null
+  if (Math.hypot(Px - (OX + c * S + S / 2), Py - (OY + r * S + S / 2)) > S * 0.2) return null
+  // ふれる瞬間の腕の角度 thc。そこで玉と同じ向きに動くように、回る向き s を決める
+  const thc = Math.atan2(-my, -mx)
+  const s = -Math.sin(thc) * tx + Math.cos(thc) * ty > 0 ? 1 : -1 // 1 で時計回り
+  const th0 = thc - s * uDep // 時刻 0 での腕の角度
+  const half = R + tipR + 2, box = 2 * half
+  const loc = s > 0 ? th0 : PI - th0 // 左右反転した中では、角度も反転して描く
+  const ex = Math.cos(loc), ey = Math.sin(loc)
+  const hubR = S * STRIKER.hub
+  const tipX = half + ex * (R - tipR * 0.2), tipY = half + ey * (R - tipR * 0.2)
+  // 腕（細い線）と、先の小さな 4 本の星（腕の向きにそろえる）
+  const arm: Cmd[] = [{ t: "M", x: half + ex * hubR, y: half + ey * hubR }, { t: "L", x: tipX - ex * tipR * 0.6, y: tipY - ey * tipR * 0.6 }]
+  // マスで切る。輪のある側だけ、はじく星が見えるように少し広げる
+  const e = tipR * 1.3 + gap + 2
+  const cl = OX + c * S - (-mx < -0.3 ? e : 0), cr = OX + c * S + S + (-mx > 0.3 ? e : 0)
+  const ct = OY + r * S - (-my < -0.3 ? e : 0), cb = OY + r * S + S + (-my > 0.3 ? e : 0)
+  const bx0 = Px - half, by0 = Py - half
+  const clipPath: Cmd[] = [
+    { t: "M", x: cl - bx0, y: ct - by0 }, { t: "L", x: cr - bx0, y: ct - by0 }, { t: "L", x: cr - bx0, y: cb - by0 }, { t: "L", x: cl - bx0, y: cb - by0 }, { t: "Z" },
+  ]
+  d.stars.push({
+    x: Px, y: Py, size: box, fill: sparkle(tipX, tipY, tipR * 1.3, loc + PI / 2), stroke: arm, strokeWidth: d.lineWidth, color: "ink",
+    spin: s as 1 | -1, period: T, clip: false, chrome: true, clipPath,
+  })
+  // 軸：小さな輪（止まっている）
+  d.strokes.push({ t: "C", cx: Px, cy: Py, r: hubR })
+  return [r, c]
+}
+
 // 投げた玉の尾（ためし中）：玉のうしろに、lag 秒ずつ遅れる小さな玉を並べる。size: 本体の玉に対する大きさ / opacity: 濃さ（尾の先ほど小さく・うすく）
 // 速いところでは尾がのびて、遅いところでは縮む。コマは使わない（玉と同じ回転の組み合わせ）
 export const TRAIL = { on: true, lag: 0.35, size: [0.8, 0.62, 0.45], opacity: [0.55, 0.35, 0.2] }
@@ -1362,7 +1419,8 @@ function findFlow(
 // 道からはずれたマス（キャッチボールで玉が飛びこえるマス）を返す。そこには、ふつうの模様を置く
 // isFree: 道の外で、まだ何も置いていないマス
 // T: 玉が輪を 1 周する秒数（時間帯で変える）
-function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number, isFree: (r: number, c: number) => boolean = () => false, T = FLOW.period): { freed: FlowCell[]; reserved: [number, number][] } {
+function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number, isFree: (r: number, c: number) => boolean = () => false, T = FLOW.period): { freed: FlowCell[]; reserved: [number, number][]; cat: [number, number] | null } {
+  let cat: [number, number] | null = null
   const R = S / 2
   const pick = (list: W): string => {
     let total = 0
@@ -1708,6 +1766,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       d.stars.push(...lane.stars)
     }
     if (toss) {
+      if (STRIKER.on && !cat && rnd() < STRIKER.chance) cat = addStriker(d, path, k, toss.to, reserved, OX, OY, S, x, y, R, sgn, aOut, phi, T, (r, c) => isFree(r, c) && !onPath.has(r + "," + c))
       d.stars.push(...toss.stars)
       // 星を置いたマスは、模様にもどさず空けておく
       for (let i = k + 1; i < toss.to; i++) if (!reserved.some(([r, c]) => r === path[i].r && c === path[i].c)) freed.push(path[i])
@@ -1765,7 +1824,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       bounced = true
     }
   })
-  return { freed, reserved }
+  return { freed, reserved, cat }
 }
 
 // ---- 円の上の点の連動（模様そのものが機構になる） ----
