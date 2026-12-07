@@ -65,7 +65,6 @@ export type Cmd =
 // 動く図形 1 つ（星・ふたつの輪・小さな丸・輪の上の点・線）。cmds は (0,0)〜(w,h) の中で描く
 // w・h がなければ size×size
 export type Star = {
-  layer?: "back" // 奥の層（うすく、ほかの図形の下に描く）
   x: number // 中心
   y: number
   size: number
@@ -238,8 +237,6 @@ export type Drawing = {
   fills: Cmd[] // 金で塗る
   strokes: Cmd[] // 金の線
   bgStrokes: Cmd[] // 背景色の線（塗りの上に抜きの線を引く）
-  back?: Cmd[] // 奥の層の線（うすく、ほかの図形の下に描く。交差する 2 本目の道）
-  casing?: Cmd[] // 手前の道の線のまわりの、背景色の太いふち（奥の層の線と玉が、その下をくぐって見える）
   grid: Cmd[] // マスの枠
   stars: Star[]
   orbits: Orbit[] // 点が回る円（模様の輪・半円・四分円など）。あとで点の位置をそろえる
@@ -466,7 +463,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
   const d: Drawing = {
     theme: th, width, height,
     panel: panelPath(P.x, P.y, P.w, P.h, P.n),
-    fills: [], strokes: [], bgStrokes: [], back: [], casing: [], grid: [], stars: [], stardust: 0, comets: 0, catches: 0, orbits: [],
+    fills: [], strokes: [], bgStrokes: [], grid: [], stars: [], stardust: 0, comets: 0, catches: 0, orbits: [],
     lineWidth: 1,
     wind: windLevel(env.wind),
     windLean: 0,
@@ -535,26 +532,7 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       const tempo0 = TEMPO[th.name] ?? { streams: 1, period: FLOW.period }
       const tempo = { ...tempo0, period: tempo0.period * skyNow.tempo }
       const first = d.stars.length
-      const rings = new Map<string, RingInfo>()
-      const fl = addFlow(d, path, OX, OY, S, rnd, ok, tempo.period, { rings })
-      // 奥の道：もう 1 枚奥にある、少し小さいマス目（LAYER.scale 倍）の上を、上の枠から下の枠へ、左右に曲がりながら下りる道。
-      // 奥の層なので、手前の図形の下をくぐってよい（手前のマスはふさがない）。輪が小さいぶん、玉も少しゆっくり進む
-      if (CROSS.on && rnd() < CROSS.chance) {
-        const n2 = Math.max(3, Math.round(P.h / (S * LAYER.scale)))
-        const S2 = P.h / n2
-        const C2 = Math.floor(P.w / S2)
-        const OX2 = P.x + (P.w - C2 * S2) / 2, OY2 = P.y - S2 / 2 // 上下のはしの段は、枠をまたぐ
-        const cells = backPath(n2 + 1, C2, rnd)
-        if (cells) {
-          const s0 = d.strokes.length, st0 = d.stars.length
-          addFlow(d, cells, OX2, OY2, S2, rnd, () => false, tempo.period, { plain: true, back: true })
-          d.back!.push(...d.strokes.splice(s0))
-          for (const st of d.stars.slice(st0)) {
-            st.layer = "back"
-            if (st.rider) for (const b of st.rider.balls) b.r *= LAYER.ball
-          }
-        }
-      }
+      const fl = addFlow(d, path, OX, OY, S, rnd, ok, tempo.period)
       // 時間帯で玉の数を変える：同じ道に、半周（2 つなら）ずらした玉の流れをもう 1 本重ねる
       const flowStars = d.stars.slice(first)
       for (let k = 1; k < tempo.streams; k++) {
@@ -1235,51 +1213,6 @@ export const TEMPO: Record<string, { streams: number; period: number }> = {
 
 type FlowCell = { r: number; c: number; enter: Side; exit: Side }
 
-// 奥の道（ためし中）：on: false で出さない / chance: 出す割合
-export const CROSS = { on: true, chance: 1 }
-// 層：奥の道は奥の層にして、うすく（backOpacity）、ほかの図形の下に描く。
-// 手前の線のまわりを背景色の太いふち（casing。奥の玉より太く）でぬくので、奥の道の線と玉が、手前の道や図形の下をくぐって見える
-// 遠近感：奥のマス目は手前の scale 倍。玉は ball 倍、線は line 倍の太さ。道の長さは、段の数 + extra（最小〜最大）。turn: 横へ曲がりやすさ（下へ進むのを 1 として）
-export const LAYER = { backOpacity: 0.45, casing: 2 * (2.3 * 0.7 + 1.5), scale: 0.75, ball: 0.7, line: 0.7, extra: [2, 6] as [number, number], turn: 0.7 }
-
-// 奥の道：0 段目の上から入り、下・左・右へ進んで、いちばん下の段から下へぬける道（同じマスは通らない）。
-// 横へは 2 マスまで続けてよく、上下のはしの段（枠をまたぐ段）では横へ進まない。長さは段の数 + LAYER.extra くらい
-function backPath(ROWS: number, COLS: number, rnd: () => number): FlowCell[] | null {
-  if (COLS < 1 || ROWS < 3) return null
-  const [lo, hi] = [ROWS + LAYER.extra[0], ROWS + LAYER.extra[1]]
-  for (let tries = 0; tries < 200; tries++) {
-    const seen = new Set<string>()
-    let r = 0, c = Math.floor(rnd() * COLS), enter: Side = "T", side = 0
-    const cells: FlowCell[] = []
-    let ok = true
-    while (true) {
-      seen.add(r + "," + c)
-      const opts: Side[] = []
-      if (r === ROWS - 1) opts.push("B")
-      else {
-        opts.push("B")
-        if (r > 0 && side < 2) {
-          if (c > 0 && !seen.has(r + "," + (c - 1))) opts.push("L")
-          if (c < COLS - 1 && !seen.has(r + "," + (c + 1))) opts.push("R")
-        }
-      }
-      // 横へ曲がりやすく（道を長くする）
-      const w = opts.map((o) => (o === "B" ? 1 : LAYER.turn))
-      let x = rnd() * w.reduce((s2, v) => s2 + v, 0), exit = opts[0]
-      for (let i = 0; i < opts.length; i++) if ((x -= w[i]) <= 0) { exit = opts[i]; break }
-      cells.push({ r, c, enter, exit })
-      if (exit === "B" && r === ROWS - 1) break
-      const [dr, dc] = SIDE_STEP[exit]
-      r += dr; c += dc
-      side = exit === "B" ? 0 : side + 1
-      enter = OPPOSITE[exit]
-      if (cells.length > hi) { ok = false; break }
-    }
-    if (ok && cells.length >= lo && cells.length <= hi) return cells
-  }
-  return null
-}
-
 function findFlow(
   ROWS: number, COLS: number,
   ok: (r: number, c: number) => boolean, outside: (r: number, c: number) => boolean, rnd: () => number,
@@ -1332,11 +1265,7 @@ function findFlow(
 // 道からはずれたマス（キャッチボールで玉が飛びこえるマス）を返す。そこには、ふつうの模様を置く
 // isFree: 道の外で、まだ何も置いていないマス
 // T: 玉が輪を 1 周する秒数（時間帯で変える）
-// opts（2 本目の交差する道に使う）：plain = 輪だけ（レーン・キャッチボール・谷・往復なし）/ sgn0・phi0 = 最初の輪の向きと、玉が入る時刻 /
-//   shared = 1 本目と共有するマス（輪の形と星は 1 本目のものを使う）/ rings = 玉が輪の上を回ったマスの記録（交差の場所とタイミングを決めるのに使う）
-type RingInfo = { sgn: number; aIn: number; span: number; phi: number; carrier: string }
-type FlowOpts = { plain?: boolean; back?: boolean; sgn0?: number; phi0?: number; shared?: Set<string>; rings?: Map<string, RingInfo> }
-function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number, isFree: (r: number, c: number) => boolean = () => false, T = FLOW.period, opts: FlowOpts = {}): { freed: FlowCell[]; reserved: [number, number][] } {
+function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number, isFree: (r: number, c: number) => boolean = () => false, T = FLOW.period): { freed: FlowCell[]; reserved: [number, number][] } {
   const R = S / 2
   const pick = (list: W): string => {
     let total = 0
@@ -1348,8 +1277,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
   // 辺のまん中の、輪の中心から見た角度（上から時計回り）
   const SIDE_ANG: Record<Side, number> = { T: 0, R: PI / 2, B: PI, L: (3 * PI) / 2 }
   let sgn = rnd() < 0.5 ? 1 : -1 // 1 で時計回り
-  if (opts.sgn0) sgn = opts.sgn0
-  let phi = opts.phi0 ?? 0 // この輪に玉が入る時刻（回転の角度で）
+  let phi = 0 // この輪に玉が入る時刻（回転の角度で）
   // a から beta の向きへ len まで行って戻る（a で速く、端でゆっくり）。時刻 phi0 に a を出る
   const line = (ax: number, ay: number, beta: number, len: number, phi0: number) =>
     ({ ax, ay, h1: len / 2, a1: beta - PI / 2 - phi0, h2: len / 2, a2: beta + PI / 2 + phi0, period: T, ballR: FLOW.dot })
@@ -1613,31 +1541,27 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     const aIn = landAt.get(k) ?? SIDE_ANG[p.enter]
     let aOut = SIDE_ANG[p.exit]
     // 玉をのせる形：玉が通る弧だけ（arc）/ マスいっぱいの輪（ring）/ 塗りの丸（disc。玉は背景色になる）
-    const carrier = opts.back ? (pick(FLOW.carriers), "arc") : pick(FLOW.carriers) // 奥の層は弧だけ（塗りの丸や輪は手前の図形とまぎれるので）
+    const carrier = pick(FLOW.carriers)
     // この輪から先の進み方を先に決める（レーン・キャッチボールは、輪の上で離れる点がずれることがあるので）
     // だ円のレーン：道の 2〜3 つ先の輪まで、あいだの道のマスの中を通るだ円の弧を線で描いて、その上を転がす。
     // 円とちがう曲がり方（平たいアーチ・かたむいた S・大きな回りこみ）になり、曲がりのきついところでゆっくり、ゆるいところで速くなる
-    const plain = !!opts.plain
-    const shared = !!opts.shared?.has(p.r + "," + p.c)
-    let lane = !plain && k < path.length - 2 && rnd() < FLOW.oval ? planToss(k, x, y, aIn, aOut, true) : null
+    let lane = k < path.length - 2 && rnd() < FLOW.oval ? planToss(k, x, y, aIn, aOut, true) : null
     // 谷：まっすぐぬけるマスが 2 つ続くとき、2 マスにまたがる浅い谷（横長のだ円の半分）を転がす。
     // 入るときは輪と同じ速さで、谷の底で 2 倍の速さになり、上ってまた輪の速さにもどる（坂を転がるような緩急）
     // 底が上を向く（山になる）ときは、てっぺんで速くなって不自然なので作らない
     const q1 = path[k + 1], q2 = path[k + 2]
     const sinOut = Math.sin(aOut)
-    const dip = !plain && !lane && k < path.length - 3 && q1.exit === OPPOSITE[q1.enter] && q2.exit === OPPOSITE[q2.enter] && q2.exit === q1.exit && sgn * sinOut > -0.5 && rnd() < FLOW.dip
+    const dip = !lane && k < path.length - 3 && q1.exit === OPPOSITE[q1.enter] && q2.exit === OPPOSITE[q2.enter] && q2.exit === q1.exit && sgn * sinOut > -0.5 && rnd() < FLOW.dip
     // キャッチボール：道の先の輪（2〜5 つ先）へ玉を投げる。あいだのマスは道からはずれて、ふつうの模様になる（玉はその上を飛んでいく）。
     // 弧はだ円の一部で、投げる点では今の輪の向きのまま、着く点では着く輪にそった向きで入る（向きはなめらかにつながる）。
     // 遠くへ投げるほど時間がかかり、山なりのときは、てっぺんでゆっくりになる
-    const toss = !plain && !lane && !dip && k < path.length - 2 && rnd() < Math.min(0.9, FLOW.toss * skyNow.toss) ? planToss(k, x, y, aIn, aOut) : null
+    const toss = !lane && !dip && k < path.length - 2 && rnd() < Math.min(0.9, FLOW.toss * skyNow.toss) ? planToss(k, x, y, aIn, aOut) : null
     const leave = lane ?? toss
     if (leave) aOut = leave.aDep
     const span = spanOf(sgn, aIn, aOut)
-    if (shared) d.strokes.push(...arc(x + R, y + R, R, aIn - PI / 2, sgn * span)) // 交差するマス：1 本目の形の上に、通る弧だけ足す
-    else if (carrier === "ring") d.strokes.push({ t: "C", cx: x + R, cy: y + R, r: R })
+    if (carrier === "ring") d.strokes.push({ t: "C", cx: x + R, cy: y + R, r: R })
     else if (carrier === "disc") d.fills.push({ t: "C", cx: x + R, cy: y + R, r: R })
     else d.strokes.push(...arc(x + R, y + R, R, aIn - PI / 2, sgn * span))
-    opts.rings?.set(p.r + "," + p.c, { sgn, aIn, span, phi, carrier })
     const A = aIn - sgn * phi // 時刻 0 での玉の角度
     // 通る弧だけが見えるように、扇の形で切る（マスの中の座標）
     const sector: Cmd[] = [{ t: "M", x: R, y: R }]
@@ -1651,10 +1575,10 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     d.stars.push({
       x: x + R, y: y + R, size: S, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true,
       clipPath: sector,
-      rider: { cx: R, cy: R, r: R, a0: sgn > 0 ? A : -A, ccw: sgn < 0, period: T, balls: [{ da: 0, r: FLOW.dot, fill: shared || carrier !== "disc" }] },
+      rider: { cx: R, cy: R, r: R, a0: sgn > 0 ? A : -A, ccw: sgn < 0, period: T, balls: [{ da: 0, r: FLOW.dot, fill: carrier !== "disc" }] },
     })
     // 輪の中に、玉と同じ速さで回る星を置く。星の先がいつも玉を指すので、玉が星を回しているように見える
-    if (!shared && !opts.back && carrier !== "disc" && rnd() < FLOW.hub) {
+    if (carrier !== "disc" && rnd() < FLOW.hub) {
       const a0 = sgn > 0 ? A : -A // 玉の角度（左右反転する前の向き。星も同じように反転して回す）
       const star: Star = { x: x + R, y: y + R, size: S, fill: [], stroke: [], strokeWidth: 0, color: "ink", spin: sgn > 0 ? 1 : -1, period: T, clip: false, chrome: true }
       if (rnd() < 0.65) star.fill = star8(R, R, R * 0.62, a0)
@@ -1713,7 +1637,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       return
     }
     // ときどき、次の輪へうつる前に、マスの線（四角の辺）を角まで上って、止まって、戻ってくる（坂を上って戻るような緩急）
-    if (!plain && k < path.length - 1 && rnd() < Math.min(0.9, FLOW.bounce * skyNow.bounce)) {
+    if (k < path.length - 1 && rnd() < Math.min(0.9, FLOW.bounce * skyNow.bounce)) {
       const ax = x + R + R * Math.sin(aOut), ay = y + R - R * Math.cos(aOut) // 接点（辺のまん中）
       const ux = sgn * Math.cos(aOut), uy = sgn * Math.sin(aOut) // 玉が進んでいる向き（辺にそって角へ）
       const pad = FLOW.dot + 1.2
