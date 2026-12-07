@@ -1423,6 +1423,11 @@ function addGrab(d: Drawing, Gx: number, Gy: number, Bx: number, By: number, uG:
 
 // はじく振り子（ためし中）：キャッチボールで玉が輪を離れる瞬間に、となりのマスで回る腕の先の小さな星が、うしろから追いついて玉をはじき出す。
 // 腕は輪と同じ長さで、輪と同じ速さでずっと回っている（歯車のように、ふれる点で玉と同じ向き・同じ速さになる）。chance: 置ける場所があるときに置く割合（1 枚に 1 つまで）
+// 曲がった床（スロープ、ためし中）：キャッチボールで、着く輪に横から入り、そこで玉が上へ進むとき、手前のマスにお椀の形の床を置く。
+// 玉は床に少し角度をつけて着いて、滑り下り、曲がった壁を上って輪に入る。weight: 選ばれやすさ（ふつうの弧に対して）/ travel: 床の上を進む角度（π/2 で床の底から）/
+// hit: 床にぶつかる角度（床にそった向きから、床の中へ）
+export const SLOPE = { on: true, weight: 1, travel: [PI / 2 + 0.7, PI / 2 + 0.45, PI / 2 + 0.2], hit: [0.35, 0.6] }
+
 export const STRIKER = { on: true, chance: 1, tip: 0.11, hub: 0.07 }
 
 // はじく振り子を置く。置けたらそのマス（行・列）を返す
@@ -1617,9 +1622,10 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
   }
   // hops: 落ちたあと、床（着く輪の中心の高さ）ではずむ山（左右の端と高さ）
   type Hop = { xa: number; xb: number; y: number; h: number; cells: [number, number][] }
+  type Bowl = { cx: number; cy: number; aL: number; sb: number; travel: number; cell: [number, number] }
   const SHIFTS = [0, PI / 8, -PI / 8, PI / 4, -PI / 4, (3 * PI) / 8]
   const planToss = (k: number, x: number, y: number, aIn: number, aOut0: number, lane = false, wantAir = false) => {
-    const cands: { w: number; to: number; sgn: number; M: [number, number]; U: [number, number]; V: [number, number]; span: number; pts: [number, number][]; hops: Hop[]; ease: number; gear: number; aDep: number; ring: number; land: number | null }[] = []
+    const cands: { w: number; to: number; sgn: number; M: [number, number]; U: [number, number]; V: [number, number]; span: number; pts: [number, number][]; hops: Hop[]; ease: number; gear: number; aDep: number; ring: number; land: number | null; bowl: Bowl | null }[] = []
     const cross = (a: number[], b: number[]) => a[0] * b[1] - a[1] * b[0]
     const m = 9, pad = FLOW.dot + 1.2
     // 弧にそった細い帯（玉が弧の上にいるときだけ見えるように、これで切る）
@@ -1666,13 +1672,29 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       const B0: [number, number] = [qx + R * Math.sin(aIn), qy - R * Math.cos(aIn)]
       for (const sj of [1, -1]) {
         const vB0 = [sj * Math.cos(aIn), sj * Math.sin(aIn)] // 着く輪の上で玉が進む向き
-        const targets: { B: [number, number]; vB: number[]; hops: Hop[]; land: number | null }[] = []
+        const targets: { B: [number, number]; vB: number[]; hops: Hop[]; land: number | null; bowl?: Bowl }[] = []
         // 着く点も、辺のまん中から輪の上でずらしてよい（着いたあと、その輪の出口まで回れること）
         for (const eB of SHIFTS) {
           const aL = aIn + sj * eB
           const rest = spanOf(sj, aL, SIDE_ANG[q.exit])
           if (rest < 0.3 || rest > 2 * PI - 0.3) continue
           targets.push({ B: [qx + R * Math.sin(aL), qy - R * Math.cos(aL)], vB: [sj * Math.cos(aL), sj * Math.sin(aL)], hops: [], land: aL })
+        }
+        // 曲がった床（スロープ）：着く輪に横から入り、そこで玉が上へ進むときは、手前のマスにお椀の形の床を置く。
+        // 玉は床に着いて、床を滑り下り、曲がった壁を上って、そのまま輪のふちに入る（床の円と輪は、入る点でふれ合う）
+        if (!lane && SLOPE.on && Math.abs(Math.sin(aIn)) > 0.99 && vB0[1] < -0.5) {
+          const cx = qx + 2 * R * Math.sin(aIn), cy = qy - 2 * R * Math.cos(aIn) // 手前のマスの中心（お椀の円の中心）
+          const aE = aIn + PI // お椀の上で、輪に入る点の角度
+          const sb = -sj // ふれ合う円の上では、回る向きが逆
+          // 落ちてくる弧（下へ曲がる）は、上へ曲がる床に接するように着くと、着く直前に床の下を通ってしまう。
+          // なので、床に少し角度をつけてぶつかるように着き（SLOPE.hit）、そこから床にそって滑る
+          for (const travel of SLOPE.travel)
+            for (const hit of SLOPE.hit) {
+              const aL = aE - sb * travel
+              const tx = sb * Math.cos(aL), ty = sb * Math.sin(aL), nx = Math.sin(aL), ny = -Math.cos(aL) // 床にそった向きと、床の外向き
+              targets.push({ B: [cx + R * nx, cy + R * ny], vB: [tx * Math.cos(hit) + nx * Math.sin(hit), ty * Math.cos(hit) + ny * Math.sin(hit)], hops: [], land: aIn,
+                bowl: { cx, cy, aL, sb, travel, cell: [Math.round((cy - R - OY) / S), Math.round((cx - R - OX) / S)] } })
+            }
         }
         // 落ちてはずむ：着く輪に横から入り、そこで玉が下へ進むときは、手前の床に落ちて、小さくなりながら何回かはずんでから輪に入る
         if (!lane && FLOW.hop * skyNow.hop > 0 && Math.abs(Math.sin(aIn)) > 0.99 && vB0[1] > 0.5) {
@@ -1740,7 +1762,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           let gear = 0
           for (const g of [1, 2, 3]) {
             if (Math.abs(lam / (g * R) - 1) > FLOW.match) continue
-            if (T.hops.length ? vW / g < 0.5 * R || vW / g > 3.2 * R : Math.abs(vW / (g * R) - 1) > FLOW.match) continue
+            if (T.hops.length || T.bowl ? vW / g < 0.5 * R || vW / g > 3.2 * R : Math.abs(vW / (g * R) - 1) > FLOW.match) continue
             gear = g
             break
           }
@@ -1754,6 +1776,8 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           if (rods.some((rr) => pts.some(([px, py]) => segD(px, py, rr) < ROD_CLEAR))) continue
           // 投げた弧・レーンが、出る輪・着く輪の円の内側に入りこまないこと
           if (pts.some(([px, py]) => Math.hypot(px - (x + R), py - (y + R)) < R - 0.6 || Math.hypot(px - qx, py - qy) < R - 0.6)) continue
+          // スロープ：お椀の下半分では、弧が床より下を通らないこと
+          if (T.bowl) { const bw = T.bowl; if (pts.some(([px, py]) => py > bw.cy && Math.abs(px - bw.cx) < R && Math.hypot(px - bw.cx, py - bw.cy) > R + 0.6)) continue }
           // だ円の見えない側が、弧の帯の中を通らないこと（通ると、そこで玉がちらっと見える）
           const bandPts = bandOf(pts)
           let ghost = false
@@ -1780,7 +1804,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           }
           if (tight) continue
           const easeW = Math.pow(vmax / vmin, FLOW.ease)
-          cands.push({ w: ((T.hops.length ? w * FLOW.hop * skyNow.hop : w) * easeW) / gear, ease: vmax / vmin, gear, to: j, sgn: sj, M, U, V, span, pts, hops: T.hops, aDep: aOut, ring: ringSpan, land: T.land })
+          cands.push({ w: ((T.hops.length ? w * FLOW.hop * skyNow.hop : T.bowl ? w * SLOPE.weight : w) * easeW) / gear, ease: vmax / vmin, gear, to: j, sgn: sj, M, U, V, span, pts, hops: T.hops, aDep: aOut, ring: ringSpan, land: T.land, bowl: T.bowl ?? null })
         }
         }
       }
@@ -1795,7 +1819,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     // 玉が棒の刃のあいだへまっすぐ飛びこむ点（玉の進む向きが、軸のほうを向いている点）を選ぶ。つかんだあとの弧は切る
     type Air = { Gx: number; Gy: number; Bx: number; By: number; psc: number; land: number; sgn: number }
     let air = null as Air | null
-    if (wantAir && !c.hops.length) {
+    if (wantAir && !c.hops.length && !c.bowl) {
       const q = path[c.to]
       const qx = OX + q.c * S + R, qy = OY + q.r * S + R
       const idx = new Map(path.map((qq, i) => [qq.r + "," + qq.c, i]))
@@ -1858,6 +1882,26 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     }
     const ph0 = phi + c.ring
     let ph = ph0 + c.span * c.gear
+    if (c.bowl) {
+      // スロープ：お椀の床（着く点の少し手前から、輪に入る点まで）を線で描き、玉は輪と同じ速さで床の上を回る
+      const bw = c.bowl, pre = 0.35
+      d.strokes.push(...arc(bw.cx, bw.cy, R, bw.aL - bw.sb * pre - PI / 2, bw.sb * (bw.travel + pre)))
+      reserved.push(bw.cell)
+      const sector: Cmd[] = [{ t: "M", x: R, y: R }]
+      const RR = R + FLOW.dot + 3, steps = Math.max(4, Math.ceil(bw.travel / (PI / 12)))
+      for (let i = 0; i <= steps; i++) {
+        const a = bw.aL + bw.sb * bw.travel * (i / steps)
+        sector.push({ t: "L", x: R + RR * Math.sin(a), y: R - RR * Math.cos(a) })
+      }
+      sector.push({ t: "Z" })
+      const A0 = bw.aL - bw.sb * ph // 時刻 0 での玉の角度
+      stars.push({
+        x: bw.cx, y: bw.cy, size: S, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true,
+        clipPath: sector,
+        rider: { cx: R, cy: R, r: R, a0: bw.sb > 0 ? A0 : -A0, ccw: bw.sb < 0, period: T, balls: [{ da: 0, r: FLOW.dot, fill: true }] },
+      })
+      ph += bw.travel
+    }
     for (const [hi, hp] of c.hops.entries()) {
       // 着く点に、先を上に向けた小さな星（玉はその先ではずむ）
       const sr = S * (hi === 0 ? 0.17 : 0.13)
@@ -1878,7 +1922,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     // 投げた玉の尾：同じ弧の上を、少しずつ遅れて走る小さくうすい玉（先に描いて、本体の玉の下にする）
     if (!lane && !air && TRAIL.on) { // 空中でつかむときは尾をつけない（つかんだあとに尾だけ残るので）
       const tails: Star[] = []
-      for (const st of stars)
+      for (const st of stars.filter((st) => st.shuttle)) // スロープの床の玉（rider）には尾をつけない
         TRAIL.size.forEach((k, i) => {
           const sh2 = st.shuttle!, dl = (2 * PI * TRAIL.lag * (i + 1)) / sh2.period
           tails.push({ ...st, shuttle: { ...sh2, a1: sh2.a1 - dl, a2: sh2.a2 + dl, ballR: sh2.ballR * k, ghost: TRAIL.opacity[i] } })
