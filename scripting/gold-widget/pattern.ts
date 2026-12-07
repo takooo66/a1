@@ -545,12 +545,6 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
           if (st.shuttle) { const ds = (dl * tempo.period) / st.shuttle.period; d.stars.push({ ...st, shuttle: { ...st.shuttle, a1: st.shuttle.a1 - ds, a2: st.shuttle.a2 + ds } }) }
         }
       }
-      // 猫のいるマス：ほかの図形を置かない
-      if (fl.cat) {
-        const [cr, cc] = fl.cat
-        used[cr][cc] = true
-        d.grid.push({ t: "R", x: OX + cc * S, y: OY + cr * S, w: S, h: S })
-      }
       const freed = new Set(fl.freed)
       for (const p of path) {
         if (freed.has(p)) continue // 玉が上を飛んでいくマスは、ふつうの模様にする
@@ -1299,87 +1293,6 @@ function easeRing(R: number, aIn: number, sgn: number, span: number, phi: number
   return null
 }
 
-// 猫（ためし中）：キャッチボールで玉が輪を離れる瞬間に、となりのマスの猫が前足で玉をはたく。chance: 置ける場所があるときに置く割合（1 枚に 1 匹まで）/ size: 猫の大きさ（マスに対して）
-// 前足は、玉と同じ速さで回る腕の先にあり、扇の形で切って、はたくあいだだけ見せる（before / after: 玉にふれる前後に見せる角度）
-export const CAT = { on: true, chance: 1, size: 0.85, before: (70 * Math.PI) / 180, after: (35 * Math.PI) / 180 }
-
-// 猫を置く。置けたらそのマス（行・列）を返す
-function addCat(
-  d: Drawing, path: FlowCell[], k: number, to: number, reserved: [number, number][], OX: number, OY: number, S: number,
-  x: number, y: number, R: number, sgn: number, aDep: number, uDep: number, T: number, offPath: (r: number, c: number) => boolean,
-): [number, number] | null {
-  const pawR = Math.max(2.2, S * 0.065), gap = FLOW.dot + pawR + 0.6
-  // 玉が離れる点 D と、そのときの向き t（輪の上で）
-  const Dx = x + R + R * Math.sin(aDep), Dy = y + R - R * Math.cos(aDep)
-  const tx = sgn * Math.cos(aDep), ty = sgn * Math.sin(aDep)
-  const mx = Math.sin(aDep), my = -Math.cos(aDep) // 輪の外向き
-  if (Math.abs(mx) < 0.6) return null // 猫は輪の左か右にすわる（上下のときは置かない）
-  // 前足の先：玉のすぐうしろ。肩 P は、そこから輪の外向きに R（前足は輪と同じ大きさの円を、同じ速さで回る）
-  const cx0 = Dx - tx * gap, cy0 = Dy - ty * gap
-  const Px = cx0 + R * mx, Py = cy0 + R * my
-  const c = Math.floor((Px - OX) / S), r = Math.floor((Py - OY) / S)
-  // 猫のマスは、玉が上を飛びこえるマスか、道からはずれた空きマスで、はずむ星のマスでないこと
-  let skipped = false
-  for (let i = k + 1; i < to; i++) if (path[i].r === r && path[i].c === c) skipped = true
-  if (!(skipped || offPath(r, c)) || reserved.some(([rr, cc]) => rr === r && cc === c)) return null
-  const lx = Px - (OX + c * S), ly = Py - (OY + r * S) // マスの中での肩の位置
-  const f = -mx > 0 ? 1 : -1 // 輪のほうを向く
-  const u = (v: number) => v * S * CAT.size
-  // 体のはば（肩から）：うしろ 0.5（しっぽ）、前 0.22、上 0.34、下 0.34（CAT.size 倍のマス）。はみ出すのは、すこしだけならよい（マスで切る）
-  const tol = S * 0.04
-  const back = f > 0 ? lx - u(0.5) : S - lx - u(0.5), front = f > 0 ? S - lx - u(0.22) : lx - u(0.22)
-  if (back < -tol || front < -tol || ly - u(0.34) < -tol || S - ly - u(0.34) < -tol) return null
-  // 前足：肩のまわりを回る腕。ふれる瞬間の角度 thc で、玉の向きと同じ向きに動く
-  const thc = Math.atan2(-my, -mx)
-  const s = -Math.sin(thc) * tx + Math.cos(thc) * ty > 0 ? 1 : -1 // 1 で時計回り
-  const th0 = thc - s * uDep // 時刻 0 での腕の角度
-  const half = R + pawR + 2, box = 2 * half
-  const loc = s > 0 ? th0 : PI - th0 // 左右反転した中では、角度も反転して描く
-  const ex = Math.cos(loc), ey = Math.sin(loc), nx = -ey, ny = ex, w2 = pawR * 0.55
-  const r1 = R * 0.35
-  const arm: Cmd[] = [
-    { t: "M", x: half + ex * r1 + nx * w2, y: half + ey * r1 + ny * w2 },
-    { t: "L", x: half + ex * R + nx * w2, y: half + ey * R + ny * w2 },
-    { t: "L", x: half + ex * R - nx * w2, y: half + ey * R - ny * w2 },
-    { t: "L", x: half + ex * r1 - nx * w2, y: half + ey * r1 - ny * w2 },
-    { t: "Z" },
-    { t: "C", cx: half + ex * R, cy: half + ey * R, r: pawR },
-  ]
-  // はたくあいだだけ見せる扇（画面の向きで）
-  const wedge: Cmd[] = [{ t: "M", x: half, y: half }]
-  const a0 = thc - s * CAT.before, a1 = thc + s * CAT.after
-  for (let i = 0; i <= 12; i++) {
-    const a = a0 + ((a1 - a0) * i) / 12
-    wedge.push({ t: "L", x: half + (half + 2) * Math.cos(a), y: half + (half + 2) * Math.sin(a) })
-  }
-  wedge.push({ t: "Z" })
-  d.stars.push({ x: Px, y: Py, size: box, fill: arm, stroke: [], strokeWidth: 0, color: "ink", spin: s as 1 | -1, period: T, clip: false, chrome: false, clipPath: wedge })
-  // 体（肩 P をもとに、向き f で左右を決める。マスの座標）
-  const X = (v: number) => lx + f * u(v), Y = (v: number) => ly + u(v)
-  const tri = (pts: [number, number][]): Cmd[] => [...pts.map(([a, b], i) => ({ t: i === 0 ? "M" : "L", x: X(a), y: Y(b) }) as Cmd), { t: "Z" }]
-  const ell = (cx: number, cy: number, rx: number, ry: number): Cmd[] => {
-    const out: Cmd[] = []
-    for (let i = 0; i <= 24; i++) { const a = (-2 * PI * i) / 24; out.push({ t: i === 0 ? "M" : "L", x: X(cx) + u(rx) * Math.cos(a), y: Y(cy) + u(ry) * Math.sin(a) }) }
-    out.push({ t: "Z" })
-    return out
-  }
-  // 体・頭・耳は重なるので、塗り方のちがいで重なりが抜けないように、別々に描く
-  const body: Cmd[] = ell(-0.1, 0.14, 0.26, 0.19)
-  const head: Cmd[] = [{ t: "C", cx: X(0.06), cy: Y(-0.1), r: u(0.15) }]
-  const ears: Cmd[] = [...tri([[-0.07, -0.17], [-0.06, -0.33], [0.04, -0.24]]), ...tri([[0.08, -0.25], [0.18, -0.32], [0.2, -0.15]])]
-  const tail: Cmd[] = [
-    { t: "M", x: X(-0.33), y: Y(0.22) },
-    { t: "Q", cx: X(-0.5), cy: Y(0.2), x: X(-0.45), y: Y(0) },
-    { t: "Q", cx: X(-0.42), cy: Y(-0.12), x: X(-0.34), y: Y(-0.1) },
-  ]
-  const cellX = OX + c * S, cellY = OY + r * S
-  d.stars.push({ x: cellX + S / 2, y: cellY + S / 2, size: S, fill: body, stroke: tail, strokeWidth: Math.max(1.6, S * 0.05), color: "ink", spin: 1, period: 0, clip: true, chrome: false, still: true })
-  for (const part of [head, ears]) d.stars.push({ x: cellX + S / 2, y: cellY + S / 2, size: S, fill: part, stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: true, chrome: false, still: true })
-  const er = Math.max(1.1, S * 0.03)
-  d.stars.push({ x: cellX + S / 2, y: cellY + S / 2, size: S, fill: [{ t: "C", cx: X(0.01), cy: Y(-0.1), r: er }, { t: "C", cx: X(0.12), cy: Y(-0.1), r: er }], stroke: [], strokeWidth: 0, color: "bg", spin: 1, period: 0, clip: true, chrome: false, still: true })
-  return [r, c]
-}
-
 // 投げた玉の尾（ためし中）：玉のうしろに、lag 秒ずつ遅れる小さな玉を並べる。size: 本体の玉に対する大きさ / opacity: 濃さ（尾の先ほど小さく・うすく）
 // 速いところでは尾がのびて、遅いところでは縮む。コマは使わない（玉と同じ回転の組み合わせ）
 export const TRAIL = { on: true, lag: 0.35, size: [0.8, 0.62, 0.45], opacity: [0.55, 0.35, 0.2] }
@@ -1449,8 +1362,7 @@ function findFlow(
 // 道からはずれたマス（キャッチボールで玉が飛びこえるマス）を返す。そこには、ふつうの模様を置く
 // isFree: 道の外で、まだ何も置いていないマス
 // T: 玉が輪を 1 周する秒数（時間帯で変える）
-function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number, isFree: (r: number, c: number) => boolean = () => false, T = FLOW.period): { freed: FlowCell[]; reserved: [number, number][]; cat: [number, number] | null } {
-  let cat: [number, number] | null = null
+function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number, isFree: (r: number, c: number) => boolean = () => false, T = FLOW.period): { freed: FlowCell[]; reserved: [number, number][] } {
   const R = S / 2
   const pick = (list: W): string => {
     let total = 0
@@ -1796,7 +1708,6 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       d.stars.push(...lane.stars)
     }
     if (toss) {
-      if (CAT.on && !cat && rnd() < CAT.chance) cat = addCat(d, path, k, toss.to, reserved, OX, OY, S, x, y, R, sgn, aOut, phi, T, (r, c) => isFree(r, c) && !onPath.has(r + "," + c))
       d.stars.push(...toss.stars)
       // 星を置いたマスは、模様にもどさず空けておく
       for (let i = k + 1; i < toss.to; i++) if (!reserved.some(([r, c]) => r === path[i].r && c === path[i].c)) freed.push(path[i])
@@ -1854,7 +1765,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       bounced = true
     }
   })
-  return { freed, reserved, cat }
+  return { freed, reserved }
 }
 
 // ---- 円の上の点の連動（模様そのものが機構になる） ----
