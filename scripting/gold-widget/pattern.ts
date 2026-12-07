@@ -1309,7 +1309,7 @@ export const GRAB = { on: true, chance: 0.03, window: 0.9, lead: 3.5, reach: [2,
 type Grab = { to: number; aDep: number; span: number; sgn: number; land: number; rk: number; ck: number; rj: number; cj: number }
 
 // 引き寄せる棒の行き先を探す。道の 2〜7 つ先の輪で、まっすぐ届くもの（棒が、あいだの道のマスと、道からはずれたマスだけを通る）
-function planGrab(path: FlowCell[], k: number, sgn: number, aIn: number, rnd: () => number): Grab | null {
+function planGrab(path: FlowCell[], k: number, sgn: number, aIn: number, rnd: () => number, clear: (g: Grab) => boolean): Grab | null {
   const SIDE_ANG: Record<Side, number> = { T: 0, R: PI / 2, B: PI, L: (3 * PI) / 2 }
   const p = path[k]
   const idx = new Map(path.map((q, i) => [q.r + "," + q.c, i]))
@@ -1340,7 +1340,8 @@ function planGrab(path: FlowCell[], k: number, sgn: number, aIn: number, rnd: ()
     const sgns = [1, -1].filter((sj) => { const v = spanOf(sj, aLand, aOutJ); return v > 0.5 && v < 2 * PI - 0.5 })
     if (!sgns.length) continue
     const sj = sgns[Math.floor(rnd() * sgns.length)]
-    cands.push({ to: j, aDep, span: 0, sgn: sj, land: aLand, rk: p.r, ck: p.c, rj: q.r, cj: q.c })
+    const g: Grab = { to: j, aDep, span: 0, sgn: sj, land: aLand, rk: p.r, ck: p.c, rj: q.r, cj: q.c }
+    if (clear(g)) cands.push(g)
   }
   if (!cands.length) return null
   return cands[Math.floor(rnd() * cands.length)]
@@ -1544,6 +1545,26 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
   let cat: [number, number] | null = null
   let grabbed = false
   const late: Star[] = [] // 道の星をぜんぶ描いたあとに足す星（引き寄せる棒の軸）
+  // 投げる弧・レーンと、引き寄せる棒が重ならないように、決めたものを覚えておく
+  const arcs: [number, number][][] = [] // 投げる弧・レーンの玉の通り道
+  const rods: [number, number, number, number][] = [] // 棒（軸 → 爪の先）
+  const ROD_CLEAR = FLOW.dot + 8 // 玉の通り道と棒の線のあいだに空ける距離（開いた刃のはば + 玉）
+  const segD = (px: number, py: number, [x0, y0, x1, y1]: [number, number, number, number]) => {
+    const ex = x1 - x0, ey = y1 - y0, l2 = ex * ex + ey * ey || 1
+    const t = Math.max(0, Math.min(1, ((px - x0) * ex + (py - y0) * ey) / l2))
+    return Math.hypot(px - x0 - t * ex, py - y0 - t * ey)
+  }
+  // 軸 B から玉をつかむ点 G へのびる棒（爪の先まで）が、これまでの弧から離れているか
+  const rodSeg = (Bx: number, By: number, Gx: number, Gy: number): [number, number, number, number] => {
+    const l = Math.hypot(Gx - Bx, Gy - By) || 1
+    return [Bx, By, Gx + ((Gx - Bx) / l) * 10, Gy + ((Gy - By) / l) * 10]
+  }
+  const rodClear = (r: [number, number, number, number]) => !arcs.some((a) => a.some(([px, py]) => segD(px, py, r) < ROD_CLEAR))
+  const ringRod = (g: Grab): [number, number, number, number] => {
+    const Ckx = OX + g.ck * S + R, Cky = OY + g.rk * S + R, Cjx = OX + g.cj * S + R, Cjy = OY + g.rj * S + R
+    const dl = Math.hypot(Cjx - Ckx, Cjy - Cky), ux = (Cjx - Ckx) / dl, uy = (Cjy - Cky) / dl
+    return rodSeg(Cjx - R * ux, Cjy - R * uy, Ckx + R * ux, Cky + R * uy)
+  }
   const R = S / 2
   const pick = (list: W): string => {
     let total = 0
@@ -1729,6 +1750,8 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           for (let i = 0; i <= n; i++) pts.push(P((span * i) / n))
           if (pts.some(([px, py]) => px < m || px > d.width - m || py < m || py > d.height - m)) continue
           if (lane && pts.some(([px, py]) => !near(px, py, [...between, path[k], q]))) continue
+          // これまでに置いた引き寄せる棒の近くを通らないこと
+          if (rods.some((rr) => pts.some(([px, py]) => segD(px, py, rr) < ROD_CLEAR))) continue
           // 投げた弧・レーンが、出る輪・着く輪の円の内側に入りこまないこと
           if (pts.some(([px, py]) => Math.hypot(px - (x + R), py - (y + R)) < R - 0.6 || Math.hypot(px - qx, py - qy) < R - 0.6)) continue
           // だ円の見えない側が、弧の帯の中を通らないこと（通ると、そこで玉がちらっと見える）
@@ -1798,6 +1821,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
           if (i !== undefined && !(i > k && i <= c.to)) ok = false
         }
         if (!ok) continue
+        if (!rodClear(rodSeg(Bx, By, Gx, Gy))) continue
         const land = Math.atan2(Bx - qx, -(By - qy))
         const sgns = [c.sgn, -c.sgn].filter((sj) => { const v = spanOf(sj, land, SIDE_ANG[q.exit]); return v > 0.5 && v < 2 * PI - 0.5 })
         if (!sgns.length) continue
@@ -1879,7 +1903,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     // だ円のレーン：道の 2〜3 つ先の輪まで、あいだの道のマスの中を通るだ円の弧を線で描いて、その上を転がす。
     // 円とちがう曲がり方（平たいアーチ・かたむいた S・大きな回りこみ）になり、曲がりのきついところでゆっくり、ゆるいところで速くなる
     // 引き寄せる棒：道の先の、同じ行か列にある輪（2〜4 マス先）の軸から棒がのびて、玉を捕まえて引き寄せる
-    const grab = GRAB.on && !grabbed && k < path.length - 2 && rnd() < GRAB.chance ? planGrab(path, k, sgn, aIn, rnd) : null
+    const grab = GRAB.on && !grabbed && k < path.length - 2 && rnd() < GRAB.chance ? planGrab(path, k, sgn, aIn, rnd, (g) => rodClear(ringRod(g))) : null
     const carrier = grab && carrier0 === "disc" ? "arc" : carrier0 // 棒が取りに来る輪は、塗りの丸にしない（玉の色が変わらないように）
     let lane = !grab && k < path.length - 2 && rnd() < FLOW.oval ? planToss(k, x, y, aIn, aOut, true) : null
     // 谷：まっすぐぬけるマスが 2 つ続くとき、2 マスにまたがる浅い谷（横長のだ円の半分）を転がす。
@@ -1933,6 +1957,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     }
     phi += eased ? eased.L : span
     if (lane) {
+      arcs.push(lane.pts)
       lane.pts.forEach((pp, i) => d.strokes.push({ t: i === 0 ? "M" : "L", x: pp[0], y: pp[1] }))
       d.stars.push(...lane.stars)
     }
@@ -1942,6 +1967,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
         const Ckx = OX + grab.ck * S + R, Cky = OY + grab.rk * S + R, Cjx = OX + grab.cj * S + R, Cjy = OY + grab.rj * S + R
         const dl = Math.hypot(Cjx - Ckx, Cjy - Cky), ux = (Cjx - Ckx) / dl, uy = (Cjy - Cky) / dl
         grab.span = addGrab(d, Ckx + R * ux, Cky + R * uy, Cjx - R * ux, Cjy - R * uy, phi, T, late)
+        rods.push(ringRod(grab))
       }
       for (let i = k + 1; i < grab.to; i++) if (!reserved.some(([r, c]) => r === path[i].r && c === path[i].c)) freed.push(path[i])
     }
@@ -1952,9 +1978,11 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
       const tc = toss.air.psc * toss.gear
       toss.span = tc + addGrab(d, toss.air.Gx, toss.air.Gy, toss.air.Bx, toss.air.By, phi + tc, T, late)
       toss.land = toss.air.land
+      rods.push(rodSeg(toss.air.Bx, toss.air.By, toss.air.Gx, toss.air.Gy))
       toss.sgn = toss.air.sgn
     }
     if (toss) {
+      arcs.push(toss.pts)
       if (STRIKER.on && !toss.air && !cat && rnd() < STRIKER.chance) cat = addStriker(d, path, k, toss.to, reserved, OX, OY, S, x, y, R, sgn, aOut, phi, T, (r, c) => isFree(r, c) && !onPath.has(r + "," + c))
       if (!toss.air) d.stars.push(...toss.stars)
       // 星を置いたマスは、模様にもどさず空けておく
