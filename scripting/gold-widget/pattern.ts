@@ -535,7 +535,8 @@ export function makeDrawing(seed: number, hour: number, width: number, height: n
       const tempo0 = TEMPO[th.name] ?? { streams: 1, period: FLOW.period }
       const tempo = { ...tempo0, period: tempo0.period * skyNow.tempo }
       const first = d.stars.length
-      const fl = addFlow(d, path, OX, OY, S, rnd, ok, tempo.period)
+      const fl = addFlow(d, path, OX, OY, S, rnd, ok, tempo.period, env.now)
+      frameUsed += fl.frames // 大砲の反動のコマ
       // 時間帯で玉の数を変える：同じ道に、半周（2 つなら）ずらした玉の流れをもう 1 本重ねる
       const flowStars = d.stars.slice(first)
       for (let k = 1; k < tempo.streams; k++) {
@@ -1426,18 +1427,37 @@ function addGrab(d: Drawing, Gx: number, Gy: number, Bx: number, By: number, uG:
 // 大砲（ためし中）：キャッチボールで、輪から離れる点に砲身があり、玉は砲身に入って少し止まり、砲口から速く撃ち出される。
 // chance: 投げるときに大砲にする割合（1 枚に 1 つまで）/ angle: 砲身を投げる向きから外へ起こす角度 / len: 砲身の長さ（輪の半径に対して）/
 // speed: 撃ち出す速さ（輪の速さに対して）/ delay: 砲身の中で待つ時間（輪の回転の角度で）
-export const CANNON = { on: true, chance: 0.3, angle: [0.35, 0.6, 0.85], len: 1.0, speed: [1.3, 2.6] as [number, number], delay: 0.5 }
+export const CANNON = { on: true, chance: 0.3, angle: [0.35, 0.6, 0.85], len: 1.0, speed: [1.3, 2.6] as [number, number], delay: 0.5, recoil: { on: true, frames: 48, back: 4, seconds: 0.9 } }
+// recoil（ためし中）：撃った反動で砲身が少し下がって、ゆっくりもどる（コマ送り）。frames: 1 周（玉が輪を 1 周する時間）のコマ数 / back: 下がる距離 / seconds: もどるまでの秒数。
+// コマ送りは時計にそろっていないので、表示した時刻（env.now）から、撃つ瞬間に反動が来るようにコマの並びをずらしておく
 
 // 大砲の砲身を描く（玉より上）。根元は丸く、砲口は少し太い輪
-function addCannon(late: Star[], g: { Ax: number; Ay: number; dx: number; dy: number; len: number }) {
+function addCannon(late: Star[], g: { Ax: number; Ay: number; dx: number; dy: number; len: number }, fire: number, T: number, now: Date | undefined): number {
   const br = FLOW.dot, hw = br + 1.3, b = br * 0.4, L = g.len
   const half = L + hw + 6, box = 2 * half
   const P = (s: number, o: number): [number, number] => [half + g.dx * s - g.dy * o, half + g.dy * s + g.dx * o]
   const pts: [number, number][] = []
   for (let i = 0; i <= 10; i++) { const a = PI / 2 + (PI * i) / 10; pts.push(P(-b + hw * Math.cos(a), hw * Math.sin(a))) } // 根元（丸）
   pts.push(P(L - 2.2, -hw - 0.3), P(L - 2.2, -hw - 1.3), P(L, -hw - 1.3), P(L, hw + 1.3), P(L - 2.2, hw + 1.3), P(L - 2.2, hw + 0.3))
-  const fill: Cmd[] = [...pts.map(([px, py], i) => ({ t: i === 0 ? "M" : "L", x: px, y: py }) as Cmd), { t: "Z" }]
-  late.push({ x: g.Ax, y: g.Ay, size: box, fill, stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true })
+  const shape = (back: number): Cmd[] => [...pts.map(([px, py], i) => ({ t: i === 0 ? "M" : "L", x: px - g.dx * back, y: py - g.dy * back }) as Cmd), { t: "Z" }]
+  const star: Star = { x: g.Ax, y: g.Ay, size: box, fill: shape(0), stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true }
+  const rc = CANNON.recoil
+  if (rc.on && now) {
+    // 表示した時刻（その日の 0 時からの秒）。回転は時計にそろっているので、撃つのは毎周 fire（秒）のとき
+    const t0 = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000
+    const dt = T / rc.frames
+    star.fill = []
+    star.frames = Array.from({ length: rc.frames }, (_, k) => {
+      // このコマが映る時刻が、撃ってから何秒あとか（コマの長さの半分だけ前から、反動のコマにする）
+      let tau = (t0 + k * dt - fire + dt / 2) % T
+      if (tau < 0) tau += T
+      const u = tau / rc.seconds
+      return shape(u < 1 ? rc.back * (1 - u) * (1 - u) : 0)
+    })
+    star.frameDuration = T
+  }
+  late.push(star)
+  return star.frames ? rc.frames : 0
 }
 
 export const STRIKER = { on: true, chance: 1, tip: 0.11, hub: 0.07 }
@@ -1558,10 +1578,11 @@ function findFlow(
 // 道からはずれたマス（キャッチボールで玉が飛びこえるマス）を返す。そこには、ふつうの模様を置く
 // isFree: 道の外で、まだ何も置いていないマス
 // T: 玉が輪を 1 周する秒数（時間帯で変える）
-function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number, isFree: (r: number, c: number) => boolean = () => false, T = FLOW.period): { freed: FlowCell[]; reserved: [number, number][]; cat: [number, number] | null } {
+function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number, rnd: () => number, isFree: (r: number, c: number) => boolean = () => false, T = FLOW.period, now?: Date): { freed: FlowCell[]; reserved: [number, number][]; cat: [number, number] | null; frames: number } {
   let cat: [number, number] | null = null
   let grabbed = false
   let shot = false // 大砲（1 枚に 1 つまで）
+  let cannonFrames = 0 // 大砲の反動のコマ数
   const late: Star[] = [] // 道の星をぜんぶ描いたあとに足す星（引き寄せる棒の軸）
   // 投げる弧・レーンと、引き寄せる棒が重ならないように、決めたものを覚えておく
   const arcs: [number, number][][] = [] // 投げる弧・レーンの玉の通り道
@@ -2037,7 +2058,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     }
     if (toss) {
       arcs.push(toss.pts)
-      if (toss.gun) { shot = true; addCannon(late, toss.gun) }
+      if (toss.gun) { shot = true; cannonFrames = addCannon(late, toss.gun, ((((phi + CANNON.delay) / (2 * PI)) * T) % T + T) % T, T, now) }
       if (STRIKER.on && !toss.air && !toss.gun && !cat && rnd() < STRIKER.chance) cat = addStriker(d, path, k, toss.to, reserved, OX, OY, S, x, y, R, sgn, aOut, phi, T, (r, c) => isFree(r, c) && !onPath.has(r + "," + c))
       if (!toss.air) d.stars.push(...toss.stars)
       // 星を置いたマスは、模様にもどさず空けておく
@@ -2097,7 +2118,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
     }
   })
   d.stars.push(...late)
-  return { freed, reserved, cat }
+  return { freed, reserved, cat, frames: cannonFrames }
 }
 
 // ---- 円の上の点の連動（模様そのものが機構になる） ----
