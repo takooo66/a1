@@ -1379,20 +1379,22 @@ function addGrab(d: Drawing, g: Grab, OX: number, OY: number, S: number, R: numb
       shuttle: { ax: half + vx * c, ay: half + vy * c, h1: Math.hypot(c1x, c1y), a1: Math.atan2(c1y, c1x) - uG, h2: Math.hypot(c2x, c2y), a2: Math.atan2(c2y, c2x) + uG, period: T, ballR: br, ghost: 1 },
     })
   }
-  // 棒と爪：爪の付け根（原点）から軸の向きへ細い棒、付け根に四角い頭、前に 2 本の爪（先が内側に曲がる）
+  // 棒と爪：爪の付け根（原点）から軸の向きへ細い棒、付け根にとがった頭、前に 2 枚のとがった刃（先が内側に寄る）
+  // 形は玉の大きさ（2.3）を基準にした数字。塗りは重なると打ち消すので、すべて重ならない多角形にする
+  const kk = br / 2.3
   const rw = Math.max(0.7, d.lineWidth * 0.75) // 棒の太さの半分
-  const headBack = e * Math.sin(D) + br + 1.2 // 頭の長さ（のびるあいだの玉をかくす）
-  const hw = br + 1.1 // 頭のはばの半分
-  const Lbar = L + hubR + 4
-  const pw = Math.max(0.6, d.lineWidth * 0.6) // 爪の太さの半分
-  const pl = br * 2 + 1.5 // 爪の長さ
-  const O = (s: number, o: number): [number, number] => P(s, o, 0, 0)
+  const O = (s: number, o: number): [number, number] => P(s * kk, o * kk, 0, 0)
+  const Lbar = (L + hubR + 4) / kk
+  const blade = (m: number): [number, number][] => [O(0.3, 2.3 * m), O(0.3, 2.7 * m), O(2.6, 5.0 * m), O(9.2, 1.3 * m), O(2.0, 2.9 * m)]
   const content: Cmd[] = [
-    ...poly([O(-headBack, -rw), O(-Lbar, -rw), O(-Lbar, rw), O(-headBack, rw)]), // 棒
-    ...poly([O(0, -hw), O(-headBack, -hw), O(-headBack, hw), O(0, hw)]), // 頭
-    ...poly([O(0, hw), O(pl, hw), O(pl + 0.8, hw - 1.6), O(pl - 0.6, hw - 1.6), O(pl - 0.6, hw - 2 * pw), O(0, hw - 2 * pw)]), // 爪（片方）
-    ...poly([O(0, -hw), O(pl, -hw), O(pl + 0.8, -hw + 1.6), O(pl - 0.6, -hw + 1.6), O(pl - 0.6, -hw + 2 * pw), O(0, -hw + 2 * pw)]), // 爪（もう片方）
+    ...poly([O(-8, -rw / kk), O(-Lbar, -rw / kk), O(-Lbar, rw / kk), O(-8, rw / kk)]), // 棒
+    ...poly([O(-6.6, -1.0), O(-8, -1.0), O(-8, 1.0), O(-6.6, 1.0)]), // 首
+    // 頭：のびるあいだの玉（爪の付け根から最大 lead·sin(window) うしろ）をかくす
+    ...poly([O(0.3, 2.7), O(-4.4, 3.4), O(-6.6, 1.2), O(-6.6, -1.2), O(-4.4, -3.4), O(0.3, -2.7)]),
+    ...poly(blade(1)), // 刃（片方）
+    ...poly(blade(-1)), // 刃（もう片方）
   ]
+  const pl = 9.2 * kk, hw = 5.0 * kk
   d.stars.push({
     x: Bx, y: By, size: box, fill: [], stroke: [], strokeWidth: d.lineWidth, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true,
     clipPath: band(0, L + pl + 4, hw + 3),
@@ -1401,8 +1403,11 @@ function addGrab(d: Drawing, g: Grab, OX: number, OY: number, S: number, R: numb
       arms: [{ h: A / 2, a: beta - uG, rate: 1 }, { h: A / 2, a: beta + uG, rate: -1 }],
     },
   })
-  // 軸：輪 j の上の丸（玉が入って、また出てくるところ）。輪 j の玉より上に描くので、最後に足す
-  late.push({ x: Bx, y: By, size: 2 * hubR + 4, fill: [{ t: "C", cx: hubR + 2, cy: hubR + 2, r: hubR }], stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true })
+  // 軸：輪 j の上の台（玉が入って、また出てくるところ）。輪 j の玉より上に描くので、最後に足す
+  // 形は爪の頭に合わせた、棒の向きにとがった六角形（内側に半径 hubR の丸が入る大きさ）
+  const hb = 2 * 1.3 * hubR + 4, hh = hb / 2
+  const H = (sx: number, o: number): [number, number] => P(sx * hubR, o * hubR, hh, hh)
+  late.push({ x: Bx, y: By, size: hb, fill: poly([H(1.3, 0), H(0.6, 1), H(-0.6, 1), H(-1.3, 0), H(-0.6, -1), H(0.6, -1)]), stroke: [], strokeWidth: 0, color: "ink", spin: 1, period: 0, clip: false, chrome: false, still: true })
   return psiB
 }
 
