@@ -1304,7 +1304,7 @@ function easeRing(R: number, aIn: number, sgn: number, span: number, phi: number
 // 玉は軸の中に入り、その輪から出てきて、また道を流れる。向きは縦・横・斜め、どれでもよい。棒がのびるあいだ、玉は爪の付け根（四角い頭）の下にかくれている。
 // chance: 輪ごとに選ぶ割合（1 枚に 1 本まで）/ window: 棒が見えている時間の半分（輪の回転の角度で。小さいほど速い）/ lead: 引き寄せるとき、玉が爪の付け根より前に出る量 /
 // reach: 軸までの距離（マスの中心どうしで、マスいくつ分）/ hub: 軸の丸の大きさ（玉に対して）
-export const GRAB = { on: true, chance: 0.03, window: 0.9, lead: 5, reach: [2, 4.5] as [number, number], hub: 2.2, open: 2, air: 0.4 }
+export const GRAB = { on: true, chance: 0.03, window: 0.9, lead: 5, reach: [2, 4.5] as [number, number], hub: 1.35, open: 2, air: 0.4 }
 
 type Grab = { to: number; aDep: number; span: number; sgn: number; land: number; rk: number; ck: number; rj: number; cj: number }
 
