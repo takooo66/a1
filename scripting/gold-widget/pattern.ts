@@ -985,14 +985,15 @@ function addBigRing(d: Drawing, cx: number, cy: number, s: number, ang: number, 
         d.fills.push({ t: "C", cx: cx + Math.sin(a) * rt, cy: cy - Math.cos(a) * rt, r: i % 3 === 0 ? Math.max(1.1, s * 0.014) : Math.max(0.6, s * 0.007) })
       }
     }
-    // 惑星の大きさ：秒針を転がる玉と同じ大きさ（1）にして、分針はその黄金比（1.618）倍、時針はさらに 1.618 倍
+    // 惑星の大きさ：秒針を転がる玉と同じ大きさ（1）にして、時針はその黄金比（1.618）倍。
+    // 分針はあいだ（√1.618 ≒ 1.272 倍）で、秒針 → 分針 → 時針が同じ比で大きくなる
     const unit = FLOW.dot
-    d.stars.push(hand(r1, unit * PHI * PHI, 12 * 3600, off))
-    d.stars.push(hand(R, unit * PHI, 3600, (CLOCK.offsetHours % 1) * 2 * PI))
+    d.stars.push(hand(r1, unit * PHI, 12 * 3600, off))
+    d.stars.push(hand(R, unit * Math.sqrt(PHI), 3600, (CLOCK.offsetHours % 1) * 2 * PI))
     if (CLOCK.seconds) d.stars.push(hand(r2, unit, 60, 0))
   } else {
-    d.stars.push(planet(R, th0, FLOW.dot * PHI * PHI, PLANETS[0], spin, Math.max(2.6, s * 0.035), 4.5))
-    d.stars.push(planet(r1, th0 + 2.1, FLOW.dot * PHI, PLANETS[1], rev, Math.max(2.2, s * 0.03), 3.5))
+    d.stars.push(planet(R, th0, FLOW.dot * PHI, PLANETS[0], spin, Math.max(2.6, s * 0.035), 4.5))
+    d.stars.push(planet(r1, th0 + 2.1, FLOW.dot * Math.sqrt(PHI), PLANETS[1], rev, Math.max(2.2, s * 0.03), 3.5))
     d.stars.push(planet(r2, th0 + 4.2, FLOW.dot, PLANETS[2], spin, Math.max(1.8, s * 0.025), 2.5))
   }
   // まん中は今夜の月（止まっていて、線と同じ銀一色。暗い側もうっすら輪郭だけ見える）
