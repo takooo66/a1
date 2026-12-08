@@ -204,6 +204,8 @@ export function moonLit(cx: number, cy: number, r: number, phase: number, n = 28
 // 1 周する秒数。星は種類ごとに少しずらす（軽い形は速く、重い形はゆっくり）
 // 大きな輪の惑星が 1 周する秒数（外の大きな惑星・点線の輪の中くらいの惑星・内の小さな惑星）
 export const PLANETS = [48, 26, 13]
+// 黄金比。大きさを順に小さくするときの比にする（大きな輪の惑星・はずむ山の高さ・投げた玉の尾）
+export const PHI = (1 + Math.sqrt(5)) / 2
 // 隠れ時計：大きな輪の惑星を、時針（点線の輪の大きな惑星）・分針（外の輪）・秒針（小さな輪）にする
 // on: false で前の惑星（ふわふわ揺れながら回る）にもどす / ticks: 文字盤の 12 個の点 / seconds: 秒針の惑星
 // offsetHours: 針がずれていたときの直し（時間で。例：9 時間進んでいたら -9）
@@ -983,13 +985,14 @@ function addBigRing(d: Drawing, cx: number, cy: number, s: number, ang: number, 
         d.fills.push({ t: "C", cx: cx + Math.sin(a) * rt, cy: cy - Math.cos(a) * rt, r: i % 3 === 0 ? Math.max(1.1, s * 0.014) : Math.max(0.6, s * 0.007) })
       }
     }
+    // 惑星の大きさは、時針 → 分針 → 秒針の順に黄金比（1.618 倍）ずつ小さくする
     d.stars.push(hand(r1, Math.max(3.2, s * 0.05), 12 * 3600, off))
-    d.stars.push(hand(R, Math.max(2.3, s * 0.036), 3600, (CLOCK.offsetHours % 1) * 2 * PI))
-    if (CLOCK.seconds) d.stars.push(hand(r2, Math.max(1.6, s * 0.022), 60, 0))
+    d.stars.push(hand(R, Math.max(3.2 / PHI, (s * 0.05) / PHI), 3600, (CLOCK.offsetHours % 1) * 2 * PI))
+    if (CLOCK.seconds) d.stars.push(hand(r2, Math.max(3.2 / PHI / PHI, (s * 0.05) / PHI / PHI), 60, 0))
   } else {
     d.stars.push(planet(R, th0, Math.max(3.2, s * 0.05), PLANETS[0], spin, Math.max(2.6, s * 0.035), 4.5))
-    d.stars.push(planet(r1, th0 + 2.1, Math.max(2.3, s * 0.034), PLANETS[1], rev, Math.max(2.2, s * 0.03), 3.5))
-    d.stars.push(planet(r2, th0 + 4.2, Math.max(1.6, s * 0.022), PLANETS[2], spin, Math.max(1.8, s * 0.025), 2.5))
+    d.stars.push(planet(r1, th0 + 2.1, Math.max(3.2 / PHI, (s * 0.05) / PHI), PLANETS[1], rev, Math.max(2.2, s * 0.03), 3.5))
+    d.stars.push(planet(r2, th0 + 4.2, Math.max(3.2 / PHI / PHI, (s * 0.05) / PHI / PHI), PLANETS[2], spin, Math.max(1.8, s * 0.025), 2.5))
   }
   // まん中は今夜の月（止まっていて、線と同じ銀一色。暗い側もうっすら輪郭だけ見える）
   const R3 = r2 * 0.62
@@ -1485,7 +1488,7 @@ function addStriker(
 
 // 投げた玉の尾（ためし中）：玉のうしろに、lag 秒ずつ遅れる小さな玉を並べる。size: 本体の玉に対する大きさ / opacity: 濃さ（尾の先ほど小さく・うすく）
 // 速いところでは尾がのびて、遅いところでは縮む。コマは使わない（玉と同じ回転の組み合わせ）
-export const TRAIL = { on: true, lag: 0.35, size: [0.8, 0.62, 0.45], opacity: [0.55, 0.35, 0.2] }
+export const TRAIL = { on: true, lag: 0.35, size: [1 / Math.sqrt(PHI), 1 / PHI, 1 / PHI / Math.sqrt(PHI)], opacity: [0.55, 0.55 / PHI, 0.55 / PHI / PHI] }
 export const FLOW = { on: true, period: 10, len: [8, 14] as [number, number], dot: 2.3, bounce: 0.3, toss: 0.3, lob: 0.85, dip: 0.5, spinBoost: 4, hub: 0.3, reach: 5, oval: 0.3, hop: 3, match: 0.15, ease: 2, carriers: [["arc", 6], ["ring", 2], ["disc", 1.5]] as W }
 
 // 時間帯ごとの玉の流れ：streams は同じ道に流れる玉の列の数（2 なら倍の玉が、半周ずつ間をあけて流れる）/ period は輪を 1 周する秒数（大きいほどゆっくり）
@@ -1871,7 +1874,7 @@ function addFlow(d: Drawing, path: FlowCell[], OX: number, OY: number, S: number
                   if (!betweenSet.has(key) && (onPath.has(key) || !isFree(mr, mc))) okMarks = false
                   cells.push([mr, mc])
                 }
-                hops.push({ xa, xb: xa + dir * w, y: B0[1], h: R * Math.pow(1.5, nb - 1 - hops.length), cells }) // 山は 1.5 倍ずつ低くなり、最後は輪の速さで輪に入る高さ（R）
+                hops.push({ xa, xb: xa + dir * w, y: B0[1], h: R * Math.pow(PHI, nb - 1 - hops.length), cells }) // 山は黄金比（1.618 倍）ずつ低くなり、最後は輪の速さで輪に入る高さ（R）
                 xa += dir * w
               }
               if (!okMarks) continue
