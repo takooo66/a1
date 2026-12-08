@@ -20,7 +20,7 @@ const TARGETS: { name: string; folder: string }[] = [
 ]
 
 // ダウンロードしないファイル
-const SKIP = new Set(["README.md", "movmeta.ts"])
+const SKIP = new Set(["README.md", "FEATURES.md", "movmeta.ts"])
 
 type Log = string[]
 
