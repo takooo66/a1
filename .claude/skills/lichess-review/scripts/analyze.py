@@ -168,7 +168,7 @@ def analyse_game(game: chess.pgn.Game, engine, limit, multipv: int, player: str 
         alts = []
         for line in infos[i]:
             if line.get("pv"):
-                alts.append({"move": before.san(line["pv"][0]), "eval": score_text(line["score"]),
+                alts.append({"move": before.san(line["pv"][0]), "uci": line["pv"][0].uci(), "eval": score_text(line["score"]),
                              "line": pv_san(before, line["pv"])})
         clock = nd.clock()
         moves.append({

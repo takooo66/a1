@@ -21,6 +21,7 @@ Stockfish に確かめながら、人が盤の前で考えられる言葉に直�
 | `chess-notes/profile.md` | Lichess のユーザー名、レーティング帯、学習の目標 |
 | `chess-notes/games/*.json, *.pgn` | `analyze.py` が書き出す 1 局ごとのデータと、注釈付き PGN |
 | `chess-notes/reviews/<日付>_<相手>.md` | 1 局ごとの振り返り（下の型で書く） |
+| `chess-notes/reviews/<日付>_<相手>.html` | 盤面で見られる振り返りページ（`render.py` が作る） |
 | `chess-notes/quiz.md` | 復習クイズの一覧と、次に出す日 |
 | `chess-notes/weaknesses.md` | くり返しているミスの型と、その例の局 |
 
@@ -85,6 +86,25 @@ python3 $S/analyze.py --pgn <ファイル> --player <名前>
 ## 次の対局で試すこと
 （1 つだけ）
 ```
+
+### 盤面で見られるページ（文字だけより分かりやすいので、毎回作る）
+
+解説した内容を `chess-notes/reviews/<日付>_<相手>.notes.json` に書き（形は `render.py` の先頭の説明）、
+
+```bash
+python3 $S/render.py chess-notes/games/<対局>.json --notes chess-notes/reviews/<日付>_<相手>.notes.json \
+  -o chess-notes/reviews/<日付>_<相手>.html
+```
+
+1 ファイルの HTML ができる。木目の盤で 1 手ずつ進められ、「比べる」で指す前の局面に実戦の手（橙）と
+最善手（緑）の矢印、ミスの後は次に狙える手（赤）の矢印、勝率グラフ、分かれ目のボタンが付く。
+Artifact を公開できる環境ならページとして公開してリンクを渡す（スマホでも見やすい）。
+
+- 解析は複数スレッドで動くので、深さ 16 だと最善手が実行ごとに入れかわることがある。解説で
+  「最善は○○」と書く手は `check.py "<FEN>" <手> --depth 22` で確かめ、JSON と違えば notes の
+  `best` / `bestLine` に書く（ページの矢印と最善の表示がそれに合わせて変わる）。
+- 分類（悪手・大悪手）も実行ごとに少しずれる。解説の文に「??」などの記号は書かず、notes の `kind` を省いて
+  ページ側の分類に任せる。
 
 書き終えたら、注釈付き PGN は Lichess の「研究」にそのまま貼れることを伝える。
 
