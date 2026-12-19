@@ -13,3 +13,11 @@ iPhone の [Scripting](https://apps.apple.com/app/id6479691128) アプリ用の�
 | [`scripting/updater/`](scripting/updater/) | GitHub からスクリプトのファイルをまとめて更新する |
 
 ファイルは `https://raw.githubusercontent.com/takooo66/a1/main/scripting/<フォルダ>/<ファイル名>` を Safari で開き、コピーして Scripting に貼り付けます。
+
+## Claude 用のスキル
+
+| フォルダ | 中身 |
+|---|---|
+| [`.claude/skills/lichess-review/`](.claude/skills/lichess-review/SKILL.md) | Lichess の対局を Stockfish で調べて日本語で振り返り、自分のミスから復習クイズを作る |
+
+このリポジトリで Claude Code を開き、「最新の対局を振り返って」と頼むと使われます。
