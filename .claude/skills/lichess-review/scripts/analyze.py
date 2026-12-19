@@ -191,9 +191,10 @@ def analyse_game(game: chess.pgn.Game, engine, limit, multipv: int, player: str 
             "analysis_url": "https://lichess.org/analysis/standard/" + before.fen().replace(" ", "_"),
         })
     site = h.get("Site", "")
+    gid = h.get("GameId") or (site.rstrip("/").split("/")[-1] if "lichess.org" in site else None)
     return {
-        "id": site.rstrip("/").split("/")[-1] if "lichess.org" in site else None,
-        "url": site,
+        "id": gid,
+        "url": f"https://lichess.org/{gid}" if gid else site,
         "date": h.get("UTCDate", h.get("Date", "")).replace(".", "-"),
         "event": h.get("Event"),
         "time_control": h.get("TimeControl"),
@@ -300,10 +301,10 @@ def main() -> None:
     limit = chess.engine.Limit(time=args.time) if args.time else chess.engine.Limit(depth=args.depth)
     with chess.engine.SimpleEngine.popen_uci(find_engine(args.engine)) as engine:
         engine.configure({"Threads": args.threads, "Hash": 128})
-        for g in games:
+        for idx, g in enumerate(games, 1):
             data = analyse_game(g, engine, limit, args.multipv, player)
             opp = data["black"] if data["me"] == "white" else data["white"]
-            base = out / f"{data['date']}_{slug(opp)}_{data['id'] or 'game'}"
+            base = out / f"{data['date']}_{slug(opp)}_{data['id'] or f'game{idx}'}"
             base.with_suffix(".json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
             base.with_suffix(".pgn").write_text(annotated_pgn(g, data) + "\n", encoding="utf-8")
             print("\n".join(summary_lines(data)))

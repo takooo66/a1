@@ -77,7 +77,7 @@ def main() -> None:
         got_txt = score_text(got["score"])
     loss = max(0.0, (wb - wa) * sign)
     best_move = board.san(best["pv"][0])
-    verdict = "正解（最善手）" if mv == best["pv"][0] else ("ほぼ同等で OK" if loss < 5 else ("まずまず" if loss < 10 else "違う"))
+    verdict = "正解" if mv == best["pv"][0] or loss < 2 else ("ほぼ同等で OK" if loss < 5 else ("まずまず" if loss < 10 else "違う"))
     print(f"あなたの手: {board.san(mv)}  評価 {got_txt}  （勝率 -{loss:.1f}%）→ {verdict}")
     print(f"最善: {best_move}  評価 {score_text(best['score'])}  続き: {pv_san(board, best['pv'])}")
     if got is not None and mv != best["pv"][0]:
