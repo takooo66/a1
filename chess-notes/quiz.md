@@ -11,3 +11,5 @@
 | 2026-12-21 | 1 | 3r2r1/kp6/p1p4p/3pQ3/2P5/4P3/PPq3PP/3R1RK1 w - - 7 28 | 白 | Qd4+ | 動かす駒が何を守っているか | reviews/2026-12-20_urveesh1510.md |
 | 2026-12-21 | 1 | r1bq1rk1/p1p2pp1/1pn1p2p/2P5/4B3/2P1PNB1/PP2QPPP/R3K2R w KQ - 0 13 | 白 | Bxc6 | 動いたポーンが守っていた駒 | reviews/2026-12-20_Symoh254.md |
 | 2026-12-21 | 1 | 2r2rk1/pp4pp/2n1R3/3Q4/8/2q4P/P4PP1/R5K1 b - - 0 20 | 黒 | Nb4 | チェックで取る前に、相手の受けを確かめる | reviews/2026-12-20_kevin33basquet.md |
+| 2026-12-21 | 1 | rnbqkbnr/pppp1ppp/8/4p3/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2 | 白 | dxe5 | いつもの手でも、マスが安全か確かめる | reviews/2026-12-20_SimVal512.md |
+| 2026-12-21 | 1 | 1k2r2r/pppq2pp/2n1p3/3p4/1b1P4/2N1RN2/PPPQ2PP/4R1K1 w - - 4 17 | 白 | Qe2 | 動かす駒が何を守っているか | reviews/2026-12-20_SimVal512.md |

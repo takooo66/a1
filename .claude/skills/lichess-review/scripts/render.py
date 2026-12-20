@@ -235,7 +235,7 @@ function show(){
  let c='';
  if(!p)c=`<div class="mv">開始局面</div><p class="line">▶ で 1 手ずつ進めるか、下の「分かれ目」から飛べます。</p>`;
  else{
-  const kind=note?.kind||p.cls; const who=(p.side===D.me[0])?'自分':'相手';
+  const kind=note?.kind||p.cls||(note?'info':null); const who=(p.side===D.me[0])?'自分':'相手';
   c=`<div class="mv">${esc(p.n)}${esc(p.san)}${esc(p.mark||'')}${kind?`<span class="tag" style="background:${COL[kind]}">${JA[kind]}</span>`:''}</div>`+
     `<div class="ev">${who}の手 ・ 評価 ${esc(p.evb)} → ${esc(p.ev)}${p.loss>=3?` ・ 勝率 -${p.loss}%`:''}${p.clk!=null?` ・ 残り ${Math.floor(p.clk/60)}:${String(p.clk%60).padStart(2,'0')}`:''}</div>`;
   if(note)c+=`<h3>${esc(note.title)}</h3><p>${esc(note.text)}</p>${note.question?`<p class="q">${esc(note.question)}</p>`:''}`;
@@ -254,17 +254,17 @@ $('cmp').onclick=()=>{cmp=!cmp;show()};
 addEventListener('keydown',e=>{if(e.key==='ArrowLeft')go(i-1);if(e.key==='ArrowRight')go(i+1)});
 // 分かれ目
 const keys=[...new Set([...Object.keys(M).map(Number),...P.map((p,k)=>p.cls&&p.side===D.me[0]?k+1:0).filter(Boolean)])].sort((a,b)=>a-b);
-$('chips').innerHTML=keys.map(k=>{const p=P[k-1],n=M[k],kind=n?.kind||p.cls;return `<button data-k="${k}" style="border-color:${COL[kind]}"><b style="color:${COL[kind]}">●</b> ${esc(p.n+p.san+(p.mark||''))}${n?' '+esc(n.title):''}</button>`}).join('')||'<span class="line">大きなミスはありませんでした。</span>';
+$('chips').innerHTML=keys.map(k=>{const p=P[k-1],n=M[k],kind=n?.kind||p.cls||'info';return `<button data-k="${k}" style="border-color:${COL[kind]}"><b style="color:${COL[kind]}">●</b> ${esc(p.n+p.san+(p.mark||''))}${n?' '+esc(n.title):''}</button>`}).join('')||'<span class="line">大きなミスはありませんでした。</span>';
 $('chips').onclick=e=>{const b=e.target.closest('button');if(b)go(+b.dataset.k,1)};
 // 棋譜
 let mh='';for(let k=0;k<N;k++){const p=P[k];if(p.side==='w'||k===0)mh+=`<span class="no">${parseInt(p.n)}.</span>`;if(k===0&&p.side==='b')mh+='<span></span>';
- const kind=M[k+1]?.kind||p.cls;mh+=`<span class="m" data-i="${k+1}"${kind?` style="color:${COL[kind]};font-weight:700"`:''}>${esc(p.san+(p.mark||''))}</span>`}
+ const kind=M[k+1]?.kind||p.cls||(M[k+1]?'info':null);mh+=`<span class="m" data-i="${k+1}"${kind?` style="color:${COL[kind]};font-weight:700"`:''}>${esc(p.san+(p.mark||''))}</span>`}
 $('moves').innerHTML=mh;$('moves').onclick=e=>{const m=e.target.closest('.m');if(m)go(+m.dataset.i,1)};
 // 勝率グラフ
 function drawGraph(){const s=$('graph'),W=s.clientWidth||600,H=120,x=k=>k/Math.max(1,N)*W,y=v=>H-v/100*H;
  let pts=G.wins.map((v,k)=>`${x(k)},${y(v)}`).join(' ');
  let h=`<rect width="${W}" height="${H}" fill="#3a3129"/><polygon points="0,${H} ${pts} ${W},${H}" fill="#f4eee4"/><line x1="0" x2="${W}" y1="${H/2}" y2="${H/2}" stroke="#a08f7c" stroke-dasharray="4 4"/>`;
- keys.forEach(k=>{const p=P[k-1],kind=M[k]?.kind||p.cls;h+=`<circle cx="${x(k)}" cy="${y(G.wins[k])}" r="5" fill="${css(COL[kind])||'#888'}" stroke="#fff" stroke-width="1.5"/>`});
+ keys.forEach(k=>{const p=P[k-1],kind=M[k]?.kind||p.cls||'info';h+=`<circle cx="${x(k)}" cy="${y(G.wins[k])}" r="5" fill="${css(COL[kind])||'#888'}" stroke="#fff" stroke-width="1.5"/>`});
  h+=`<line x1="${x(i)}" x2="${x(i)}" y1="0" y2="${H}" stroke="${css('var(--blun)')}" stroke-width="2"/>`;
  s.setAttribute('viewBox',`0 0 ${W} ${H}`);s.innerHTML=h}
 $('graph').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();go(Math.round((e.clientX-r.left)/r.width*N),1)});
