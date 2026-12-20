@@ -4,3 +4,6 @@
 |---|---|---|---|---|---|---|
 | 2026-12-21 | 1 | r2qkb1r/ppp2ppp/3p4/8/3Qn3/5NB1/PPb1BPPP/RN3RK1 w kq - 4 10 | 白 | Rc1 | 逃げ道の無い駒を捕まえる | reviews/2026-12-19_Fenerbahce7878.md |
 | 2026-12-21 | 1 | r2qk2r/ppp2ppp/3p4/6b1/3Nn3/4Q1B1/PPb1BPPP/RN3RK1 w kq - 8 12 | 白 | f4 | ポーンを間に入れて攻め返す | reviews/2026-12-19_Fenerbahce7878.md |
+| 2026-12-21 | 1 | r1bqk2r/ppp3pp/2n2b2/3B4/8/2P2N2/PP3PPP/RN1Q1RK1 b kq - 0 12 | 黒 | Ne7 | 開いた列のキングを守る | reviews/2026-12-20_tenegbogs.md |
+| 2026-12-21 | 1 | r2qk2r/p1p1n2p/2p3p1/4R3/8/2P5/PP2QPPP/RN4K1 b kq - 1 18 | 黒 | Kf7 | 動かす駒が何を守っているか | reviews/2026-12-20_tenegbogs.md |
+| 2026-12-21 | 1 | r2q1r1k/p1p1n2p/6p1/2Q1R3/8/N1P5/PP3PPP/R5K1 b - - 2 22 | 黒 | Nf5 | 攻める前にただで取られる駒を確かめる | reviews/2026-12-20_tenegbogs.md |
