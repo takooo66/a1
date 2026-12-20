@@ -1,0 +1,45 @@
+[Event "rated rapid game"]
+[Site "https://lichess.org/game/XxmizqdY"]
+[Date "2026.12.20"]
+[Round "-"]
+[White "Nyagoo"]
+[Black "Symoh254"]
+[Result "1-0"]
+[GameId "XxmizqdY"]
+[UTCDate "2026.12.20"]
+[UTCTime "04:19:10"]
+[WhiteElo "1192"]
+[BlackElo "1291"]
+[WhiteRatingDiff "+33"]
+[BlackRatingDiff "-7"]
+[Variant "Standard"]
+[TimeControl "600+5"]
+[ECO "D00"]
+[Opening "Queen's Pawn Game: Accelerated London System"]
+[Termination "Time forfeit"]
+
+1. d4 { [%clk 0:10:00] } 1... d5 { [%clk 0:10:00] } 2. Bf4 { [%clk 0:10:04] }
+2... Nc6 { [%clk 0:09:58] } 3. e3 { [%clk 0:10:07] } 3... Nf6
+{ [%clk 0:10:01] } 4. Nf3 { [%clk 0:10:11] } 4... e6 { [%clk 0:10:01] } 5. Bd3
+{ [%clk 0:10:15] } 5... h6 { [%clk 0:09:56] } 6. Nbd2 { [%clk 0:10:15] } 6...
+Bb4 { [%clk 0:09:58] } 7. c3 { [%clk 0:10:18] } 7... Bd6 { [%clk 0:09:59] } 8.
+Bg3 { [%clk 0:10:22] } 8... O-O { [%clk 0:10:02] } 9. Qe2 { [%clk 0:10:24] }
+9... Ne4 $6
+{ [%clk 0:09:49] } { 疑問手（勝率 -14.5%）。最善は Bxg3。 実戦の手の後: 10.Nxe4 dxe4 11.Bxe4 f5 12.Bc2 a5 13.O-O Qe8 }
+( 9... Bxg3 { 最善 +0.63 } ) 10. Nxe4 { [%clk 0:10:23] } 10... dxe4
+{ [%clk 0:09:47] } 11. Bxe4 { [%clk 0:10:27] } 11... Bc5 $2
+{ [%clk 0:09:43] } { 悪手（勝率 -20.9%）。最善は Qe8。 実戦の手の後: 12.dxc5 e5 13.O-O Qe8 14.Rfe1 Bg4 15.Qf1 f6 }
+( 11... Qe8 { 最善 +2.33 } ) 12. dxc5 { [%clk 0:10:29] } 12... b6
+{ [%clk 0:06:23] } 13. O-O { [%clk 0:10:16] } 13... Qe8 { [%clk 0:05:53] } 14.
+cxb6 { [%clk 0:09:51] } 14... axb6 { [%clk 0:05:54] } 15. Rfd1
+{ [%clk 0:09:51] } 15... Ba6 { [%clk 0:05:56] } 16. Qc2 { [%clk 0:09:43] }
+16... Bc4 { [%clk 0:05:40] } 17. Bxc7 { [%clk 0:09:22] } 17... Rxa2
+{ [%clk 0:05:23] } 18. Bxb6 { [%clk 0:08:40] } 18... Qb8 { [%clk 0:04:55] } 19.
+Bc5 { [%clk 0:07:27] } 19... Rxb2 { [%clk 0:04:34] } 20. Qa4 { [%clk 0:07:04] }
+20... Bb3 { [%clk 0:04:19] } 21. Qxc6 { [%clk 0:06:39] } 21... Bxd1
+{ [%clk 0:04:18] } 22. Bxf8 { [%clk 0:06:32] } 22... Rb1 $6
+{ [%clk 0:04:19] } { 疑問手（勝率 -10.2%）。最善は Bxf3。 実戦の手の後: 23.Rxb1 Qxf8 24.Rxd1 g6 25.Qc7 Kg7 26.Ne5 Kf6 }
+( 22... Bxf3 { 最善 +5.39 } ) 23. Bxb1 { [%clk 0:06:31] } 23... Qxf8
+{ [%clk 0:04:09] } 24. Ra8 { [%clk 0:06:28] } 24... Ba4 { [%clk 0:03:54] } 25.
+Rxf8+ { [%clk 0:06:26] } 25... Kxf8 { [%clk 0:03:57] } 26. Qxa4
+{ [%clk 0:06:30] } 1-0

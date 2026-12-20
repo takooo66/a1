@@ -9,3 +9,4 @@
 | 2026-12-21 | 1 | r2q1r1k/p1p1n2p/6p1/2Q1R3/8/N1P5/PP3PPP/R5K1 b - - 2 22 | 黒 | Nf5 | 攻める前にただで取られる駒を確かめる | reviews/2026-12-20_tenegbogs.md |
 | 2026-12-21 | 1 | 2kr3r/1pp5/p1nq1p1p/3ppp1B/3P1P2/2P1P3/PP4PP/R2Q1RK1 w - - 0 18 | 白 | fxe5 | 取り返せないなら、まず取る | reviews/2026-12-20_urveesh1510.md |
 | 2026-12-21 | 1 | 3r2r1/kp6/p1p4p/3pQ3/2P5/4P3/PPq3PP/3R1RK1 w - - 7 28 | 白 | Qd4+ | 動かす駒が何を守っているか | reviews/2026-12-20_urveesh1510.md |
+| 2026-12-21 | 1 | r1bq1rk1/p1p2pp1/1pn1p2p/2P5/4B3/2P1PNB1/PP2QPPP/R3K2R w KQ - 0 13 | 白 | Bxc6 | 動いたポーンが守っていた駒 | reviews/2026-12-20_Symoh254.md |
