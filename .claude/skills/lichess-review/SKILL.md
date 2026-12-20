@@ -141,6 +141,18 @@ Artifact を公開できる環境ならページとして公開してリンク�
 型ごとに「何局で何回」「代表的な局面（解析盤リンク）」「練習のしかた」を書く。練習には
 Lichess のテーマ別パズル（例: https://lichess.org/training/fork ）や、`quiz.md` の該当局面を案内する。
 
+## 4. オープニングの練習ページ
+
+覚えたいオープニングの手順を `chess-notes/openings/<名前>.json` に書き（形は `opening_trainer.py` の先頭の説明）、
+
+```bash
+python3 $S/opening_trainer.py chess-notes/openings/<名前>.json -o chess-notes/openings/<名前>.html
+```
+
+盤面をタップして指す練習ページができる（「見て覚える」と「自分で指す」、間違えるとヒントの矢印）。
+手順を書いたら、自分の側の手がすべて Stockfish の最善から 0.45 ポーン以内かを確かめてから作る。
+例: `chess-notes/openings/caro-kann.json`（黒のカロカン 7 手順）。
+
 ## 注意
 
 - Lichess の対局データは公開 API（トークン不要）で取る。非公開の情報は扱わない。
