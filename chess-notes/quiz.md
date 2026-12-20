@@ -10,3 +10,4 @@
 | 2026-12-21 | 1 | 2kr3r/1pp5/p1nq1p1p/3ppp1B/3P1P2/2P1P3/PP4PP/R2Q1RK1 w - - 0 18 | 白 | fxe5 | 取り返せないなら、まず取る | reviews/2026-12-20_urveesh1510.md |
 | 2026-12-21 | 1 | 3r2r1/kp6/p1p4p/3pQ3/2P5/4P3/PPq3PP/3R1RK1 w - - 7 28 | 白 | Qd4+ | 動かす駒が何を守っているか | reviews/2026-12-20_urveesh1510.md |
 | 2026-12-21 | 1 | r1bq1rk1/p1p2pp1/1pn1p2p/2P5/4B3/2P1PNB1/PP2QPPP/R3K2R w KQ - 0 13 | 白 | Bxc6 | 動いたポーンが守っていた駒 | reviews/2026-12-20_Symoh254.md |
+| 2026-12-21 | 1 | 2r2rk1/pp4pp/2n1R3/3Q4/8/2q4P/P4PP1/R5K1 b - - 0 20 | 黒 | Nb4 | チェックで取る前に、相手の受けを確かめる | reviews/2026-12-20_kevin33basquet.md |
