@@ -15,7 +15,7 @@ header{max-width:1180px;margin:0 auto;padding:22px 16px 8px}
 h1{font-size:clamp(26px,5vw,40px);line-height:1.15;margin:0 0 6px}
 .meta{color:var(--mute);font-size:14px}.meta a{color:inherit}
 main{max-width:1180px;margin:0 auto;padding:8px 16px 40px;display:grid;gap:22px;grid-template-columns:minmax(0,1fr)}
-@media(min-width:900px){main{grid-template-columns:minmax(0,560px) minmax(0,1fr)}}
+@media(min-width:900px){main{grid-template-columns:minmax(0,560px) minmax(0,1fr)}.bsec{position:sticky;top:12px;align-self:start}}
 .bwrap{position:relative;aspect-ratio:1;width:100%;border-radius:6px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.25)}
 .board{position:absolute;inset:0;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr)}
 .sq{position:relative}.sq.l{background:var(--lt)}.sq.d{background:var(--dk)}
@@ -48,6 +48,9 @@ button.on{background:var(--best);color:#fff;border-color:var(--best)}
 .sum{font-size:17px}.next{background:var(--best);color:#fff;border:0}
 .next b{display:block;font-size:13px;opacity:.85}
 h2{font-size:15px;margin:0 0 8px;color:var(--mute);font-weight:700}
+/* スマホ: 盤面と操作ボタンを上に固定し、その下で解説を読む */
+@media(max-width:899px){main{padding-top:0;gap:14px}.bsec{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 8px;margin:0 -16px;padding-inline:16px;box-shadow:0 6px 10px -8px rgba(0,0,0,.35)}
+.bwrap{width:min(100%,44vh);margin:0 auto}.ctrl{margin-top:8px;gap:6px;max-width:max(44vh,300px);margin-inline:auto}.ctrl button{min-height:44px;white-space:nowrap;font-size:15px}.legend{display:none}}
 /* 駒の絵: cburnett（Colin M.L. Burnett, CC BY-SA 3.0 / GPL）。chessground 9.2.1 の assets/chessground.cburnett.css から。 */
 /** Embedded SVGs for all chess pieces */
 .pc.wp {
@@ -93,7 +96,7 @@ h2{font-size:15px;margin:0 0 8px;color:var(--mute);font-weight:700}
 <div class="meta">2026-12-19 ・ Nyagoo（1155） vs Fenerbahce7878（1163） ・ 1-0 ・ Mikenas Defense ・ 600+5 ・ <a href="https://lichess.org/CKkMLSpB">Lichess で開く</a></div>
 </header>
 <main>
-<section>
+<section class="bsec">
  <div class="bwrap"><div class="board" id="board"></div><svg class="arrows" id="arrows" viewBox="0 0 8 8"></svg></div>
  <div class="ctrl">
   <button id="first" aria-label="最初へ">⏮</button><button id="prev" aria-label="1 手戻る">◀</button>
@@ -103,8 +106,8 @@ h2{font-size:15px;margin:0 0 8px;color:var(--mute);font-weight:700}
  <div class="legend"><span><i style="background:var(--mist)"></i>実戦の手</span><span><i style="background:var(--best)"></i>最善手</span><span><i style="background:var(--blun)"></i>次に狙える手</span></div>
 </section>
 <section class="panel">
- <div class="card sum">6...Nxd4 でただになったナイトを 7.Qxd4 で確実に取り、そのあと大きなミス無しでメイトまで。自分の手に悪手・疑問手は 0。磨くところは「もっと早く勝てた」2 か所だけ。</div>
  <div class="card" id="cur"></div>
+ <div class="card sum">6...Nxd4 でただになったナイトを 7.Qxd4 で確実に取り、そのあと大きなミス無しでメイトまで。自分の手に悪手・疑問手は 0。磨くところは「もっと早く勝てた」2 か所だけ。</div>
  <div><h2>分かれ目</h2><div class="chips" id="chips"></div></div>
  <div><h2>勝率の流れ（上が白）</h2><svg class="graph" id="graph" preserveAspectRatio="none"></svg></div>
  <div class="card next" style=""><b>次の対局で試すこと</b>相手の駒が自分の陣地に入ってきたら、まずその駒の逃げ道を数える。0 か 1 なら、捕まえる手を探す。</div>
@@ -159,21 +162,22 @@ function show(){
  }
  $('cur').innerHTML=c;
  document.querySelectorAll('.moves .m').forEach(e=>e.classList.toggle('cur',+e.dataset.i===i));
- const cur=document.querySelector('.moves .m.cur');if(cur)cur.scrollIntoView({block:'nearest'});
+ const cur=document.querySelector('.moves .m.cur'),box=$('moves');if(cur){const t=cur.offsetTop-box.offsetTop;if(t<box.scrollTop||t>box.scrollTop+box.clientHeight-30)box.scrollTop=t-box.clientHeight/2}
  drawGraph();
 }
-function go(k){i=Math.max(0,Math.min(N,k));cmp=false;show()}
+function go(k,scroll){i=Math.max(0,Math.min(N,k));cmp=false;show();
+ if(scroll&&matchMedia('(max-width:899px)').matches){const top=$('cur').getBoundingClientRect().top,h=document.querySelector('.bsec').offsetHeight;if(top<h||top>innerHeight*.8)scrollBy({top:top-h-8,behavior:'smooth'})}}
 $('first').onclick=()=>go(0);$('prev').onclick=()=>go(i-1);$('next').onclick=()=>go(i+1);$('last').onclick=()=>go(N);
 $('cmp').onclick=()=>{cmp=!cmp;show()};
 addEventListener('keydown',e=>{if(e.key==='ArrowLeft')go(i-1);if(e.key==='ArrowRight')go(i+1)});
 // 分かれ目
 const keys=[...new Set([...Object.keys(M).map(Number),...P.map((p,k)=>p.cls&&p.side===D.me[0]?k+1:0).filter(Boolean)])].sort((a,b)=>a-b);
 $('chips').innerHTML=keys.map(k=>{const p=P[k-1],n=M[k],kind=n?.kind||p.cls;return `<button data-k="${k}" style="border-color:${COL[kind]}"><b style="color:${COL[kind]}">●</b> ${esc(p.n+p.san+(p.mark||''))}${n?' '+esc(n.title):''}</button>`}).join('')||'<span class="line">大きなミスはありませんでした。</span>';
-$('chips').onclick=e=>{const b=e.target.closest('button');if(b)go(+b.dataset.k)};
+$('chips').onclick=e=>{const b=e.target.closest('button');if(b)go(+b.dataset.k,1)};
 // 棋譜
 let mh='';for(let k=0;k<N;k++){const p=P[k];if(p.side==='w'||k===0)mh+=`<span class="no">${parseInt(p.n)}.</span>`;if(k===0&&p.side==='b')mh+='<span></span>';
  const kind=M[k+1]?.kind||p.cls;mh+=`<span class="m" data-i="${k+1}"${kind?` style="color:${COL[kind]};font-weight:700"`:''}>${esc(p.san+(p.mark||''))}</span>`}
-$('moves').innerHTML=mh;$('moves').onclick=e=>{const m=e.target.closest('.m');if(m)go(+m.dataset.i)};
+$('moves').innerHTML=mh;$('moves').onclick=e=>{const m=e.target.closest('.m');if(m)go(+m.dataset.i,1)};
 // 勝率グラフ
 function drawGraph(){const s=$('graph'),W=s.clientWidth||600,H=120,x=k=>k/Math.max(1,N)*W,y=v=>H-v/100*H;
  let pts=G.wins.map((v,k)=>`${x(k)},${y(v)}`).join(' ');
@@ -181,7 +185,7 @@ function drawGraph(){const s=$('graph'),W=s.clientWidth||600,H=120,x=k=>k/Math.m
  keys.forEach(k=>{const p=P[k-1],kind=M[k]?.kind||p.cls;h+=`<circle cx="${x(k)}" cy="${y(G.wins[k])}" r="5" fill="${css(COL[kind])||'#888'}" stroke="#fff" stroke-width="1.5"/>`});
  h+=`<line x1="${x(i)}" x2="${x(i)}" y1="0" y2="${H}" stroke="${css('var(--blun)')}" stroke-width="2"/>`;
  s.setAttribute('viewBox',`0 0 ${W} ${H}`);s.innerHTML=h}
-$('graph').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();go(Math.round((e.clientX-r.left)/r.width*N))});
+$('graph').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();go(Math.round((e.clientX-r.left)/r.width*N),1)});
 const ro=new ResizeObserver(drawGraph);ro.observe($('graph'));
 go(keys.length?keys[0]:0);
 }
