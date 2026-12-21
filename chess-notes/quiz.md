@@ -14,3 +14,6 @@
 | 2026-12-21 | 1 | rnbqkbnr/pppp1ppp/8/4p3/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2 | 白 | dxe5 | いつもの手でも、マスが安全か確かめる | reviews/2026-12-20_SimVal512.md |
 | 2026-12-21 | 1 | 1k2r2r/pppq2pp/2n1p3/3p4/1b1P4/2N1RN2/PPPQ2PP/4R1K1 w - - 4 17 | 白 | Qe2 | 動かす駒が何を守っているか | reviews/2026-12-20_SimVal512.md |
 | 2026-12-21 | 1 | r4rk1/ppqnnppp/4p3/2ppP1P1/3P3b/P1NQB2P/1PP2P2/2KR3R b - - 0 15 | 黒 | cxd4 | 押して閉じる前に、取って開ける | reviews/2026-12-20_bv01lk.md |
+| 2026-12-22 | 1 | r2qkbnr/pp1n1ppp/8/1B1pPb2/3p4/5N1P/PP3PP1/RNBQK2R b KQkq - 1 9 | 黒 | Qa5+ | チェックで両取り | reviews/2026-12-21_Alikdjan.md |
+| 2026-12-22 | 1 | r2q1rk1/pp1B1ppp/8/2bpPn2/8/4B2P/PP3PP1/RN1QK2R b KQ - 0 13 | 黒 | Nxe3 | 取り返す前に、当たっている駒を消す | reviews/2026-12-21_Alikdjan.md |
+| 2026-12-22 | 1 | r1r3k1/pp1q1ppp/8/3pPn2/3B4/7P/PP3PP1/RN1QK2R b KQ - 2 15 | 黒 | Nxd4 | 相手が動かした駒は、ただで取れないか | reviews/2026-12-21_Alikdjan.md |
