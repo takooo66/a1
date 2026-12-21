@@ -17,3 +17,6 @@
 | 2026-12-22 | 1 | r2qkbnr/pp1n1ppp/8/1B1pPb2/3p4/5N1P/PP3PP1/RNBQK2R b KQkq - 1 9 | 黒 | Qa5+ | チェックで両取り | reviews/2026-12-21_Alikdjan.md |
 | 2026-12-22 | 1 | r2q1rk1/pp1B1ppp/8/2bpPn2/8/4B2P/PP3PP1/RN1QK2R b KQ - 0 13 | 黒 | Nxe3 | 取り返す前に、当たっている駒を消す | reviews/2026-12-21_Alikdjan.md |
 | 2026-12-22 | 1 | r1r3k1/pp1q1ppp/8/3pPn2/3B4/7P/PP3PP1/RN1QK2R b KQ - 2 15 | 黒 | Nxd4 | 相手が動かした駒は、ただで取れないか | reviews/2026-12-21_Alikdjan.md |
+| 2026-12-22 | 1 | 1r3rk1/p3bppp/4pn2/qPpp4/8/P1NP4/2PBQPPP/R3K2R b KQ - 2 16 | 黒 | Qc7（Qb6・Qd8 も可） | クイーンの前の駒がどいたら（開き攻撃） | reviews/2026-12-21_muhanad83.md |
+| 2026-12-22 | 1 | 1r3rk1/p3bppp/4pn2/qP1p4/P7/2NQ4/2PB1PPP/R3K2R b KQ - 0 18 | 黒 | Bb4 | 同じ狙いがまだ残っていないか | reviews/2026-12-21_muhanad83.md |
+| 2026-12-22 | 1 | 1rr3k1/p3bppp/4pn2/qP1N4/P7/3Q4/2PB1PPP/R3K2R b KQ - 0 19 | 黒 | Qd8 | 逃がす先のマスは安全か | reviews/2026-12-21_muhanad83.md |
