@@ -19,3 +19,6 @@
 | 2026-12-22 | 1 | r1r3k1/pp1q1ppp/8/3pPn2/3B4/7P/PP3PP1/RN1QK2R b KQ - 2 15 | 黒 | Nxd4 | 相手が動かした駒は、ただで取れないか | reviews/2026-12-21_Alikdjan.md |
 | 2026-12-22 | 1 | r1bq1rk1/ppp2p1p/2n1p1p1/1B1p4/3P4/2P1PNP1/PP1Q1PP1/R3K2R w KQ - 3 13 | 白 | e4 | 動かす先のマスを、相手が見ていないか | reviews/2026-12-21_lernantino.md |
 | 2026-12-22 | 1 | r4r2/pp3pk1/6n1/2p3R1/5P2/2P1P3/PP4P1/2K4R w - - 1 28 | 白 | Rxc5 | 動かす駒が何を守っているか | reviews/2026-12-21_lernantino.md |
+| 2026-12-22 | 1 | rn3rk1/ppq1bppp/2p1p3/8/2BP2n1/1Q2P1P1/PP1N1P1P/R1B2RK1 b - - 0 11 | 黒 | Nf6 | 浮き駒を 2 つにしない | reviews/2026-12-21_profa52.md |
+| 2026-12-22 | 1 | r4rk1/pp4pp/4p3/2P1np2/5P2/8/PP2BP1P/R4RK1 b - - 0 23 | 黒 | Ng6 | 逃げながら当て返す | reviews/2026-12-21_profa52.md |
+| 2026-12-22 | 1 | 8/R5pp/1p3k2/5P2/8/8/PPr2PKP/8 b - - 0 37 | 黒 | Rxb2 | 逃げられる方を先に取る | reviews/2026-12-21_profa52.md |
