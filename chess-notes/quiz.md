@@ -17,3 +17,5 @@
 | 2026-12-22 | 1 | r2qkbnr/pp1n1ppp/8/1B1pPb2/3p4/5N1P/PP3PP1/RNBQK2R b KQkq - 1 9 | 黒 | Qa5+ | チェックで両取り | reviews/2026-12-21_Alikdjan.md |
 | 2026-12-22 | 1 | r2q1rk1/pp1B1ppp/8/2bpPn2/8/4B2P/PP3PP1/RN1QK2R b KQ - 0 13 | 黒 | Nxe3 | 取り返す前に、当たっている駒を消す | reviews/2026-12-21_Alikdjan.md |
 | 2026-12-22 | 1 | r1r3k1/pp1q1ppp/8/3pPn2/3B4/7P/PP3PP1/RN1QK2R b KQ - 2 15 | 黒 | Nxd4 | 相手が動かした駒は、ただで取れないか | reviews/2026-12-21_Alikdjan.md |
+| 2026-12-22 | 1 | r1bq1rk1/ppp2p1p/2n1p1p1/1B1p4/3P4/2P1PNP1/PP1Q1PP1/R3K2R w KQ - 3 13 | 白 | e4 | 動かす先のマスを、相手が見ていないか | reviews/2026-12-21_lernantino.md |
+| 2026-12-22 | 1 | r4r2/pp3pk1/6n1/2p3R1/5P2/2P1P3/PP4P1/2K4R w - - 1 28 | 白 | Rxc5 | 動かす駒が何を守っているか | reviews/2026-12-21_lernantino.md |
