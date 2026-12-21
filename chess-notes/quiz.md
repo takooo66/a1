@@ -13,3 +13,4 @@
 | 2026-12-21 | 1 | 2r2rk1/pp4pp/2n1R3/3Q4/8/2q4P/P4PP1/R5K1 b - - 0 20 | 黒 | Nb4 | チェックで取る前に、相手の受けを確かめる | reviews/2026-12-20_kevin33basquet.md |
 | 2026-12-21 | 1 | rnbqkbnr/pppp1ppp/8/4p3/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2 | 白 | dxe5 | いつもの手でも、マスが安全か確かめる | reviews/2026-12-20_SimVal512.md |
 | 2026-12-21 | 1 | 1k2r2r/pppq2pp/2n1p3/3p4/1b1P4/2N1RN2/PPPQ2PP/4R1K1 w - - 4 17 | 白 | Qe2 | 動かす駒が何を守っているか | reviews/2026-12-20_SimVal512.md |
+| 2026-12-21 | 1 | r4rk1/ppqnnppp/4p3/2ppP1P1/3P3b/P1NQB2P/1PP2P2/2KR3R b - - 0 15 | 黒 | cxd4 | 押して閉じる前に、取って開ける | reviews/2026-12-20_bv01lk.md |
