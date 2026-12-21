@@ -27,7 +27,8 @@ Alikdjan 戦（12/21）のミス 3 つ（9...Qa5+ / 13...Nxe3 / 15...Nxd4 を逃
 | 型 | 回数 | 例 |
 |---|---|---|
 | 自分のチェック・取る手を見逃す（両取り・取る順番） | 3 | Alikdjan 9...Bc5（9...Qa5+）、13...Qxd7（13...Nxe3）、15...Qb5（15...Nxd4） |
-| 動かした駒が守っていた駒・マスを取られる | 3 | tenegbogs 18...O-O、urveesh1510 28.Rf2、SimVal512 17.Ng5 |
+| 動かした駒が守っていた駒・マスを取られる | 4 | tenegbogs 18...O-O、urveesh1510 28.Rf2、SimVal512 17.Ng5、lernantino 28.f5 |
+| 相手の駒が見ているマスへ、守りの無い駒を動かす | 1 | lernantino 13.Ng5（d8 のクイーンが見ていた） |
 | ただで取れる駒・ポーンを見逃す | 2 | urveesh1510 18.fxe5、Symoh254 13.Bxc6 |
 | キングが真ん中に残り、開いた列でチェックされる | 1 | tenegbogs 12...Bd7 13.Re1+ |
 | 時間に追われてのミス | 1 | tenegbogs 22...Rf5（残り 2:54） |
@@ -35,7 +36,7 @@ Alikdjan 戦（12/21）のミス 3 つ（9...Qa5+ / 13...Nxe3 / 15...Nxd4 を逃
 | チェックで取ったら、相手の受けがディスカバードチェックだった | 1 | kevin33basquet 20...Qxa1+ |
 
 ## 強み
-- 相手のただの駒は確実に取る（Fenerbahce7878 7.Qxd4、Symoh254 10.Nxe4 / 12.dxc5、Alikdjan 17...Nxd4+）。
+- 相手のただの駒は確実に取る（Fenerbahce7878 7.Qxd4、Symoh254 10.Nxe4 / 12.dxc5、Alikdjan 17...Nxd4+、lernantino 26.Rxg5+ / 29.Rxg6+）。
 - メイトの決め手を見逃さない（Fenerbahce7878 25.Qxe8#、tenegbogs 31...Qf1+）。
 
 ## カロカン（2026-12-20 から黒で採用）
