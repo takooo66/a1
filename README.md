@@ -21,3 +21,8 @@ iPhone の [Scripting](https://apps.apple.com/app/id6479691128) アプリ用の�
 | [`.claude/skills/lichess-review/`](.claude/skills/lichess-review/SKILL.md) | Lichess の対局を Stockfish で調べて日本語で振り返り、自分のミスから復習クイズを作る |
 
 このリポジトリで Claude Code を開き、「最新の対局を振り返って」と頼むと使われます。
+
+| フォルダ | 中身 |
+|---|---|
+| [`.claude/hooks/setup-chess.sh`](.claude/hooks/setup-chess.sh) | Claude Code を開いた時に python-chess と Stockfish を用意する（`.claude/settings.json` から呼ばれる） |
+| [`.claude/agents/chess-verifier.md`](.claude/agents/chess-verifier.md) | 振り返りやクイズの答えを Stockfish の深い解析で確かめる検証係。「chess-verifier で確かめて」と頼むと使われる |
