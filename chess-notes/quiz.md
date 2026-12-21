@@ -17,3 +17,7 @@
 | 2026-12-22 | 1 | r2qkbnr/pp1n1ppp/8/1B1pPb2/3p4/5N1P/PP3PP1/RNBQK2R b KQkq - 1 9 | 黒 | Qa5+ | チェックで両取り | reviews/2026-12-21_Alikdjan.md |
 | 2026-12-22 | 1 | r2q1rk1/pp1B1ppp/8/2bpPn2/8/4B2P/PP3PP1/RN1QK2R b KQ - 0 13 | 黒 | Nxe3 | 取り返す前に、当たっている駒を消す | reviews/2026-12-21_Alikdjan.md |
 | 2026-12-22 | 1 | r1r3k1/pp1q1ppp/8/3pPn2/3B4/7P/PP3PP1/RN1QK2R b KQ - 2 15 | 黒 | Nxd4 | 相手が動かした駒は、ただで取れないか | reviews/2026-12-21_Alikdjan.md |
+| 2026-12-22 | 1 | 4rbk1/1p1q1pp1/p1r1p2p/Qb6/3P1PP1/2P4P/PPB4B/2KRR3 w - - 5 26 | 白 | d5 | 動かすポーンが守っていた駒（b4 は c3 を捨てる） | reviews/2026-12-21_PauloUG.md |
+| 2026-12-22 | 1 | 1r2q1k1/1Q3pp1/p2P3p/1bb2p2/6PP/8/P1B4B/2KR4 w - - 1 35 | 白 | Qxb8 | ただの駒を取る／相手のチェックを確かめる | reviews/2026-12-21_PauloUG.md |
+| 2026-12-22 | 1 | 3Q4/6pk/7p/5p2/q4BpP/8/P7/2K5 w - - 2 46 | 白 | Qd6 | 相手のクイーンがチェック付きで取れる駒 | reviews/2026-12-21_PauloUG.md |
+| 2026-12-22 | 1 | 5Q2/6pk/7p/8/5BpP/8/q7/2K5 w - - 3 49 | 白 | Qf5+ | 相手のチェックの連続で両取り | reviews/2026-12-21_PauloUG.md |
