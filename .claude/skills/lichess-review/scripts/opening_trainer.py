@@ -8,10 +8,12 @@ JSON の形:
  "title": "カロカンの練習", "side": "black",
  "lines": [
   {"id": "classical", "name": "3.Nc3", "moves": "e4 c6 d4 d5 ...",
-   "notes": {"c6": "自分の手（side 側）の解説", ...}}
+   "notes": {"c6": "自分の手（side 側）の解説", ...},
+   "desc": "（任意）手順の説明。最初に表示",
+   "ask": {"Qa5+": "（任意）その手を指す前に出す問いかけ。例: チェック・取る手は？"}}
  ]
 }
-moves は SAN を空白区切りで。notes は自分の側の手だけに付く（同じ SAN が相手の手にあっても使わない）。
+moves は SAN を空白区切りで。notes と ask は自分の側の手だけに付く（同じ SAN が相手の手にあっても使わない）。
 """
 
 from __future__ import annotations
@@ -51,8 +53,9 @@ def build(spec: dict) -> dict:
             b.push(mv)
             plies.append({"san": san, "uci": mv.uci(), "alt": alt, "side": side, "no": (len(plies) // 2) + 1,
                           "before": fen, "after": b.board_fen(),
-                          "note": ln.get("notes", {}).get(san, "") if side == me else ""})
-        lines.append({"id": ln["id"], "name": ln["name"], "plies": plies})
+                          "note": ln.get("notes", {}).get(san, "") if side == me else "",
+                          "ask": ln.get("ask", {}).get(san, "") if side == me else ""})
+        lines.append({"id": ln["id"], "name": ln["name"], "desc": ln.get("desc", ""), "plies": plies})
     return {"me": me, "lines": lines}
 
 
@@ -99,6 +102,7 @@ button.on{background:var(--best);color:#fff;border-color:var(--best)}
 .mode{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px}
 .say{font-size:22px;font-weight:700;line-height:1.3}
+.ask{border-left:5px solid #d9a400;background:light-dark(#fff6d6,#3a3016);border-radius:8px;padding:8px 12px;margin:8px 0;font-weight:700}
 .say.ok{color:var(--best)}.say.ng{color:var(--bad)}
 .card p{margin:6px 0}.mute{color:var(--mute);font-size:14px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:40px;padding:0 12px;font-size:14px}
@@ -153,10 +157,12 @@ function draw(extra){
 function seq(){let h='';P().forEach((p,k)=>{const hide=mode==='play'&&k>=i&&p.side===ME;const txt=(p.side==='w'?p.no+'.':(k===0?p.no+'...':''))+(hide?'？':p.san);
  h+=`<span class="${k===i?'now':''} ${hide?'hide':''}">${esc(txt)}</span> `});$('seq').innerHTML=h}
 function msg(){const nx=P()[i];let prev=null;for(let k=i-1;k>=Math.max(0,i-2);k--)if(P()[k].side===ME){prev=P()[k];break}let h='';
+ if(i===0&&line().desc)h+=`<p class="mute">${esc(line().desc)}</p>`;
  if(said)h+=`<div class="say ${said.ok?'ok':'ng'}">${esc(said.t)}</div>`;
  if(prev&&prev.note)h+=`<p><b>${esc(prev.san)}</b>　${esc(prev.note)}</p>`;
  if(!nx){h+=`<div class="say ok">手順の最後まで来ました</div><p>「最初から」でもう一度、または「次の手順」へ。</p>`}
  else if(nx.side===ME){
+  if(nx.ask)h+=`<div class="ask">🔍 ${esc(nx.ask)}</div>`;
   if(mode==='learn')h+=`<p class="mute">次の黒の手は <b>${esc(nx.san)}</b>（緑の矢印）。盤の上でその手を指してください。</p><p>${esc(nx.note)}</p>`;
   else h+=`<p class="mute">黒の番です。何を指しますか？${miss?'（もう一度）':''}</p>`}
  else h+=`<p class="mute">相手が考えています…</p>`;
