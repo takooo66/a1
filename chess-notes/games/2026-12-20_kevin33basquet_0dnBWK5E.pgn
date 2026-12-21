@@ -1,0 +1,44 @@
+[Event "rated rapid game"]
+[Site "https://lichess.org/game/0dnBWK5E"]
+[Date "2026.12.20"]
+[Round "-"]
+[White "kevin33basquet"]
+[Black "Nyagoo"]
+[Result "0-1"]
+[GameId "0dnBWK5E"]
+[UTCDate "2026.12.20"]
+[UTCTime "05:15:31"]
+[WhiteElo "1172"]
+[BlackElo "1225"]
+[WhiteRatingDiff "-12"]
+[BlackRatingDiff "+21"]
+[Variant "Standard"]
+[TimeControl "600+5"]
+[ECO "B10"]
+[Opening "Caro-Kann Defense"]
+[Termination "Normal"]
+
+1. e4 { [%clk 0:10:00] } 1... c6 { [%clk 0:10:00] } 2. Nf3 { [%clk 0:09:58] }
+2... d5 { [%clk 0:09:55] } 3. exd5 { [%clk 0:09:56] } 3... cxd5
+{ [%clk 0:09:57] } 4. d4 { [%clk 0:09:59] } 4... Bg4 { [%clk 0:09:52] } 5. Nc3
+{ [%clk 0:09:58] } 5... e6 { [%clk 0:09:53] } 6. Be2 { [%clk 0:09:59] } 6...
+Bxf3 { [%clk 0:09:45] } 7. Bxf3 { [%clk 0:10:02] } 7... Nc6 { [%clk 0:09:46] }
+8. O-O { [%clk 0:10:00] } 8... Nf6 { [%clk 0:09:41] } 9. Bg5 { [%clk 0:09:56] }
+9... Be7 { [%clk 0:09:43] } 10. h3 { [%clk 0:09:50] } 10... O-O
+{ [%clk 0:09:39] } 11. Re1 { [%clk 0:09:31] } 11... Qd6 { [%clk 0:09:32] } 12.
+Nb5 { [%clk 0:09:26] } 12... Qb4 { [%clk 0:09:14] } 13. Nc7 $2
+{ [%clk 0:09:28] } { 悪手（勝率 -22.6%）。最善は a4。 実戦の手の後: 13...Rac8 14.a3 Qxd4 15.Nb5 Qb6 16.Be2 Bc5 17.Bd3 }
+( 13. a4 { 最善 +0.00 } ) 13... Rac8 { [%clk 0:09:05] } 14. c3 { [%clk 0:09:08] }
+14... Qxb2 { [%clk 0:08:54] } 15. Nxe6 { [%clk 0:08:35] } 15... fxe6
+{ [%clk 0:08:46] } 16. Rxe6 { [%clk 0:07:57] } 16... Qxc3 { [%clk 0:08:33] }
+17. Bxd5 $6
+{ [%clk 0:07:47] } { 疑問手（勝率 -12.3%）。最善は h4。 実戦の手の後: 17...Nxd5 18.Bxe7 Ncxe7 19.Rb1 Rc7 20.Re5 Qc4 21.Qe1 }
+( 17. h4 { 最善 -3.42 } ) 17... Nxd5 { [%clk 0:08:03] } 18. Bxe7
+{ [%clk 0:07:28] } 18... Ndxe7 { [%clk 0:07:54] } 19. d5 { [%clk 0:07:26] }
+19... Nxd5 { [%clk 0:07:45] } 20. Qxd5 { [%clk 0:07:29] } 20... Qxa1+ $4
+{ [%clk 0:07:48] } { 大悪手（勝率 -60.4%）。最善は Nb4。 実戦の手の後: 21.Re1+ Rf7 22.Rxa1 Rd8 23.Qc4 h6 24.Re1 a6 }
+( 20... Nb4 { 最善 -5.14 } ) 21. Kh2 $4
+{ [%clk 0:07:32] } { 大悪手（勝率 -67.4%）。最善は Re1+。 実戦の手の後: 21...Qd4 22.Qxd4 Nxd4 23.Re4 Rfd8 24.Re7 a6 25.Rxb7 }
+( 21. Re1+ { 最善 +2.77 } ) 21... Kh8 { [%clk 0:07:20] } 22. Qd7
+{ [%clk 0:06:20] } 22... Qxa2 { [%clk 0:06:55] } 23. Rd6 { [%clk 0:06:06] }
+23... Qxf2 { [%clk 0:06:32] } 24. Qc7 { [%clk 0:06:09] } 0-1

@@ -1,0 +1,1900 @@
+{
+ "id": "XxmizqdY",
+ "url": "https://lichess.org/XxmizqdY",
+ "date": "2026-12-20",
+ "event": "rated rapid game",
+ "time_control": "600+5",
+ "white": "Nyagoo",
+ "black": "Symoh254",
+ "white_elo": "1192",
+ "black_elo": "1291",
+ "result": "1-0",
+ "termination": "Time forfeit",
+ "opening": "Queen's Pawn Game: Accelerated London System",
+ "eco": "D00",
+ "me": "white",
+ "counts": {
+  "white": {},
+  "black": {
+   "inaccuracy": 2,
+   "mistake": 1
+  }
+ },
+ "moves": [
+  {
+   "ply": 1,
+   "move_no": "1.",
+   "side": "white",
+   "san": "d4",
+   "uci": "d2d4",
+   "fen_before": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "eval_before": "+0.36",
+   "eval_after": "+0.28",
+   "win_pct_loss": 0.7,
+   "class": null,
+   "mark": null,
+   "best": "e4",
+   "candidates": [
+    {
+     "move": "e4",
+     "uci": "e2e4",
+     "eval": "+0.36",
+     "line": "1.e4 c5 2.Nf3 Nc6 3.Nc3 e5 4.Bc4 d6"
+    },
+    {
+     "move": "d4",
+     "uci": "d2d4",
+     "eval": "+0.31",
+     "line": "1.d4 Nf6 2.c4 e6 3.Nc3 d5 4.Bg5 Be7"
+    },
+    {
+     "move": "Nf3",
+     "uci": "g1f3",
+     "eval": "+0.25",
+     "line": "1.Nf3 d5 2.d4 e6 3.c4 Nf6 4.Bg5 Be7"
+    }
+   ],
+   "refutation": "1...Nf6 2.c4 e6 3.Nf3 d5 4.Bg5 Bb4+ 5.Nc3",
+   "clock_after": 600,
+   "analysis_url": "https://lichess.org/analysis/standard/rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR_w_KQkq_-_0_1"
+  },
+  {
+   "ply": 2,
+   "move_no": "1...",
+   "side": "black",
+   "san": "d5",
+   "uci": "d7d5",
+   "fen_before": "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1",
+   "eval_before": "+0.28",
+   "eval_after": "+0.32",
+   "win_pct_loss": 0.4,
+   "class": null,
+   "mark": null,
+   "best": "Nf6",
+   "candidates": [
+    {
+     "move": "Nf6",
+     "uci": "g8f6",
+     "eval": "+0.28",
+     "line": "1...Nf6 2.c4 e6 3.Nf3 d5 4.Bg5 Bb4+ 5.Nc3"
+    },
+    {
+     "move": "d5",
+     "uci": "d7d5",
+     "eval": "+0.29",
+     "line": "1...d5 2.c4 c6 3.Nc3 dxc4 4.e3 b5 5.a4"
+    },
+    {
+     "move": "c6",
+     "uci": "c7c6",
+     "eval": "+0.39",
+     "line": "1...c6 2.e4 d5 3.e5 Bf5 4.Nf3 e6 5.Be2"
+    }
+   ],
+   "refutation": "2.Nf3 e6 3.c4 Nf6 4.Bg5 h6 5.Bxf6 Qxf6",
+   "clock_after": 600,
+   "analysis_url": "https://lichess.org/analysis/standard/rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR_b_KQkq_-_0_1"
+  },
+  {
+   "ply": 3,
+   "move_no": "2.",
+   "side": "white",
+   "san": "Bf4",
+   "uci": "c1f4",
+   "fen_before": "rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2",
+   "eval_before": "+0.32",
+   "eval_after": "+0.13",
+   "win_pct_loss": 1.7,
+   "class": null,
+   "mark": null,
+   "best": "Nf3",
+   "candidates": [
+    {
+     "move": "Nf3",
+     "uci": "g1f3",
+     "eval": "+0.32",
+     "line": "2.Nf3 e6 3.c4 Nf6 4.Bg5 h6 5.Bxf6 Qxf6"
+    },
+    {
+     "move": "c4",
+     "uci": "c2c4",
+     "eval": "+0.28",
+     "line": "2.c4 e6 3.Nf3 Nf6 4.Bg5 dxc4 5.Nc3 c5"
+    },
+    {
+     "move": "Bf4",
+     "uci": "c1f4",
+     "eval": "+0.22",
+     "line": "2.Bf4 e6 3.e3 Bd6 4.Nf3 Bxf4 5.exf4 Ne7"
+    }
+   ],
+   "refutation": "2...c5 3.e3 Nc6 4.Nf3 Nf6 5.c3 e6 6.Nbd2",
+   "clock_after": 604,
+   "analysis_url": "https://lichess.org/analysis/standard/rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR_w_KQkq_-_0_2"
+  },
+  {
+   "ply": 4,
+   "move_no": "2...",
+   "side": "black",
+   "san": "Nc6",
+   "uci": "b8c6",
+   "fen_before": "rnbqkbnr/ppp1pppp/8/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR b KQkq - 1 2",
+   "eval_before": "+0.13",
+   "eval_after": "+0.47",
+   "win_pct_loss": 3.1,
+   "class": null,
+   "mark": null,
+   "best": "c5",
+   "candidates": [
+    {
+     "move": "c5",
+     "uci": "c7c5",
+     "eval": "+0.13",
+     "line": "2...c5 3.e3 Nc6 4.Nf3 Nf6 5.c3 e6 6.Nbd2"
+    },
+    {
+     "move": "e6",
+     "uci": "e7e6",
+     "eval": "+0.14",
+     "line": "2...e6 3.e3 c5 4.Nf3 Nf6 5.c4 cxd4 6.exd4"
+    },
+    {
+     "move": "Nf6",
+     "uci": "g8f6",
+     "eval": "+0.15",
+     "line": "2...Nf6 3.e3 e6 4.c3 c5 5.Nd2 Bd6 6.Bg3"
+    }
+   ],
+   "refutation": "3.e3 Nf6 4.Nf3 Bg4 5.h3 Bxf3 6.Qxf3 e6",
+   "clock_after": 598,
+   "analysis_url": "https://lichess.org/analysis/standard/rnbqkbnr/ppp1pppp/8/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR_b_KQkq_-_1_2"
+  },
+  {
+   "ply": 5,
+   "move_no": "3.",
+   "side": "white",
+   "san": "e3",
+   "uci": "e2e3",
+   "fen_before": "r1bqkbnr/ppp1pppp/2n5/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR w KQkq - 2 3",
+   "eval_before": "+0.47",
+   "eval_after": "+0.39",
+   "win_pct_loss": 0.7,
+   "class": null,
+   "mark": null,
+   "best": "e3",
+   "candidates": [
+    {
+     "move": "e3",
+     "uci": "e2e3",
+     "eval": "+0.47",
+     "line": "3.e3 Nf6 4.Nf3 Bg4 5.h3 Bxf3 6.Qxf3 e6"
+    },
+    {
+     "move": "Nf3",
+     "uci": "g1f3",
+     "eval": "+0.42",
+     "line": "3.Nf3 Bg4 4.e3 e6 5.c4 dxc4 6.Bxc4 Bd6"
+    },
+    {
+     "move": "a3",
+     "uci": "a2a3",
+     "eval": "+0.20",
+     "line": "3.a3 Bg4 4.Nf3 e6 5.e3 Bd6 6.Bg3 h5"
+    }
+   ],
+   "refutation": "3...Nf6 4.Nf3 Bg4 5.Nbd2 e6 6.c4 Ne4 7.a3",
+   "clock_after": 607,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bqkbnr/ppp1pppp/2n5/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR_w_KQkq_-_2_3"
+  },
+  {
+   "ply": 6,
+   "move_no": "3...",
+   "side": "black",
+   "san": "Nf6",
+   "uci": "g8f6",
+   "fen_before": "r1bqkbnr/ppp1pppp/2n5/3p4/3P1B2/4P3/PPP2PPP/RN1QKBNR b KQkq - 0 3",
+   "eval_before": "+0.39",
+   "eval_after": "+0.43",
+   "win_pct_loss": 0.4,
+   "class": null,
+   "mark": null,
+   "best": "Nf6",
+   "candidates": [
+    {
+     "move": "Nf6",
+     "uci": "g8f6",
+     "eval": "+0.39",
+     "line": "3...Nf6 4.Nf3 Bg4 5.Nbd2 e6 6.c4 Ne4 7.a3"
+    },
+    {
+     "move": "Bf5",
+     "uci": "c8f5",
+     "eval": "+0.52",
+     "line": "3...Bf5 4.c4 Nf6 5.Nc3 e6 6.c5 e5 7.Bxe5"
+    },
+    {
+     "move": "e6",
+     "uci": "e7e6",
+     "eval": "+0.55",
+     "line": "3...e6 4.c4 Bd6 5.Bxd6 Qxd6 6.Nc3 Nf6 7.Nf3"
+    }
+   ],
+   "refutation": "4.Nf3 Bg4 5.c4 e6 6.Nc3 Bb4 7.Rc1 O-O",
+   "clock_after": 601,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bqkbnr/ppp1pppp/2n5/3p4/3P1B2/4P3/PPP2PPP/RN1QKBNR_b_KQkq_-_0_3"
+  },
+  {
+   "ply": 7,
+   "move_no": "4.",
+   "side": "white",
+   "san": "Nf3",
+   "uci": "g1f3",
+   "fen_before": "r1bqkb1r/ppp1pppp/2n2n2/3p4/3P1B2/4P3/PPP2PPP/RN1QKBNR w KQkq - 1 4",
+   "eval_before": "+0.43",
+   "eval_after": "+0.39",
+   "win_pct_loss": 0.4,
+   "class": null,
+   "mark": null,
+   "best": "Nf3",
+   "candidates": [
+    {
+     "move": "Nf3",
+     "uci": "g1f3",
+     "eval": "+0.43",
+     "line": "4.Nf3 Bg4 5.c4 e6 6.Nc3 Bb4 7.Rc1 O-O"
+    },
+    {
+     "move": "Nd2",
+     "uci": "b1d2",
+     "eval": "+0.39",
+     "line": "4.Nd2 Bg4 5.Ngf3 e6 6.h3 Bxf3 7.Qxf3 Nb4"
+    },
+    {
+     "move": "a3",
+     "uci": "a2a3",
+     "eval": "+0.34",
+     "line": "4.a3 Bg4 5.Nf3 e6 6.c4 Bd6 7.Bg5 h6"
+    }
+   ],
+   "refutation": "4...Nh5 5.Bg3 Nxg3 6.hxg3 g6 7.c4 dxc4 8.Bxc4",
+   "clock_after": 611,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bqkb1r/ppp1pppp/2n2n2/3p4/3P1B2/4P3/PPP2PPP/RN1QKBNR_w_KQkq_-_1_4"
+  },
+  {
+   "ply": 8,
+   "move_no": "4...",
+   "side": "black",
+   "san": "e6",
+   "uci": "e7e6",
+   "fen_before": "r1bqkb1r/ppp1pppp/2n2n2/3p4/3P1B2/4PN2/PPP2PPP/RN1QKB1R b KQkq - 2 4",
+   "eval_before": "+0.39",
+   "eval_after": "+0.55",
+   "win_pct_loss": 1.5,
+   "class": null,
+   "mark": null,
+   "best": "Nh5",
+   "candidates": [
+    {
+     "move": "Nh5",
+     "uci": "f6h5",
+     "eval": "+0.39",
+     "line": "4...Nh5 5.Bg3 Nxg3 6.hxg3 g6 7.c4 dxc4 8.Bxc4"
+    },
+    {
+     "move": "Bg4",
+     "uci": "c8g4",
+     "eval": "+0.44",
+     "line": "4...Bg4 5.c4 e6 6.Nc3 Bb4 7.Rc1 O-O 8.Be2"
+    },
+    {
+     "move": "e6",
+     "uci": "e7e6",
+     "eval": "+0.49",
+     "line": "4...e6 5.c4 Bd6 6.Bg5 dxc4 7.Nc3 h6 8.Bh4"
+    }
+   ],
+   "refutation": "5.c3 Nh5 6.Bg5 Be7 7.Bxe7 Qxe7 8.Bb5 Bd7",
+   "clock_after": 601,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bqkb1r/ppp1pppp/2n2n2/3p4/3P1B2/4PN2/PPP2PPP/RN1QKB1R_b_KQkq_-_2_4"
+  },
+  {
+   "ply": 9,
+   "move_no": "5.",
+   "side": "white",
+   "san": "Bd3",
+   "uci": "f1d3",
+   "fen_before": "r1bqkb1r/ppp2ppp/2n1pn2/3p4/3P1B2/4PN2/PPP2PPP/RN1QKB1R w KQkq - 0 5",
+   "eval_before": "+0.55",
+   "eval_after": "+0.21",
+   "win_pct_loss": 3.1,
+   "class": null,
+   "mark": null,
+   "best": "c3",
+   "candidates": [
+    {
+     "move": "c3",
+     "uci": "c2c3",
+     "eval": "+0.55",
+     "line": "5.c3 Nh5 6.Bg5 Be7 7.Bxe7 Qxe7 8.Bb5 Bd7"
+    },
+    {
+     "move": "Nbd2",
+     "uci": "b1d2",
+     "eval": "+0.51",
+     "line": "5.Nbd2 Bd6 6.Bg3 O-O 7.c4 b6 8.Rc1 Ne7"
+    },
+    {
+     "move": "c4",
+     "uci": "c2c4",
+     "eval": "+0.48",
+     "line": "5.c4 Bd6 6.Bg3 O-O 7.Nbd2 b6 8.Rc1 Ne7"
+    }
+   ],
+   "refutation": "5...Bd6 6.Ne5 O-O 7.Nd2 Nd7 8.Nxd7 Bxd7 9.c3",
+   "clock_after": 615,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bqkb1r/ppp2ppp/2n1pn2/3p4/3P1B2/4PN2/PPP2PPP/RN1QKB1R_w_KQkq_-_0_5"
+  },
+  {
+   "ply": 10,
+   "move_no": "5...",
+   "side": "black",
+   "san": "h6",
+   "uci": "h7h6",
+   "fen_before": "r1bqkb1r/ppp2ppp/2n1pn2/3p4/3P1B2/3BPN2/PPP2PPP/RN1QK2R b KQkq - 1 5",
+   "eval_before": "+0.21",
+   "eval_after": "+0.53",
+   "win_pct_loss": 2.9,
+   "class": null,
+   "mark": null,
+   "best": "Bd6",
+   "candidates": [
+    {
+     "move": "Bd6",
+     "uci": "f8d6",
+     "eval": "+0.21",
+     "line": "5...Bd6 6.Ne5 O-O 7.Nd2 Nd7 8.Nxd7 Bxd7 9.c3"
+    },
+    {
+     "move": "Nb4",
+     "uci": "c6b4",
+     "eval": "+0.45",
+     "line": "5...Nb4 6.Be2 c5 7.O-O Nc6 8.Nbd2 cxd4 9.exd4"
+    },
+    {
+     "move": "h6",
+     "uci": "h7h6",
+     "eval": "+0.49",
+     "line": "5...h6 6.O-O Bd6 7.c3 Ne7 8.Ne5 O-O 9.Re1"
+    }
+   ],
+   "refutation": "6.Nbd2 Nb4 7.Be2 c5 8.O-O Nc6 9.h3 Bd6",
+   "clock_after": 596,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bqkb1r/ppp2ppp/2n1pn2/3p4/3P1B2/3BPN2/PPP2PPP/RN1QK2R_b_KQkq_-_1_5"
+  },
+  {
+   "ply": 11,
+   "move_no": "6.",
+   "side": "white",
+   "san": "Nbd2",
+   "uci": "b1d2",
+   "fen_before": "r1bqkb1r/ppp2pp1/2n1pn1p/3p4/3P1B2/3BPN2/PPP2PPP/RN1QK2R w KQkq - 0 6",
+   "eval_before": "+0.53",
+   "eval_after": "+0.47",
+   "win_pct_loss": 0.5,
+   "class": null,
+   "mark": null,
+   "best": "Nbd2",
+   "candidates": [
+    {
+     "move": "Nbd2",
+     "uci": "b1d2",
+     "eval": "+0.53",
+     "line": "6.Nbd2 Nb4 7.Be2 c5 8.O-O Nc6 9.h3 Bd6"
+    },
+    {
+     "move": "c3",
+     "uci": "c2c3",
+     "eval": "+0.50",
+     "line": "6.c3 Bd6 7.Bc2 Bxf4 8.exf4 b6 9.Ne5 Ne7"
+    },
+    {
+     "move": "O-O",
+     "uci": "e1g1",
+     "eval": "+0.50",
+     "line": "6.O-O Bd6 7.c3 O-O 8.Re1 Ne4 9.a3 Re8"
+    }
+   ],
+   "refutation": "6...Bd6 7.Bg3 Nb4 8.Be2 c5 9.a3 Nc6 10.dxc5",
+   "clock_after": 615,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bqkb1r/ppp2pp1/2n1pn1p/3p4/3P1B2/3BPN2/PPP2PPP/RN1QK2R_w_KQkq_-_0_6"
+  },
+  {
+   "ply": 12,
+   "move_no": "6...",
+   "side": "black",
+   "san": "Bb4",
+   "uci": "f8b4",
+   "fen_before": "r1bqkb1r/ppp2pp1/2n1pn1p/3p4/3P1B2/3BPN2/PPPN1PPP/R2QK2R b KQkq - 1 6",
+   "eval_before": "+0.47",
+   "eval_after": "+0.82",
+   "win_pct_loss": 3.2,
+   "class": null,
+   "mark": null,
+   "best": "Bd6",
+   "candidates": [
+    {
+     "move": "Bd6",
+     "uci": "f8d6",
+     "eval": "+0.47",
+     "line": "6...Bd6 7.Bg3 Nb4 8.Be2 c5 9.a3 Nc6 10.dxc5"
+    },
+    {
+     "move": "Nb4",
+     "uci": "c6b4",
+     "eval": "+0.53",
+     "line": "6...Nb4 7.Be2 c5 8.O-O Nc6 9.h3 Bd6 10.dxc5"
+    },
+    {
+     "move": "g5",
+     "uci": "g7g5",
+     "eval": "+0.67",
+     "line": "6...g5 7.Bg3 Nh5 8.Be5 Nf6 9.Bb5 Bd7 10.Bg3"
+    }
+   ],
+   "refutation": "7.O-O Bd6 8.Bg3 O-O 9.c4 Ne7 10.e4 Bxg3",
+   "clock_after": 598,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bqkb1r/ppp2pp1/2n1pn1p/3p4/3P1B2/3BPN2/PPPN1PPP/R2QK2R_b_KQkq_-_1_6"
+  },
+  {
+   "ply": 13,
+   "move_no": "7.",
+   "side": "white",
+   "san": "c3",
+   "uci": "c2c3",
+   "fen_before": "r1bqk2r/ppp2pp1/2n1pn1p/3p4/1b1P1B2/3BPN2/PPPN1PPP/R2QK2R w KQkq - 2 7",
+   "eval_before": "+0.82",
+   "eval_after": "+0.68",
+   "win_pct_loss": 1.3,
+   "class": null,
+   "mark": null,
+   "best": "O-O",
+   "candidates": [
+    {
+     "move": "O-O",
+     "uci": "e1g1",
+     "eval": "+0.82",
+     "line": "7.O-O Bd6 8.Bg3 O-O 9.c4 Ne7 10.e4 Bxg3"
+    },
+    {
+     "move": "Bg3",
+     "uci": "f4g3",
+     "eval": "+0.74",
+     "line": "7.Bg3 O-O 8.a3 Bd6 9.c4 b6 10.Bh4 Ne7"
+    },
+    {
+     "move": "a3",
+     "uci": "a2a3",
+     "eval": "+0.73",
+     "line": "7.a3 Bd6 8.Bg3 O-O 9.c4 b6 10.Bh4 Ne7"
+    }
+   ],
+   "refutation": "7...Bd6 8.Ne5 Nd7 9.Ndf3 Ncxe5 10.Nxe5 Bxe5 11.dxe5",
+   "clock_after": 618,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bqk2r/ppp2pp1/2n1pn1p/3p4/1b1P1B2/3BPN2/PPPN1PPP/R2QK2R_w_KQkq_-_2_7"
+  },
+  {
+   "ply": 14,
+   "move_no": "7...",
+   "side": "black",
+   "san": "Bd6",
+   "uci": "b4d6",
+   "fen_before": "r1bqk2r/ppp2pp1/2n1pn1p/3p4/1b1P1B2/2PBPN2/PP1N1PPP/R2QK2R b KQkq - 0 7",
+   "eval_before": "+0.68",
+   "eval_after": "+0.75",
+   "win_pct_loss": 0.6,
+   "class": null,
+   "mark": null,
+   "best": "Bd6",
+   "candidates": [
+    {
+     "move": "Bd6",
+     "uci": "b4d6",
+     "eval": "+0.68",
+     "line": "7...Bd6 8.Ne5 Nd7 9.Ndf3 Ncxe5 10.Nxe5 Bxe5 11.dxe5"
+    },
+    {
+     "move": "Be7",
+     "uci": "b4e7",
+     "eval": "+1.07",
+     "line": "7...Be7 8.Qe2 Bd6 9.Bg3 b6 10.e4 dxe4 11.Nxe4"
+    },
+    {
+     "move": "Bf8",
+     "uci": "b4f8",
+     "eval": "+1.12",
+     "line": "7...Bf8 8.Bg3 Bd6 9.Qe2 b6 10.e4 dxe4 11.Nxe4"
+    }
+   ],
+   "refutation": "8.Ne5 Nd7 9.Ndf3 Ncxe5 10.dxe5 Be7 11.h4 Nc5",
+   "clock_after": 599,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bqk2r/ppp2pp1/2n1pn1p/3p4/1b1P1B2/2PBPN2/PP1N1PPP/R2QK2R_b_KQkq_-_0_7"
+  },
+  {
+   "ply": 15,
+   "move_no": "8.",
+   "side": "white",
+   "san": "Bg3",
+   "uci": "f4g3",
+   "fen_before": "r1bqk2r/ppp2pp1/2nbpn1p/3p4/3P1B2/2PBPN2/PP1N1PPP/R2QK2R w KQkq - 1 8",
+   "eval_before": "+0.75",
+   "eval_after": "+0.76",
+   "win_pct_loss": 0.0,
+   "class": null,
+   "mark": null,
+   "best": "Ne5",
+   "candidates": [
+    {
+     "move": "Ne5",
+     "uci": "f3e5",
+     "eval": "+0.75",
+     "line": "8.Ne5 Nd7 9.Ndf3 Ncxe5 10.dxe5 Be7 11.h4 Nc5"
+    },
+    {
+     "move": "Bg3",
+     "uci": "f4g3",
+     "eval": "+0.69",
+     "line": "8.Bg3 Bxg3 9.hxg3 Qe7 10.c4 O-O 11.Rc1 Rd8"
+    },
+    {
+     "move": "O-O",
+     "uci": "e1g1",
+     "eval": "+0.65",
+     "line": "8.O-O O-O 9.Ne5 Nd7 10.Ndf3 Ne7 11.Re1 Nf6"
+    }
+   ],
+   "refutation": "8...Bxg3 9.hxg3 Qe7 10.c4 Nb4 11.Be2 c5 12.a3",
+   "clock_after": 622,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bqk2r/ppp2pp1/2nbpn1p/3p4/3P1B2/2PBPN2/PP1N1PPP/R2QK2R_w_KQkq_-_1_8"
+  },
+  {
+   "ply": 16,
+   "move_no": "8...",
+   "side": "black",
+   "san": "O-O",
+   "uci": "e8g8",
+   "fen_before": "r1bqk2r/ppp2pp1/2nbpn1p/3p4/3P4/2PBPNB1/PP1N1PPP/R2QK2R b KQkq - 2 8",
+   "eval_before": "+0.76",
+   "eval_after": "+0.92",
+   "win_pct_loss": 1.4,
+   "class": null,
+   "mark": null,
+   "best": "Bxg3",
+   "candidates": [
+    {
+     "move": "Bxg3",
+     "uci": "d6g3",
+     "eval": "+0.76",
+     "line": "8...Bxg3 9.hxg3 Qe7 10.c4 Nb4 11.Be2 c5 12.a3"
+    },
+    {
+     "move": "Ne7",
+     "uci": "c6e7",
+     "eval": "+0.90",
+     "line": "8...Ne7 9.Qe2 O-O 10.Bc2 a5 11.e4 Nxe4 12.Nxe4"
+    },
+    {
+     "move": "b6",
+     "uci": "b7b6",
+     "eval": "+1.02",
+     "line": "8...b6 9.e4 dxe4 10.Nxe4 Bb7 11.Qe2 Ne7 12.Nxf6+"
+    }
+   ],
+   "refutation": "9.Ne5 Ne7 10.f4 c5 11.Bh4 Nf5 12.Bf2 Qb6",
+   "clock_after": 602,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bqk2r/ppp2pp1/2nbpn1p/3p4/3P4/2PBPNB1/PP1N1PPP/R2QK2R_b_KQkq_-_2_8"
+  },
+  {
+   "ply": 17,
+   "move_no": "9.",
+   "side": "white",
+   "san": "Qe2",
+   "uci": "d1e2",
+   "fen_before": "r1bq1rk1/ppp2pp1/2nbpn1p/3p4/3P4/2PBPNB1/PP1N1PPP/R2QK2R w KQ - 3 9",
+   "eval_before": "+0.92",
+   "eval_after": "+0.63",
+   "win_pct_loss": 2.6,
+   "class": null,
+   "mark": null,
+   "best": "Ne5",
+   "candidates": [
+    {
+     "move": "Ne5",
+     "uci": "f3e5",
+     "eval": "+0.92",
+     "line": "9.Ne5 Ne7 10.f4 c5 11.Bh4 Nf5 12.Bf2 Qb6"
+    },
+    {
+     "move": "O-O",
+     "uci": "e1g1",
+     "eval": "+0.67",
+     "line": "9.O-O Bxg3 10.hxg3 e5 11.Nxe5 Nxe5 12.dxe5 Ng4"
+    },
+    {
+     "move": "c4",
+     "uci": "c3c4",
+     "eval": "+0.66",
+     "line": "9.c4 b6 10.Rc1 Ne7 11.O-O c5 12.cxd5 exd5"
+    }
+   ],
+   "refutation": "9...Bxg3 10.hxg3 Ng4 11.e4 e5 12.exd5 Qxd5 13.Be4",
+   "clock_after": 624,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bq1rk1/ppp2pp1/2nbpn1p/3p4/3P4/2PBPNB1/PP1N1PPP/R2QK2R_w_KQ_-_3_9"
+  },
+  {
+   "ply": 18,
+   "move_no": "9...",
+   "side": "black",
+   "san": "Ne4",
+   "uci": "f6e4",
+   "fen_before": "r1bq1rk1/ppp2pp1/2nbpn1p/3p4/3P4/2PBPNB1/PP1NQPPP/R3K2R b KQ - 4 9",
+   "eval_before": "+0.63",
+   "eval_after": "+2.34",
+   "win_pct_loss": 14.5,
+   "class": "inaccuracy",
+   "mark": "?!",
+   "best": "Bxg3",
+   "candidates": [
+    {
+     "move": "Bxg3",
+     "uci": "d6g3",
+     "eval": "+0.63",
+     "line": "9...Bxg3 10.hxg3 Ng4 11.e4 e5 12.exd5 Qxd5 13.Be4"
+    },
+    {
+     "move": "a5",
+     "uci": "a7a5",
+     "eval": "+0.78",
+     "line": "9...a5 10.e4 dxe4 11.Nxe4 Nxe4 12.Bxe4 f5 13.Bc2"
+    },
+    {
+     "move": "Qe8",
+     "uci": "d8e8",
+     "eval": "+0.85",
+     "line": "9...Qe8 10.Ne5 Bxe5 11.dxe5 Nd7 12.Nf3 b6 13.Rd1"
+    }
+   ],
+   "refutation": "10.Nxe4 dxe4 11.Bxe4 f5 12.Bc2 a5 13.O-O Qe8",
+   "clock_after": 589,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bq1rk1/ppp2pp1/2nbpn1p/3p4/3P4/2PBPNB1/PP1NQPPP/R3K2R_b_KQ_-_4_9"
+  },
+  {
+   "ply": 19,
+   "move_no": "10.",
+   "side": "white",
+   "san": "Nxe4",
+   "uci": "d2e4",
+   "fen_before": "r1bq1rk1/ppp2pp1/2nbp2p/3p4/3Pn3/2PBPNB1/PP1NQPPP/R3K2R w KQ - 5 10",
+   "eval_before": "+2.34",
+   "eval_after": "+2.31",
+   "win_pct_loss": 0.2,
+   "class": null,
+   "mark": null,
+   "best": "Nxe4",
+   "candidates": [
+    {
+     "move": "Nxe4",
+     "uci": "d2e4",
+     "eval": "+2.34",
+     "line": "10.Nxe4 dxe4 11.Bxe4 f5 12.Bc2 a5 13.O-O Qe8"
+    },
+    {
+     "move": "Bxe4",
+     "uci": "d3e4",
+     "eval": "+1.49",
+     "line": "10.Bxe4 dxe4 11.Nxe4 Qe7 12.Ne5 Rd8 13.O-O-O Bxe5"
+    },
+    {
+     "move": "Bxd6",
+     "uci": "g3d6",
+     "eval": "+0.95",
+     "line": "10.Bxd6 Nxd6 11.e4 dxe4 12.Nxe4 Re8 13.Ne5 Nxe4"
+    }
+   ],
+   "refutation": "10...dxe4 11.Bxe4 Qe8 12.Bc2 e5 13.dxe5 Nxe5 14.Nxe5",
+   "clock_after": 623,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bq1rk1/ppp2pp1/2nbp2p/3p4/3Pn3/2PBPNB1/PP1NQPPP/R3K2R_w_KQ_-_5_10"
+  },
+  {
+   "ply": 20,
+   "move_no": "10...",
+   "side": "black",
+   "san": "dxe4",
+   "uci": "d5e4",
+   "fen_before": "r1bq1rk1/ppp2pp1/2nbp2p/3p4/3PN3/2PBPNB1/PP2QPPP/R3K2R b KQ - 0 10",
+   "eval_before": "+2.31",
+   "eval_after": "+2.37",
+   "win_pct_loss": 0.5,
+   "class": null,
+   "mark": null,
+   "best": "dxe4",
+   "candidates": [
+    {
+     "move": "dxe4",
+     "uci": "d5e4",
+     "eval": "+2.31",
+     "line": "10...dxe4 11.Bxe4 Qe8 12.Bc2 e5 13.dxe5 Nxe5 14.Nxe5"
+    },
+    {
+     "move": "Re8",
+     "uci": "f8e8",
+     "eval": "+5.46",
+     "line": "10...Re8 11.Nxd6 cxd6 12.O-O e5 13.Ne1 exd4 14.cxd4"
+    },
+    {
+     "move": "Nxd4",
+     "uci": "c6d4",
+     "eval": "+5.49",
+     "line": "10...Nxd4 11.cxd4 dxe4 12.Bxe4 Bb4+ 13.Kf1 Bd6 14.Bc2"
+    }
+   ],
+   "refutation": "11.Bxe4 a5 12.O-O Qe8 13.Bc2 f5 14.Rad1 a4",
+   "clock_after": 587,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bq1rk1/ppp2pp1/2nbp2p/3p4/3PN3/2PBPNB1/PP2QPPP/R3K2R_b_KQ_-_0_10"
+  },
+  {
+   "ply": 21,
+   "move_no": "11.",
+   "side": "white",
+   "san": "Bxe4",
+   "uci": "d3e4",
+   "fen_before": "r1bq1rk1/ppp2pp1/2nbp2p/8/3Pp3/2PBPNB1/PP2QPPP/R3K2R w KQ - 0 11",
+   "eval_before": "+2.37",
+   "eval_after": "+2.33",
+   "win_pct_loss": 0.3,
+   "class": null,
+   "mark": null,
+   "best": "Bxe4",
+   "candidates": [
+    {
+     "move": "Bxe4",
+     "uci": "d3e4",
+     "eval": "+2.37",
+     "line": "11.Bxe4 a5 12.O-O Qe8 13.Bc2 f5 14.Rad1 a4"
+    },
+    {
+     "move": "Bc2",
+     "uci": "d3c2",
+     "eval": "-2.76",
+     "line": "11.Bc2 exf3 12.gxf3 f5 13.O-O-O Qe8 14.Rhe1 e5"
+    },
+    {
+     "move": "Bb5",
+     "uci": "d3b5",
+     "eval": "-3.17",
+     "line": "11.Bb5 exf3 12.gxf3 f5 13.e4 Bd7 14.e5 Be7"
+    }
+   ],
+   "refutation": "11...Qe8 12.Bc2 a5 13.O-O b6 14.Rfe1 f5 15.Bxd6",
+   "clock_after": 627,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bq1rk1/ppp2pp1/2nbp2p/8/3Pp3/2PBPNB1/PP2QPPP/R3K2R_w_KQ_-_0_11"
+  },
+  {
+   "ply": 22,
+   "move_no": "11...",
+   "side": "black",
+   "san": "Bc5",
+   "uci": "d6c5",
+   "fen_before": "r1bq1rk1/ppp2pp1/2nbp2p/8/3PB3/2P1PNB1/PP2QPPP/R3K2R b KQ - 0 11",
+   "eval_before": "+2.33",
+   "eval_after": "+6.31",
+   "win_pct_loss": 20.9,
+   "class": "mistake",
+   "mark": "?",
+   "best": "Qe8",
+   "candidates": [
+    {
+     "move": "Qe8",
+     "uci": "d8e8",
+     "eval": "+2.33",
+     "line": "11...Qe8 12.Bc2 a5 13.O-O b6 14.Rfe1 f5 15.Bxd6"
+    },
+    {
+     "move": "a5",
+     "uci": "a7a5",
+     "eval": "+2.36",
+     "line": "11...a5 12.O-O f5 13.Bc2 b6 14.Bd3 a4 15.Rfe1"
+    },
+    {
+     "move": "f5",
+     "uci": "f7f5",
+     "eval": "+2.38",
+     "line": "11...f5 12.Bc2 a5 13.O-O a4 14.b4 b6 15.b5"
+    }
+   ],
+   "refutation": "12.dxc5 e5 13.O-O Qe8 14.Rfe1 Bg4 15.Qf1 f6",
+   "clock_after": 583,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bq1rk1/ppp2pp1/2nbp2p/8/3PB3/2P1PNB1/PP2QPPP/R3K2R_b_KQ_-_0_11"
+  },
+  {
+   "ply": 23,
+   "move_no": "12.",
+   "side": "white",
+   "san": "dxc5",
+   "uci": "d4c5",
+   "fen_before": "r1bq1rk1/ppp2pp1/2n1p2p/2b5/3PB3/2P1PNB1/PP2QPPP/R3K2R w KQ - 1 12",
+   "eval_before": "+6.31",
+   "eval_after": "+6.03",
+   "win_pct_loss": 0.9,
+   "class": null,
+   "mark": null,
+   "best": "dxc5",
+   "candidates": [
+    {
+     "move": "dxc5",
+     "uci": "d4c5",
+     "eval": "+6.31",
+     "line": "12.dxc5 e5 13.O-O Qe8 14.Rfe1 Bg4 15.Qf1 f6"
+    },
+    {
+     "move": "Bxc6",
+     "uci": "e4c6",
+     "eval": "+5.91",
+     "line": "12.Bxc6 e5 13.dxc5 bxc6 14.Bxe5 Bg4 15.Bd4 Re8"
+    },
+    {
+     "move": "Bc2",
+     "uci": "e4c2",
+     "eval": "+3.10",
+     "line": "12.Bc2 Bd6 13.e4 f5 14.Qd3 a5 15.O-O a4"
+    }
+   ],
+   "refutation": "12...a5 13.O-O Qe7 14.Rfe1 Qxc5 15.Nd4 f5 16.Bc2",
+   "clock_after": 629,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bq1rk1/ppp2pp1/2n1p2p/2b5/3PB3/2P1PNB1/PP2QPPP/R3K2R_w_KQ_-_1_12"
+  },
+  {
+   "ply": 24,
+   "move_no": "12...",
+   "side": "black",
+   "san": "b6",
+   "uci": "b7b6",
+   "fen_before": "r1bq1rk1/ppp2pp1/2n1p2p/2P5/4B3/2P1PNB1/PP2QPPP/R3K2R b KQ - 0 12",
+   "eval_before": "+6.03",
+   "eval_after": "+8.42",
+   "win_pct_loss": 5.5,
+   "class": null,
+   "mark": null,
+   "best": "a5",
+   "candidates": [
+    {
+     "move": "a5",
+     "uci": "a7a5",
+     "eval": "+6.03",
+     "line": "12...a5 13.O-O Qe7 14.Rfe1 Qxc5 15.Nd4 f5 16.Bc2"
+    },
+    {
+     "move": "e5",
+     "uci": "e6e5",
+     "eval": "+6.03",
+     "line": "12...e5 13.O-O Qe7 14.Bxc6 bxc6 15.Nxe5 Qxc5 16.b4"
+    },
+    {
+     "move": "Qe7",
+     "uci": "d8e7",
+     "eval": "+6.08",
+     "line": "12...Qe7 13.O-O e5 14.Bxc6 bxc6 15.Nxe5 Re8 16.Qh5"
+    }
+   ],
+   "refutation": "13.Bxc6 Rb8 14.O-O bxc5 15.Rfb1 Rb6",
+   "clock_after": 383,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bq1rk1/ppp2pp1/2n1p2p/2P5/4B3/2P1PNB1/PP2QPPP/R3K2R_b_KQ_-_0_12"
+  },
+  {
+   "ply": 25,
+   "move_no": "13.",
+   "side": "white",
+   "san": "O-O",
+   "uci": "e1g1",
+   "fen_before": "r1bq1rk1/p1p2pp1/1pn1p2p/2P5/4B3/2P1PNB1/PP2QPPP/R3K2R w KQ - 0 13",
+   "eval_before": "+8.42",
+   "eval_after": "+6.47",
+   "win_pct_loss": 4.1,
+   "class": null,
+   "mark": null,
+   "best": "Bxc6",
+   "candidates": [
+    {
+     "move": "Bxc6",
+     "uci": "e4c6",
+     "eval": "+8.42",
+     "line": "13.Bxc6 Rb8 14.O-O bxc5 15.Rfb1 Rb6"
+    },
+    {
+     "move": "cxb6",
+     "uci": "c5b6",
+     "eval": "+7.27",
+     "line": "13.cxb6 Qe8 14.bxc7 f5 15.Bc2 e5 16.O-O-O e4"
+    },
+    {
+     "move": "b4",
+     "uci": "b2b4",
+     "eval": "+6.80",
+     "line": "13.b4 Bd7 14.b5 Ne7 15.c6 f5 16.Bc2 Be8"
+    }
+   ],
+   "refutation": "13...Bb7 14.Bc2 e5 15.Nh4 Qe7 16.Nf5 Qf6 17.e4",
+   "clock_after": 616,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bq1rk1/p1p2pp1/1pn1p2p/2P5/4B3/2P1PNB1/PP2QPPP/R3K2R_w_KQ_-_0_13"
+  },
+  {
+   "ply": 26,
+   "move_no": "13...",
+   "side": "black",
+   "san": "Qe8",
+   "uci": "d8e8",
+   "fen_before": "r1bq1rk1/p1p2pp1/1pn1p2p/2P5/4B3/2P1PNB1/PP2QPPP/R4RK1 b - - 1 13",
+   "eval_before": "+6.47",
+   "eval_after": "+6.50",
+   "win_pct_loss": 0.1,
+   "class": null,
+   "mark": null,
+   "best": "Bb7",
+   "candidates": [
+    {
+     "move": "Bb7",
+     "uci": "c8b7",
+     "eval": "+6.47",
+     "line": "13...Bb7 14.Bc2 e5 15.Nh4 Qe7 16.Nf5 Qf6 17.e4"
+    },
+    {
+     "move": "Qe8",
+     "uci": "d8e8",
+     "eval": "+6.78",
+     "line": "13...Qe8 14.b4 f5 15.Bxc6 Qxc6 16.Ne5 Qa4 17.Rfb1"
+    },
+    {
+     "move": "Bd7",
+     "uci": "c8d7",
+     "eval": "+6.83",
+     "line": "13...Bd7 14.Rfd1 f5 15.Bxc6 Bxc6 16.Rxd8 Raxd8 17.Ne5"
+    }
+   ],
+   "refutation": "14.b4 f5 15.Bxc6 Qxc6 16.Ne5 Qa4 17.a3 bxc5",
+   "clock_after": 353,
+   "analysis_url": "https://lichess.org/analysis/standard/r1bq1rk1/p1p2pp1/1pn1p2p/2P5/4B3/2P1PNB1/PP2QPPP/R4RK1_b_-_-_1_13"
+  },
+  {
+   "ply": 27,
+   "move_no": "14.",
+   "side": "white",
+   "san": "cxb6",
+   "uci": "c5b6",
+   "fen_before": "r1b1qrk1/p1p2pp1/1pn1p2p/2P5/4B3/2P1PNB1/PP2QPPP/R4RK1 w - - 2 14",
+   "eval_before": "+6.50",
+   "eval_after": "+5.95",
+   "win_pct_loss": 1.7,
+   "class": null,
+   "mark": null,
+   "best": "b4",
+   "candidates": [
+    {
+     "move": "b4",
+     "uci": "b2b4",
+     "eval": "+6.50",
+     "line": "14.b4 f5 15.Bxc6 Qxc6 16.Ne5 Qa4 17.a3 bxc5"
+    },
+    {
+     "move": "Ne5",
+     "uci": "f3e5",
+     "eval": "+6.34",
+     "line": "14.Ne5 Bb7 15.f3 Nxe5 16.Bxb7 Rd8 17.Bxe5 Kh8"
+    },
+    {
+     "move": "Bxc7",
+     "uci": "g3c7",
+     "eval": "+6.33",
+     "line": "14.Bxc7 f5 15.Bd3 bxc5 16.Bc4 Rf6 17.Bg3 Bb7"
+    }
+   ],
+   "refutation": "14...axb6 15.Rfd1 Bb7 16.Bd3 f5 17.Nd4 f4 18.Bxf4",
+   "clock_after": 591,
+   "analysis_url": "https://lichess.org/analysis/standard/r1b1qrk1/p1p2pp1/1pn1p2p/2P5/4B3/2P1PNB1/PP2QPPP/R4RK1_w_-_-_2_14"
+  },
+  {
+   "ply": 28,
+   "move_no": "14...",
+   "side": "black",
+   "san": "axb6",
+   "uci": "a7b6",
+   "fen_before": "r1b1qrk1/p1p2pp1/1Pn1p2p/8/4B3/2P1PNB1/PP2QPPP/R4RK1 b - - 0 14",
+   "eval_before": "+5.95",
+   "eval_after": "+6.26",
+   "win_pct_loss": 1.0,
+   "class": null,
+   "mark": null,
+   "best": "axb6",
+   "candidates": [
+    {
+     "move": "axb6",
+     "uci": "a7b6",
+     "eval": "+5.95",
+     "line": "14...axb6 15.Rfd1 Bb7 16.Bd3 f5 17.Nd4 f4 18.Bxf4"
+    },
+    {
+     "move": "f5",
+     "uci": "f7f5",
+     "eval": "+6.44",
+     "line": "14...f5 15.Bxc6 Qxc6 16.Ne5 Qxb6 17.c4 Bb7 18.h4"
+    },
+    {
+     "move": "cxb6",
+     "uci": "c7b6",
+     "eval": "+6.57",
+     "line": "14...cxb6 15.Ne5 Bb7 16.Rfd1 Rd8 17.Bxc6 Rxd1+ 18.Rxd1"
+    }
+   ],
+   "refutation": "15.Rfd1 Bb7 16.Bd3 e5 17.e4 Rd8 18.Nh4 Rxd3",
+   "clock_after": 354,
+   "analysis_url": "https://lichess.org/analysis/standard/r1b1qrk1/p1p2pp1/1Pn1p2p/8/4B3/2P1PNB1/PP2QPPP/R4RK1_b_-_-_0_14"
+  },
+  {
+   "ply": 29,
+   "move_no": "15.",
+   "side": "white",
+   "san": "Rfd1",
+   "uci": "f1d1",
+   "fen_before": "r1b1qrk1/2p2pp1/1pn1p2p/8/4B3/2P1PNB1/PP2QPPP/R4RK1 w - - 0 15",
+   "eval_before": "+6.26",
+   "eval_after": "+6.09",
+   "win_pct_loss": 0.5,
+   "class": null,
+   "mark": null,
+   "best": "Rfd1",
+   "candidates": [
+    {
+     "move": "Rfd1",
+     "uci": "f1d1",
+     "eval": "+6.26",
+     "line": "15.Rfd1 Bb7 16.Bd3 e5 17.e4 Rd8 18.Nh4 Rxd3"
+    },
+    {
+     "move": "Rfe1",
+     "uci": "f1e1",
+     "eval": "+6.09",
+     "line": "15.Rfe1 Ba6 16.Qc2 Bb7 17.Ne5 f6 18.Ng6 Rf7"
+    },
+    {
+     "move": "Bd3",
+     "uci": "e4d3",
+     "eval": "+6.00",
+     "line": "15.Bd3 e5 16.Nd2 Bb7 17.f3 f5 18.Bb5 f4"
+    }
+   ],
+   "refutation": "15...Ba6 16.Qe1 f5 17.Bxc6 Qxc6 18.Ne5 Qa4 19.f3",
+   "clock_after": 591,
+   "analysis_url": "https://lichess.org/analysis/standard/r1b1qrk1/2p2pp1/1pn1p2p/8/4B3/2P1PNB1/PP2QPPP/R4RK1_w_-_-_0_15"
+  },
+  {
+   "ply": 30,
+   "move_no": "15...",
+   "side": "black",
+   "san": "Ba6",
+   "uci": "c8a6",
+   "fen_before": "r1b1qrk1/2p2pp1/1pn1p2p/8/4B3/2P1PNB1/PP2QPPP/R2R2K1 b - - 1 15",
+   "eval_before": "+6.09",
+   "eval_after": "+6.18",
+   "win_pct_loss": 0.3,
+   "class": null,
+   "mark": null,
+   "best": "Ba6",
+   "candidates": [
+    {
+     "move": "Ba6",
+     "uci": "c8a6",
+     "eval": "+6.09",
+     "line": "15...Ba6 16.Qe1 f5 17.Bxc6 Qxc6 18.Ne5 Qa4 19.f3"
+    },
+    {
+     "move": "Bb7",
+     "uci": "c8b7",
+     "eval": "+6.10",
+     "line": "15...Bb7 16.Bd3 Qe7 17.Bc2 f5 18.b4 Rfd8 19.Rxd8+"
+    },
+    {
+     "move": "f5",
+     "uci": "f7f5",
+     "eval": "+6.11",
+     "line": "15...f5 16.Bxc6 Qxc6 17.Ne5 Qe8 18.f3 Bb7 19.c4"
+    }
+   ],
+   "refutation": "16.Qc2 f5 17.Bxc6 Qxc6 18.Ne5 Qe8 19.c4 g5",
+   "clock_after": 356,
+   "analysis_url": "https://lichess.org/analysis/standard/r1b1qrk1/2p2pp1/1pn1p2p/8/4B3/2P1PNB1/PP2QPPP/R2R2K1_b_-_-_1_15"
+  },
+  {
+   "ply": 31,
+   "move_no": "16.",
+   "side": "white",
+   "san": "Qc2",
+   "uci": "e2c2",
+   "fen_before": "r3qrk1/2p2pp1/bpn1p2p/8/4B3/2P1PNB1/PP2QPPP/R2R2K1 w - - 2 16",
+   "eval_before": "+6.18",
+   "eval_after": "+5.96",
+   "win_pct_loss": 0.7,
+   "class": null,
+   "mark": null,
+   "best": "Qc2",
+   "candidates": [
+    {
+     "move": "Qc2",
+     "uci": "e2c2",
+     "eval": "+6.18",
+     "line": "16.Qc2 f5 17.Bxc6 Qxc6 18.Ne5 Qe8 19.c4 g5"
+    },
+    {
+     "move": "c4",
+     "uci": "c3c4",
+     "eval": "+6.01",
+     "line": "16.c4 Rd8 17.Rxd8 Nxd8 18.Bd3 f5 19.c5 Bxd3"
+    },
+    {
+     "move": "Qe1",
+     "uci": "e2e1",
+     "eval": "+6.00",
+     "line": "16.Qe1 Bb7 17.Ne5 f5 18.Bxc6 Bxc6 19.c4 Bb7"
+    }
+   ],
+   "refutation": "16...Bb7 17.Bd3 Qe7 18.Re1 f5 19.a4 g5 20.h3",
+   "clock_after": 583,
+   "analysis_url": "https://lichess.org/analysis/standard/r3qrk1/2p2pp1/bpn1p2p/8/4B3/2P1PNB1/PP2QPPP/R2R2K1_w_-_-_2_16"
+  },
+  {
+   "ply": 32,
+   "move_no": "16...",
+   "side": "black",
+   "san": "Bc4",
+   "uci": "a6c4",
+   "fen_before": "r3qrk1/2p2pp1/bpn1p2p/8/4B3/2P1PNB1/PPQ2PPP/R2R2K1 b - - 3 16",
+   "eval_before": "+5.96",
+   "eval_after": "+6.44",
+   "win_pct_loss": 1.5,
+   "class": null,
+   "mark": null,
+   "best": "Bb7",
+   "candidates": [
+    {
+     "move": "Bb7",
+     "uci": "a6b7",
+     "eval": "+5.96",
+     "line": "16...Bb7 17.Bd3 Qe7 18.Re1 f5 19.a4 g5 20.h3"
+    },
+    {
+     "move": "f5",
+     "uci": "f7f5",
+     "eval": "+5.98",
+     "line": "16...f5 17.Bxc6 Qxc6 18.Ne5 Qe8 19.h3 g5 20.f3"
+    },
+    {
+     "move": "g5",
+     "uci": "g7g5",
+     "eval": "+6.18",
+     "line": "16...g5 17.Nd4 Bb7 18.Nb5 Qe7 19.Bf3 Rad8 20.Bxc7"
+    }
+   ],
+   "refutation": "17.Bxc6 Qxc6 18.Ne5 Qa4 19.b3 Bxb3 20.Qxb3 Qxb3",
+   "clock_after": 340,
+   "analysis_url": "https://lichess.org/analysis/standard/r3qrk1/2p2pp1/bpn1p2p/8/4B3/2P1PNB1/PPQ2PPP/R2R2K1_b_-_-_3_16"
+  },
+  {
+   "ply": 33,
+   "move_no": "17.",
+   "side": "white",
+   "san": "Bxc7",
+   "uci": "g3c7",
+   "fen_before": "r3qrk1/2p2pp1/1pn1p2p/8/2b1B3/2P1PNB1/PPQ2PPP/R2R2K1 w - - 4 17",
+   "eval_before": "+6.44",
+   "eval_after": "+6.14",
+   "win_pct_loss": 0.9,
+   "class": null,
+   "mark": null,
+   "best": "Bxc6",
+   "candidates": [
+    {
+     "move": "Bxc6",
+     "uci": "e4c6",
+     "eval": "+6.44",
+     "line": "17.Bxc6 Qxc6 18.Ne5 Qa4 19.b3 Bxb3 20.Qxb3 Qxb3"
+    },
+    {
+     "move": "b4",
+     "uci": "b2b4",
+     "eval": "+6.36",
+     "line": "17.b4 Ba6 18.a4 f5 19.Bxc6 Qxc6 20.b5 Bxb5"
+    },
+    {
+     "move": "a4",
+     "uci": "a2a4",
+     "eval": "+6.31",
+     "line": "17.a4 Na5 18.Nd2 Rd8 19.Nxc4 Rxd1+ 20.Rxd1 Nxc4"
+    }
+   ],
+   "refutation": "17...f5 18.Bd3 Bd5 19.Bg3 e5 20.Be2 f4 21.Rxd5",
+   "clock_after": 562,
+   "analysis_url": "https://lichess.org/analysis/standard/r3qrk1/2p2pp1/1pn1p2p/8/2b1B3/2P1PNB1/PPQ2PPP/R2R2K1_w_-_-_4_17"
+  },
+  {
+   "ply": 34,
+   "move_no": "17...",
+   "side": "black",
+   "san": "Rxa2",
+   "uci": "a8a2",
+   "fen_before": "r3qrk1/2B2pp1/1pn1p2p/8/2b1B3/2P1PN2/PPQ2PPP/R2R2K1 b - - 0 17",
+   "eval_before": "+6.14",
+   "eval_after": "+6.47",
+   "win_pct_loss": 1.0,
+   "class": null,
+   "mark": null,
+   "best": "f5",
+   "candidates": [
+    {
+     "move": "f5",
+     "uci": "f7f5",
+     "eval": "+6.14",
+     "line": "17...f5 18.Bd3 Bd5 19.Bg3 e5 20.Be2 f4 21.Rxd5"
+    },
+    {
+     "move": "Rxa2",
+     "uci": "a8a2",
+     "eval": "+6.34",
+     "line": "17...Rxa2 18.Rxa2 Bxa2 19.b3 Qc8 20.Bd6 Rd8 21.Qxa2"
+    },
+    {
+     "move": "Ra5",
+     "uci": "a8a5",
+     "eval": "+6.56",
+     "line": "17...Ra5 18.Bd6 Ne7 19.b4 f5 20.bxa5 fxe4 21.Qxe4"
+    }
+   ],
+   "refutation": "18.Rxa2 Bxa2 19.Bd6 f5 20.Bxc6 Qxc6 21.Bxf8 Kxf8",
+   "clock_after": 323,
+   "analysis_url": "https://lichess.org/analysis/standard/r3qrk1/2B2pp1/1pn1p2p/8/2b1B3/2P1PN2/PPQ2PPP/R2R2K1_b_-_-_0_17"
+  },
+  {
+   "ply": 35,
+   "move_no": "18.",
+   "side": "white",
+   "san": "Bxb6",
+   "uci": "c7b6",
+   "fen_before": "4qrk1/2B2pp1/1pn1p2p/8/2b1B3/2P1PN2/rPQ2PPP/R2R2K1 w - - 0 18",
+   "eval_before": "+6.47",
+   "eval_after": "+5.87",
+   "win_pct_loss": 1.9,
+   "class": null,
+   "mark": null,
+   "best": "Rxa2",
+   "candidates": [
+    {
+     "move": "Rxa2",
+     "uci": "a1a2",
+     "eval": "+6.47",
+     "line": "18.Rxa2 Bxa2 19.Bd6 f5 20.Bxc6 Qxc6 21.Bxf8 Kxf8"
+    },
+    {
+     "move": "Nd2",
+     "uci": "f3d2",
+     "eval": "+6.08",
+     "line": "18.Nd2 Qd7 19.Bxb6 Rxa1 20.Rxa1 Bd5 21.Bc5 Bxe4"
+    },
+    {
+     "move": "Bd6",
+     "uci": "c7d6",
+     "eval": "+5.92",
+     "line": "18.Bd6 Rxa1 19.Rxa1 Qa8 20.Qb1 Qxa1 21.Qxa1 Rd8"
+    }
+   ],
+   "refutation": "18...f5 19.Bxc6 Qxc6 20.Ne5 Qa8 21.Rxa2 Qxa2 22.Nxc4",
+   "clock_after": 520,
+   "analysis_url": "https://lichess.org/analysis/standard/4qrk1/2B2pp1/1pn1p2p/8/2b1B3/2P1PN2/rPQ2PPP/R2R2K1_w_-_-_0_18"
+  },
+  {
+   "ply": 36,
+   "move_no": "18...",
+   "side": "black",
+   "san": "Qb8",
+   "uci": "e8b8",
+   "fen_before": "4qrk1/5pp1/1Bn1p2p/8/2b1B3/2P1PN2/rPQ2PPP/R2R2K1 b - - 0 18",
+   "eval_before": "+5.87",
+   "eval_after": "+6.30",
+   "win_pct_loss": 1.4,
+   "class": null,
+   "mark": null,
+   "best": "f5",
+   "candidates": [
+    {
+     "move": "f5",
+     "uci": "f7f5",
+     "eval": "+5.87",
+     "line": "18...f5 19.Bxc6 Qxc6 20.Ne5 Qa8 21.Rxa2 Qxa2 22.Nxc4"
+    },
+    {
+     "move": "Rxa1",
+     "uci": "a2a1",
+     "eval": "+5.92",
+     "line": "18...Rxa1 19.Rxa1 f5 20.Nd2 Ne5 21.Bd4 Qb5 22.Bxe5"
+    },
+    {
+     "move": "Qb8",
+     "uci": "e8b8",
+     "eval": "+6.04",
+     "line": "18...Qb8 19.Rxa2 Bxa2 20.b4 Qxb6 21.Qxa2 Rd8 22.Rxd8+"
+    }
+   ],
+   "refutation": "19.Rxa2 Bxa2 20.b4 Qxb6 21.Qxa2 Ne7 22.Qb1 f5",
+   "clock_after": 295,
+   "analysis_url": "https://lichess.org/analysis/standard/4qrk1/5pp1/1Bn1p2p/8/2b1B3/2P1PN2/rPQ2PPP/R2R2K1_b_-_-_0_18"
+  },
+  {
+   "ply": 37,
+   "move_no": "19.",
+   "side": "white",
+   "san": "Bc5",
+   "uci": "b6c5",
+   "fen_before": "1q3rk1/5pp1/1Bn1p2p/8/2b1B3/2P1PN2/rPQ2PPP/R2R2K1 w - - 1 19",
+   "eval_before": "+6.30",
+   "eval_after": "+5.36",
+   "win_pct_loss": 3.2,
+   "class": null,
+   "mark": null,
+   "best": "Rxa2",
+   "candidates": [
+    {
+     "move": "Rxa2",
+     "uci": "a1a2",
+     "eval": "+6.30",
+     "line": "19.Rxa2 Bxa2 20.b4 Qxb6 21.Qxa2 Ne7 22.Qb1 f5"
+    },
+    {
+     "move": "Nd2",
+     "uci": "f3d2",
+     "eval": "+6.23",
+     "line": "19.Nd2 Ne5 20.Rxa2 Bxa2 21.Bd4 Rd8 22.f4 Ng4"
+    },
+    {
+     "move": "Bxc6",
+     "uci": "e4c6",
+     "eval": "+5.36",
+     "line": "19.Bxc6 Rxa1 20.Rxa1 Qxb6 21.Be4 f5 22.Nd2 Qa6"
+    }
+   ],
+   "refutation": "19...Rxb2 20.Qc1 Rc8 21.Bd6 Qb6 22.Bg3 Ra2 23.Rxa2",
+   "clock_after": 447,
+   "analysis_url": "https://lichess.org/analysis/standard/1q3rk1/5pp1/1Bn1p2p/8/2b1B3/2P1PN2/rPQ2PPP/R2R2K1_w_-_-_1_19"
+  },
+  {
+   "ply": 38,
+   "move_no": "19...",
+   "side": "black",
+   "san": "Rxb2",
+   "uci": "a2b2",
+   "fen_before": "1q3rk1/5pp1/2n1p2p/2B5/2b1B3/2P1PN2/rPQ2PPP/R2R2K1 b - - 2 19",
+   "eval_before": "+5.36",
+   "eval_after": "+6.27",
+   "win_pct_loss": 3.2,
+   "class": null,
+   "mark": null,
+   "best": "Rxb2",
+   "candidates": [
+    {
+     "move": "Rxb2",
+     "uci": "a2b2",
+     "eval": "+5.36",
+     "line": "19...Rxb2 20.Qc1 Rc8 21.Bd6 Qb6 22.Bg3 Ra2 23.Rxa2"
+    },
+    {
+     "move": "Bb3",
+     "uci": "c4b3",
+     "eval": "+5.55",
+     "line": "19...Bb3 20.Bh7+ Kh8 21.Rxa2 Bxc2 22.Bxc2 Rd8 23.Rda1"
+    },
+    {
+     "move": "Rxa1",
+     "uci": "a2a1",
+     "eval": "+6.40",
+     "line": "19...Rxa1 20.Rxa1 Rc8 21.b4 f5 22.Bd3 Bd5 23.e4"
+    }
+   ],
+   "refutation": "20.Qa4 Bb3 21.Qxc6 Bxd1 22.Rxd1 Rd8 23.Rxd8+ Qxd8",
+   "clock_after": 274,
+   "analysis_url": "https://lichess.org/analysis/standard/1q3rk1/5pp1/2n1p2p/2B5/2b1B3/2P1PN2/rPQ2PPP/R2R2K1_b_-_-_2_19"
+  },
+  {
+   "ply": 39,
+   "move_no": "20.",
+   "side": "white",
+   "san": "Qa4",
+   "uci": "c2a4",
+   "fen_before": "1q3rk1/5pp1/2n1p2p/2B5/2b1B3/2P1PN2/1rQ2PPP/R2R2K1 w - - 0 20",
+   "eval_before": "+6.27",
+   "eval_after": "+6.28",
+   "win_pct_loss": 0.0,
+   "class": null,
+   "mark": null,
+   "best": "Qa4",
+   "candidates": [
+    {
+     "move": "Qa4",
+     "uci": "c2a4",
+     "eval": "+6.27",
+     "line": "20.Qa4 Bb3 21.Qxc6 Bxd1 22.Rxd1 Rd8 23.Rxd8+ Qxd8"
+    },
+    {
+     "move": "Qxb2",
+     "uci": "c2b2",
+     "eval": "+5.79",
+     "line": "20.Qxb2 Qxb2 21.Bxf8 Kxf8 22.Bxc6 Bd3 23.Ne1 Bh7"
+    },
+    {
+     "move": "Qc1",
+     "uci": "c2c1",
+     "eval": "+5.62",
+     "line": "20.Qc1 Rc8 21.Bd6 Qb6 22.Bg3 Be2 23.Re1 Na5"
+    }
+   ],
+   "refutation": "20...Bb3 21.Qxc6 Bxd1 22.Rxd1 Rd8 23.Rxd8+ Qxd8 24.Bd4",
+   "clock_after": 424,
+   "analysis_url": "https://lichess.org/analysis/standard/1q3rk1/5pp1/2n1p2p/2B5/2b1B3/2P1PN2/1rQ2PPP/R2R2K1_w_-_-_0_20"
+  },
+  {
+   "ply": 40,
+   "move_no": "20...",
+   "side": "black",
+   "san": "Bb3",
+   "uci": "c4b3",
+   "fen_before": "1q3rk1/5pp1/2n1p2p/2B5/Q1b1B3/2P1PN2/1r3PPP/R2R2K1 b - - 1 20",
+   "eval_before": "+6.28",
+   "eval_after": "+6.28",
+   "win_pct_loss": 0.0,
+   "class": null,
+   "mark": null,
+   "best": "Bb3",
+   "candidates": [
+    {
+     "move": "Bb3",
+     "uci": "c4b3",
+     "eval": "+6.28",
+     "line": "20...Bb3 21.Qxc6 Bxd1 22.Rxd1 Rd8 23.Rxd8+ Qxd8 24.Bd4"
+    },
+    {
+     "move": "Ne5",
+     "uci": "c6e5",
+     "eval": "+6.97",
+     "line": "20...Ne5 21.Nxe5 Bb3 22.Qd4 Bxd1 23.Bxf8 Bc2 24.Bxc2"
+    },
+    {
+     "move": "Bb5",
+     "uci": "c4b5",
+     "eval": "+7.10",
+     "line": "20...Bb5 21.Qa3 Be2 22.Bxf8 Rb3 23.Qa4 Bxd1 24.Rxd1"
+    }
+   ],
+   "refutation": "21.Qxc6 Bxd1 22.Rxd1 Qb3 23.Re1 Qxc3 24.Bxf8 Qxc6",
+   "clock_after": 259,
+   "analysis_url": "https://lichess.org/analysis/standard/1q3rk1/5pp1/2n1p2p/2B5/Q1b1B3/2P1PN2/1r3PPP/R2R2K1_b_-_-_1_20"
+  },
+  {
+   "ply": 41,
+   "move_no": "21.",
+   "side": "white",
+   "san": "Qxc6",
+   "uci": "a4c6",
+   "fen_before": "1q3rk1/5pp1/2n1p2p/2B5/Q3B3/1bP1PN2/1r3PPP/R2R2K1 w - - 2 21",
+   "eval_before": "+6.28",
+   "eval_after": "+6.47",
+   "win_pct_loss": 0.0,
+   "class": null,
+   "mark": null,
+   "best": "Qxc6",
+   "candidates": [
+    {
+     "move": "Qxc6",
+     "uci": "a4c6",
+     "eval": "+6.28",
+     "line": "21.Qxc6 Bxd1 22.Rxd1 Qb3 23.Re1 Qxc3 24.Bxf8 Qxc6"
+    },
+    {
+     "move": "Qa3",
+     "uci": "a4a3",
+     "eval": "+5.19",
+     "line": "21.Qa3 Bxd1 22.Bxf8 Bxf3 23.gxf3 Rb3 24.Qc5 Qxf8"
+    },
+    {
+     "move": "Qxb3",
+     "uci": "a4b3",
+     "eval": "+3.91",
+     "line": "21.Qxb3 Qxb3 22.Bxf8 Kxf8 23.Bxc6 Qc2 24.Rf1 Qxc3"
+    }
+   ],
+   "refutation": "21...Bxd1 22.Rxd1 Rd8 23.Rxd8+ Qxd8 24.Bd4 Rb8 25.g3",
+   "clock_after": 399,
+   "analysis_url": "https://lichess.org/analysis/standard/1q3rk1/5pp1/2n1p2p/2B5/Q3B3/1bP1PN2/1r3PPP/R2R2K1_w_-_-_2_21"
+  },
+  {
+   "ply": 42,
+   "move_no": "21...",
+   "side": "black",
+   "san": "Bxd1",
+   "uci": "b3d1",
+   "fen_before": "1q3rk1/5pp1/2Q1p2p/2B5/4B3/1bP1PN2/1r3PPP/R2R2K1 b - - 0 21",
+   "eval_before": "+6.47",
+   "eval_after": "+6.43",
+   "win_pct_loss": 0.0,
+   "class": null,
+   "mark": null,
+   "best": "Bxd1",
+   "candidates": [
+    {
+     "move": "Bxd1",
+     "uci": "b3d1",
+     "eval": "+6.47",
+     "line": "21...Bxd1 22.Rxd1 Rd8 23.Rxd8+ Qxd8 24.Bd4 Rb8 25.g3"
+    },
+    {
+     "move": "Rc8",
+     "uci": "f8c8",
+     "eval": "+6.78",
+     "line": "21...Rc8 22.Qd7 Bxd1 23.Rxd1 Re8 24.Bb4 Ra2 25.Bc6"
+    },
+    {
+     "move": "Re8",
+     "uci": "f8e8",
+     "eval": "+7.12",
+     "line": "21...Re8 22.Bd6 Bxd1 23.Bxb8 Ba4 24.Qxa4 Rexb8 25.Qd7"
+    }
+   ],
+   "refutation": "22.Rxd1 Qb3 23.Rf1 Qxc3 24.Bxf8 Qxc6 25.Bxc6 Rxf2",
+   "clock_after": 258,
+   "analysis_url": "https://lichess.org/analysis/standard/1q3rk1/5pp1/2Q1p2p/2B5/4B3/1bP1PN2/1r3PPP/R2R2K1_b_-_-_0_21"
+  },
+  {
+   "ply": 43,
+   "move_no": "22.",
+   "side": "white",
+   "san": "Bxf8",
+   "uci": "c5f8",
+   "fen_before": "1q3rk1/5pp1/2Q1p2p/2B5/4B3/2P1PN2/1r3PPP/R2b2K1 w - - 0 22",
+   "eval_before": "+6.43",
+   "eval_after": "+5.39",
+   "win_pct_loss": 3.5,
+   "class": null,
+   "mark": null,
+   "best": "Rxd1",
+   "candidates": [
+    {
+     "move": "Rxd1",
+     "uci": "a1d1",
+     "eval": "+6.43",
+     "line": "22.Rxd1 Qb3 23.Rf1 Qxc3 24.Bxf8 Qxc6 25.Bxc6 Rxf2"
+    },
+    {
+     "move": "Bxf8",
+     "uci": "c5f8",
+     "eval": "+5.56",
+     "line": "22.Bxf8 Bxf3 23.gxf3 Qxf8 24.Ra8 Rb8 25.Rxb8 Qxb8"
+    },
+    {
+     "move": "Bd6",
+     "uci": "c5d6",
+     "eval": "+4.81",
+     "line": "22.Bd6 Ba4 23.Qc5 Rc8 24.Qa3 Qb3 25.Qxa4 Qxa4"
+    }
+   ],
+   "refutation": "22...Bxf3 23.gxf3 Qxf8 24.Ra8 Rb8 25.Rxb8 Qxb8 26.Qd7",
+   "clock_after": 392,
+   "analysis_url": "https://lichess.org/analysis/standard/1q3rk1/5pp1/2Q1p2p/2B5/4B3/2P1PN2/1r3PPP/R2b2K1_w_-_-_0_22"
+  },
+  {
+   "ply": 44,
+   "move_no": "22...",
+   "side": "black",
+   "san": "Rb1",
+   "uci": "b2b1",
+   "fen_before": "1q3Bk1/5pp1/2Q1p2p/8/4B3/2P1PN2/1r3PPP/R2b2K1 b - - 0 22",
+   "eval_before": "+5.39",
+   "eval_after": "+10.80",
+   "win_pct_loss": 10.2,
+   "class": "inaccuracy",
+   "mark": "?!",
+   "best": "Bxf3",
+   "candidates": [
+    {
+     "move": "Bxf3",
+     "uci": "d1f3",
+     "eval": "+5.39",
+     "line": "22...Bxf3 23.gxf3 Qxf8 24.Ra8 Rb8 25.Rxb8 Qxb8 26.Qd7"
+    },
+    {
+     "move": "Rb6",
+     "uci": "b2b6",
+     "eval": "+6.79",
+     "line": "22...Rb6 23.Ra8 Rb1 24.Rxb8 Rxb8 25.Bd6 Bxf3 26.gxf3"
+    },
+    {
+     "move": "Bc2",
+     "uci": "d1c2",
+     "eval": "+7.31",
+     "line": "22...Bc2 23.Bb4 Bxe4 24.Qxe4 g6 25.Ne5 Rd2 26.Nxg6"
+    }
+   ],
+   "refutation": "23.Rxb1 Qxf8 24.Rxd1 g6 25.Qc7 Kg7 26.Ne5 Kf6",
+   "clock_after": 259,
+   "analysis_url": "https://lichess.org/analysis/standard/1q3Bk1/5pp1/2Q1p2p/8/4B3/2P1PN2/1r3PPP/R2b2K1_b_-_-_0_22"
+  },
+  {
+   "ply": 45,
+   "move_no": "23.",
+   "side": "white",
+   "san": "Bxb1",
+   "uci": "e4b1",
+   "fen_before": "1q3Bk1/5pp1/2Q1p2p/8/4B3/2P1PN2/5PPP/Rr1b2K1 w - - 1 23",
+   "eval_before": "+10.80",
+   "eval_after": "+9.02",
+   "win_pct_loss": 1.6,
+   "class": null,
+   "mark": null,
+   "best": "Rxb1",
+   "candidates": [
+    {
+     "move": "Rxb1",
+     "uci": "a1b1",
+     "eval": "+10.80",
+     "line": "23.Rxb1 Qxf8 24.Rxd1 g6 25.Qc7 Kg7 26.Ne5 Kf6"
+    },
+    {
+     "move": "Bxb1",
+     "uci": "e4b1",
+     "eval": "+8.66",
+     "line": "23.Bxb1 Bxf3 24.gxf3 Kxf8 25.Bc2 g6 26.Ra8 Kg7"
+    },
+    {
+     "move": "Bh7+",
+     "uci": "e4h7",
+     "eval": "+6.24",
+     "line": "23.Bh7+ Kxh7 24.Qe4+ Kg8 25.Qxb1 Qxb1 26.Rxb1 Bxf3"
+    }
+   ],
+   "refutation": "23...Bxf3 24.gxf3 Kxf8 25.Qd7 Qe8 26.Qb7 f5 27.Ra7",
+   "clock_after": 391,
+   "analysis_url": "https://lichess.org/analysis/standard/1q3Bk1/5pp1/2Q1p2p/8/4B3/2P1PN2/5PPP/Rr1b2K1_w_-_-_1_23"
+  },
+  {
+   "ply": 46,
+   "move_no": "23...",
+   "side": "black",
+   "san": "Qxf8",
+   "uci": "b8f8",
+   "fen_before": "1q3Bk1/5pp1/2Q1p2p/8/8/2P1PN2/5PPP/RB1b2K1 b - - 0 23",
+   "eval_before": "+9.02",
+   "eval_after": "+11.76",
+   "win_pct_loss": 2.2,
+   "class": null,
+   "mark": null,
+   "best": "Bxf3",
+   "candidates": [
+    {
+     "move": "Bxf3",
+     "uci": "d1f3",
+     "eval": "+9.02",
+     "line": "23...Bxf3 24.gxf3 Kxf8 25.Qd7 Qe8 26.Qb7 f5 27.Ra7"
+    },
+    {
+     "move": "Bc2",
+     "uci": "d1c2",
+     "eval": "+10.66",
+     "line": "23...Bc2 24.Bxc2 Qb2 25.Rf1 Qxc2 26.Ne5 Qf5 27.Qc7"
+    },
+    {
+     "move": "Kxf8",
+     "uci": "g8f8",
+     "eval": "+11.12",
+     "line": "23...Kxf8 24.Ne5 Be2 25.Qd7 Bh5 26.Be4 Qe8 27.Qc7"
+    }
+   ],
+   "refutation": "24.Ne5 g6 25.Bxg6 Bf3 26.Nxf3 Qb8",
+   "clock_after": 249,
+   "analysis_url": "https://lichess.org/analysis/standard/1q3Bk1/5pp1/2Q1p2p/8/8/2P1PN2/5PPP/RB1b2K1_b_-_-_0_23"
+  },
+  {
+   "ply": 47,
+   "move_no": "24.",
+   "side": "white",
+   "san": "Ra8",
+   "uci": "a1a8",
+   "fen_before": "5qk1/5pp1/2Q1p2p/8/8/2P1PN2/5PPP/RB1b2K1 w - - 0 24",
+   "eval_before": "+11.76",
+   "eval_after": "+8.73",
+   "win_pct_loss": 2.6,
+   "class": null,
+   "mark": null,
+   "best": "Ne5",
+   "candidates": [
+    {
+     "move": "Ne5",
+     "uci": "f3e5",
+     "eval": "+11.76",
+     "line": "24.Ne5 g6 25.Bxg6 Bf3 26.Nxf3 Qb8"
+    },
+    {
+     "move": "Qe4",
+     "uci": "c6e4",
+     "eval": "+10.34",
+     "line": "24.Qe4 g6 25.Ne5 Qb8 26.Qf4 Qf8 27.Ra7 f5"
+    },
+    {
+     "move": "Ra7",
+     "uci": "a1a7",
+     "eval": "+9.75",
+     "line": "24.Ra7 Bxf3 25.gxf3 h5 26.Qd7 h4 27.Bd3 h3"
+    }
+   ],
+   "refutation": "24...Bxf3 25.gxf3 g5 26.Ra6 Qb8 27.Bd3 Kg7 28.Qe4",
+   "clock_after": 388,
+   "analysis_url": "https://lichess.org/analysis/standard/5qk1/5pp1/2Q1p2p/8/8/2P1PN2/5PPP/RB1b2K1_w_-_-_0_24"
+  },
+  {
+   "ply": 48,
+   "move_no": "24...",
+   "side": "black",
+   "san": "Ba4",
+   "uci": "d1a4",
+   "fen_before": "R4qk1/5pp1/2Q1p2p/8/8/2P1PN2/5PPP/1B1b2K1 b - - 1 24",
+   "eval_before": "+8.73",
+   "eval_after": "#5",
+   "win_pct_loss": 3.9,
+   "class": null,
+   "mark": null,
+   "best": "Bxf3",
+   "candidates": [
+    {
+     "move": "Bxf3",
+     "uci": "d1f3",
+     "eval": "+8.73",
+     "line": "24...Bxf3 25.gxf3 g5 26.Ra6 Qb8 27.Bd3 Kg7 28.Qe4"
+    },
+    {
+     "move": "g5",
+     "uci": "g7g5",
+     "eval": "#13",
+     "line": "24...g5 25.Rxf8+ Kxf8 26.Ne5 Bh5 27.Qc8+ Ke7 28.Qd7+"
+    },
+    {
+     "move": "Bc2",
+     "uci": "d1c2",
+     "eval": "#10",
+     "line": "24...Bc2 25.Bxc2 g6 26.Rxf8+ Kxf8 27.Qc8+ Ke7 28.Qc7+"
+    }
+   ],
+   "refutation": "25.Qc8 Be8 26.Qxe8 f5 27.Qxf8+ Kh7 28.Qf7 h5",
+   "clock_after": 234,
+   "analysis_url": "https://lichess.org/analysis/standard/R4qk1/5pp1/2Q1p2p/8/8/2P1PN2/5PPP/1B1b2K1_b_-_-_1_24"
+  },
+  {
+   "ply": 49,
+   "move_no": "25.",
+   "side": "white",
+   "san": "Rxf8+",
+   "uci": "a8f8",
+   "fen_before": "R4qk1/5pp1/2Q1p2p/8/b7/2P1PN2/5PPP/1B4K1 w - - 2 25",
+   "eval_before": "#5",
+   "eval_after": "#7",
+   "win_pct_loss": 0.0,
+   "class": null,
+   "mark": null,
+   "best": "Qc8",
+   "candidates": [
+    {
+     "move": "Qc8",
+     "uci": "c6c8",
+     "eval": "#5",
+     "line": "25.Qc8 Be8 26.Qxe8 f5 27.Qxf8+ Kh7 28.Qf7 h5"
+    },
+    {
+     "move": "Qxa4",
+     "uci": "c6a4",
+     "eval": "#9",
+     "line": "25.Qxa4 g6 26.Rxf8+ Kxf8 27.Ne5 Ke7 28.Qd7+ Kf6"
+    },
+    {
+     "move": "Rxa4",
+     "uci": "a8a4",
+     "eval": "+14.68",
+     "line": "25.Rxa4 g6 26.Qc7 Kh7 27.Ra7 Qe8 28.Ne5 h5"
+    }
+   ],
+   "refutation": "25...Kxf8 26.Qxa4 Ke7 27.Ne5 g5 28.Qd7+ Kf6 29.f4",
+   "clock_after": 386,
+   "analysis_url": "https://lichess.org/analysis/standard/R4qk1/5pp1/2Q1p2p/8/b7/2P1PN2/5PPP/1B4K1_w_-_-_2_25"
+  },
+  {
+   "ply": 50,
+   "move_no": "25...",
+   "side": "black",
+   "san": "Kxf8",
+   "uci": "g8f8",
+   "fen_before": "5Rk1/5pp1/2Q1p2p/8/b7/2P1PN2/5PPP/1B4K1 b - - 0 25",
+   "eval_before": "#7",
+   "eval_after": "#7",
+   "win_pct_loss": 0.0,
+   "class": null,
+   "mark": null,
+   "best": "Kxf8",
+   "candidates": [
+    {
+     "move": "Kxf8",
+     "uci": "g8f8",
+     "eval": "#7",
+     "line": "25...Kxf8 26.Qxa4 Ke7 27.Ne5 g5 28.Qd7+ Kf6 29.f4"
+    }
+   ],
+   "refutation": "26.Qxa4 Ke7 27.Ne5 g5 28.Qd7+ Kf6 29.f4 gxf4",
+   "clock_after": 237,
+   "analysis_url": "https://lichess.org/analysis/standard/5Rk1/5pp1/2Q1p2p/8/b7/2P1PN2/5PPP/1B4K1_b_-_-_0_25"
+  },
+  {
+   "ply": 51,
+   "move_no": "26.",
+   "side": "white",
+   "san": "Qxa4",
+   "uci": "c6a4",
+   "fen_before": "5k2/5pp1/2Q1p2p/8/b7/2P1PN2/5PPP/1B4K1 w - - 0 26",
+   "eval_before": "#7",
+   "eval_after": "#6",
+   "win_pct_loss": 0.0,
+   "class": null,
+   "mark": null,
+   "best": "Qxa4",
+   "candidates": [
+    {
+     "move": "Qxa4",
+     "uci": "c6a4",
+     "eval": "#7",
+     "line": "26.Qxa4 Ke7 27.Ne5 g5 28.Qd7+ Kf6 29.f4 gxf4"
+    },
+    {
+     "move": "Qd6+",
+     "uci": "c6d6",
+     "eval": "#10",
+     "line": "26.Qd6+ Ke8 27.Ne5 f5 28.Qxe6+ Kd8 29.Qd6+ Kc8"
+    },
+    {
+     "move": "Qc5+",
+     "uci": "c6c5",
+     "eval": "+38.98",
+     "line": "26.Qc5+ Ke8 27.Qc8+ Ke7 28.Qc7+ Ke8 29.Ne5 f5"
+    }
+   ],
+   "refutation": "26...Ke7 27.Ne5 g5 28.Qd7+ Kf6 29.f4 gxf4 30.exf4",
+   "clock_after": 390,
+   "analysis_url": "https://lichess.org/analysis/standard/5k2/5pp1/2Q1p2p/8/b7/2P1PN2/5PPP/1B4K1_w_-_-_0_26"
+  }
+ ]
+}

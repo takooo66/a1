@@ -1,0 +1,48 @@
+[Event "rated rapid game"]
+[Site "https://lichess.org/game/3BlcpOxe"]
+[Date "2026.12.20"]
+[Round "-"]
+[White "Nyagoo"]
+[Black "urveesh1510"]
+[Result "0-1"]
+[GameId "3BlcpOxe"]
+[UTCDate "2026.12.20"]
+[UTCTime "03:51:58"]
+[WhiteElo "1217"]
+[BlackElo "1254"]
+[WhiteRatingDiff "-25"]
+[BlackRatingDiff "+6"]
+[Variant "Standard"]
+[TimeControl "600+5"]
+[ECO "D00"]
+[Opening "Queen's Pawn Game: Accelerated London System"]
+[Termination "Normal"]
+
+1. d4 { [%clk 0:10:00] } 1... d5 { [%clk 0:10:00] } 2. Bf4 { [%clk 0:10:04] }
+2... Bf5 { [%clk 0:09:58] } 3. e3 { [%clk 0:10:08] } 3... e6 { [%clk 0:10:01] }
+4. Nf3 { [%clk 0:10:12] } 4... Bd6 { [%clk 0:10:02] } 5. Bg3 { [%clk 0:10:16] }
+5... Nc6 { [%clk 0:10:02] } 6. c3 { [%clk 0:10:16] } 6... Nf6
+{ [%clk 0:10:04] } 7. Be2 { [%clk 0:10:16] } 7... Ne4 { [%clk 0:10:04] } 8. O-O
+{ [%clk 0:10:16] } 8... a6 { [%clk 0:10:06] } 9. Bxd6 { [%clk 0:10:15] } 9...
+Qxd6 { [%clk 0:10:08] } 10. Nbd2 { [%clk 0:10:15] } 10... O-O-O
+{ [%clk 0:10:05] } 11. Nh4 { [%clk 0:09:59] } 11... g6 { [%clk 0:09:54] } 12.
+Nxe4 { [%clk 0:09:42] } 12... Bxe4 { [%clk 0:09:47] } 13. f3 { [%clk 0:09:36] }
+13... Bf5 { [%clk 0:09:36] } 14. f4 { [%clk 0:09:05] } 14... f6
+{ [%clk 0:09:30] } 15. Bf3 { [%clk 0:08:38] } 15... h6 { [%clk 0:09:04] } 16.
+Nxf5 { [%clk 0:08:18] } 16... gxf5 { [%clk 0:08:54] } 17. Bh5
+{ [%clk 0:08:01] } 17... e5 $6
+{ [%clk 0:08:48] } { 疑問手（勝率 -16.9%）。最善は Na7。 実戦の手の後: 18.fxe5 fxe5 19.Rxf5 Kb8 20.Qf3 a5 21.Rf1 a4 }
+( 17... Na7 { 最善 +0.45 } ) 18. Bg6 $6
+{ [%clk 0:07:50] } { 疑問手（勝率 -11.0%）。最善は fxe5。 実戦の手の後: 18...Ne7 19.Qh5 Kb8 20.Bxf5 exd4 21.exd4 Nxf5 22.Qxf5 }
+( 18. fxe5 { 最善 +2.44 } ) 18... Ne7 { [%clk 0:08:14] } 19. fxe5
+{ [%clk 0:06:58] } 19... fxe5 { [%clk 0:08:10] } 20. Bxf5+ { [%clk 0:06:55] }
+20... Nxf5 { [%clk 0:08:08] } 21. Rxf5 { [%clk 0:06:58] } 21... exd4
+{ [%clk 0:07:40] } 22. Qxd4 { [%clk 0:06:39] } 22... Kb8 { [%clk 0:07:06] } 23.
+Rd1 { [%clk 0:06:11] } 23... c6 { [%clk 0:05:43] } 24. c4 { [%clk 0:05:55] }
+24... Qg6 { [%clk 0:05:08] } 25. Rf6 { [%clk 0:05:34] } 25... Qc2
+{ [%clk 0:04:45] } 26. Qe5+ $6
+{ [%clk 0:05:15] } { 疑問手（勝率 -11.2%）。最善は cxd5。 実戦の手の後: 26...Ka8 27.Qd4 dxc4 28.Rd6 Rde8 29.Qb6 Rb8 30.h3 }
+( 26. cxd5 { 最善 +0.97 } ) 26... Ka7 { [%clk 0:04:41] } 27. Rff1
+{ [%clk 0:04:41] } 27... Rhg8 { [%clk 0:04:00] } 28. Rf2 $4
+{ [%clk 0:04:23] } { 大悪手（勝率 -39.9%）。最善は Qd4+。 実戦の手の後: 28...Qxd1+ 29.Rf1 Qd2 30.g3 Ka8 31.Rf2 Qd3 32.cxd5 }
+( 28. Qd4+ { 最善 -0.06 } ) 0-1
