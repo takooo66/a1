@@ -17,3 +17,5 @@
 | 2026-12-22 | 1 | r2qkbnr/pp1n1ppp/8/1B1pPb2/3p4/5N1P/PP3PP1/RNBQK2R b KQkq - 1 9 | 黒 | Qa5+ | チェックで両取り | reviews/2026-12-21_Alikdjan.md |
 | 2026-12-22 | 1 | r2q1rk1/pp1B1ppp/8/2bpPn2/8/4B2P/PP3PP1/RN1QK2R b KQ - 0 13 | 黒 | Nxe3 | 取り返す前に、当たっている駒を消す | reviews/2026-12-21_Alikdjan.md |
 | 2026-12-22 | 1 | r1r3k1/pp1q1ppp/8/3pPn2/3B4/7P/PP3PP1/RN1QK2R b KQ - 2 15 | 黒 | Nxd4 | 相手が動かした駒は、ただで取れないか | reviews/2026-12-21_Alikdjan.md |
+| 2026-12-22 | 1 | rnbqkbnr/pppp1ppp/8/8/8/2p2N2/PP2PPPP/RNBQKB1R w KQkq - 0 4 | 白 | Nxc3 | 相手のポーンが次に何を取れるか | reviews/2026-12-21_KapablankaKing.md |
+| 2026-12-22 | 1 | 8/p1p3pp/4Pk2/2q2p2/3r1B2/6Q1/b4PPP/4R1K1 w - - 2 26 | 白 | Qg5# | チェックを全部並べる | reviews/2026-12-21_KapablankaKing.md |
