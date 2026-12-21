@@ -44,6 +44,7 @@ Alikdjan 戦（12/21）のミス 3 つ（9...Qa5+ / 13...Nxe3 / 15...Nxd4 を逃
 - 3 局目（Alikdjan、2.h3 からの 3.e5）: Bf5 → e6 → **6...c5**。前回 14 手目だった ...c5 が 6 手目になり、**...c5 の課題は改善**。11 手目でキャスリング。中盤で両取りと取る順番を逃して一時は不利（+3.3）になったが、17...Nxd4+ で逆転勝ち。
 
 ## 練習
+- カロカン実戦の形の練習ページ: `openings/caro-kann-games.html`（2.Nf3 の 3 形と 2.h3、🔍 の所でチェック・取る手を探す）。
 - 指す直前の CCT（相手のチェック・駒取りだけでも）。
 - Lichess パズル: capturingDefender / hangingPiece / trappedPiece / backRankMate。
 - 黒のスコッチ対策: 3...exd4 4.Nxd4 Nf6（展開しながら e4 を攻める）を覚える。
