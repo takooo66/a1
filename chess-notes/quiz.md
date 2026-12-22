@@ -2,11 +2,11 @@
 
 | 次に出す日 | 間隔(日) | 局面 FEN | 手番 | 答え | テーマ | 出典 |
 |---|---|---|---|---|---|---|
-| 2026-12-21 | 1 | r2qkb1r/ppp2ppp/3p4/8/3Qn3/5NB1/PPb1BPPP/RN3RK1 w kq - 4 10 | 白 | Rc1 | 逃げ道の無い駒を捕まえる | reviews/2026-12-19_Fenerbahce7878.md |
-| 2026-12-21 | 1 | r2qk2r/ppp2ppp/3p4/6b1/3Nn3/4Q1B1/PPb1BPPP/RN3RK1 w kq - 8 12 | 白 | f4 | ポーンを間に入れて攻め返す | reviews/2026-12-19_Fenerbahce7878.md |
-| 2026-12-21 | 1 | r1bqk2r/ppp3pp/2n2b2/3B4/8/2P2N2/PP3PPP/RN1Q1RK1 b kq - 0 12 | 黒 | Ne7 | 開いた列のキングを守る | reviews/2026-12-20_tenegbogs.md |
-| 2026-12-21 | 1 | r2qk2r/p1p1n2p/2p3p1/4R3/8/2P5/PP2QPPP/RN4K1 b kq - 1 18 | 黒 | Kf7 | 動かす駒が何を守っているか | reviews/2026-12-20_tenegbogs.md |
-| 2026-12-21 | 1 | r2q1r1k/p1p1n2p/6p1/2Q1R3/8/N1P5/PP3PPP/R5K1 b - - 2 22 | 黒 | Nf5 | 攻める前にただで取られる駒を確かめる | reviews/2026-12-20_tenegbogs.md |
+| 2026-12-23 | 1 | r2qkb1r/ppp2ppp/3p4/8/3Qn3/5NB1/PPb1BPPP/RN3RK1 w kq - 4 10 | 白 | Rc1 | 逃げ道の無い駒を捕まえる | reviews/2026-12-19_Fenerbahce7878.md |
+| 2026-12-25 | 3 | r2qk2r/ppp2ppp/3p4/6b1/3Nn3/4Q1B1/PPb1BPPP/RN3RK1 w kq - 8 12 | 白 | f4 | ポーンを間に入れて攻め返す | reviews/2026-12-19_Fenerbahce7878.md |
+| 2026-12-23 | 1 | r1bqk2r/ppp3pp/2n2b2/3B4/8/2P2N2/PP3PPP/RN1Q1RK1 b kq - 0 12 | 黒 | Ne7 | 開いた列のキングを守る | reviews/2026-12-20_tenegbogs.md |
+| 2026-12-25 | 3 | r2qk2r/p1p1n2p/2p3p1/4R3/8/2P5/PP2QPPP/RN4K1 b kq - 1 18 | 黒 | Kf7 | 動かす駒が何を守っているか | reviews/2026-12-20_tenegbogs.md |
+| 2026-12-23 | 1 | r2q1r1k/p1p1n2p/6p1/2Q1R3/8/N1P5/PP3PPP/R5K1 b - - 2 22 | 黒 | Nf5 | 攻める前にただで取られる駒を確かめる | reviews/2026-12-20_tenegbogs.md |
 | 2026-12-21 | 1 | 2kr3r/1pp5/p1nq1p1p/3ppp1B/3P1P2/2P1P3/PP4PP/R2Q1RK1 w - - 0 18 | 白 | fxe5 | 取り返せないなら、まず取る | reviews/2026-12-20_urveesh1510.md |
 | 2026-12-21 | 1 | 3r2r1/kp6/p1p4p/3pQ3/2P5/4P3/PPq3PP/3R1RK1 w - - 7 28 | 白 | Qd4+ | 動かす駒が何を守っているか | reviews/2026-12-20_urveesh1510.md |
 | 2026-12-21 | 1 | r1bq1rk1/p1p2pp1/1pn1p2p/2P5/4B3/2P1PNB1/PP2QPPP/R3K2R w KQ - 0 13 | 白 | Bxc6 | 動いたポーンが守っていた駒 | reviews/2026-12-20_Symoh254.md |
@@ -19,6 +19,8 @@
 | 2026-12-22 | 1 | r1r3k1/pp1q1ppp/8/3pPn2/3B4/7P/PP3PP1/RN1QK2R b KQ - 2 15 | 黒 | Nxd4 | 相手が動かした駒は、ただで取れないか | reviews/2026-12-21_Alikdjan.md |
 | 2026-12-22 | 1 | r1bq1rk1/ppp2p1p/2n1p1p1/1B1p4/3P4/2P1PNP1/PP1Q1PP1/R3K2R w KQ - 3 13 | 白 | e4 | 動かす先のマスを、相手が見ていないか | reviews/2026-12-21_lernantino.md |
 | 2026-12-22 | 1 | r4r2/pp3pk1/6n1/2p3R1/5P2/2P1P3/PP4P1/2K4R w - - 1 28 | 白 | Rxc5 | 動かす駒が何を守っているか | reviews/2026-12-21_lernantino.md |
+| 2026-12-23 | 1 | r4rk1/p3nppp/q1p1p3/3pPb2/PB1P4/1Q3N1P/5PP1/2R2RK1 b - - 2 17 | 黒 | Rfb8 | 相手の駒の先に、自分の駒が並んでいないか | reviews/2026-12-22_zakaria_bassily.md |
+| 2026-12-23 | 1 | 2r3k1/pr3ppp/2p1p3/2BpP3/P2P1P1q/Q6P/5P1K/2R1R3 b - - 2 26 | 黒 | Qxf2+ | チェックが 2 つあるとき、逃げ道が少ないほう | reviews/2026-12-22_zakaria_bassily.md |
 | 2026-12-23 | 1 | r2qk1nr/pp3ppp/2n1p3/3pP3/1b1P4/5B2/PP1N1PPP/R1BQ1RK1 b kq - 4 10 | 黒 | Nxd4 | 守りの無くなった相手の駒はどれか | reviews/2026-12-22_abcming123.md |
 | 2026-12-23 | 1 | 5rk1/1p4pp/p3pPn1/2Pp4/1P1n4/P7/3B1PPP/3BR1K1 b - - 0 28 | 黒 | gxf6 | 浮き駒とルークを同じ斜めに並べない | reviews/2026-12-22_abcming123.md |
 | 2026-12-23 | 1 | 6k1/6pp/p1p5/2P1n3/1P1p1P2/P5PP/8/4B1K1 b - - 0 37 | 黒 | Nc4 | 交換の後に何が残るか | reviews/2026-12-22_abcming123.md |
