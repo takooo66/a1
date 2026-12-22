@@ -19,3 +19,5 @@
 | 2026-12-22 | 1 | r1r3k1/pp1q1ppp/8/3pPn2/3B4/7P/PP3PP1/RN1QK2R b KQ - 2 15 | 黒 | Nxd4 | 相手が動かした駒は、ただで取れないか | reviews/2026-12-21_Alikdjan.md |
 | 2026-12-22 | 1 | r1bq1rk1/ppp2p1p/2n1p1p1/1B1p4/3P4/2P1PNP1/PP1Q1PP1/R3K2R w KQ - 3 13 | 白 | e4 | 動かす先のマスを、相手が見ていないか | reviews/2026-12-21_lernantino.md |
 | 2026-12-22 | 1 | r4r2/pp3pk1/6n1/2p3R1/5P2/2P1P3/PP4P1/2K4R w - - 1 28 | 白 | Rxc5 | 動かす駒が何を守っているか | reviews/2026-12-21_lernantino.md |
+| 2026-12-23 | 1 | r4rk1/p3nppp/q1p1p3/3pPb2/PB1P4/1Q3N1P/5PP1/2R2RK1 b - - 2 17 | 黒 | Rfb8 | 相手の駒の先に、自分の駒が並んでいないか | reviews/2026-12-22_zakaria_bassily.md |
+| 2026-12-23 | 1 | 2r3k1/pr3ppp/2p1p3/2BpP3/P2P1P1q/Q6P/5P1K/2R1R3 b - - 2 26 | 黒 | Qxf2+ | チェックが 2 つあるとき、逃げ道が少ないほう | reviews/2026-12-22_zakaria_bassily.md |
