@@ -26,3 +26,6 @@
 | 2026-12-23 | 1 | 6k1/6pp/p1p5/2P1n3/1P1p1P2/P5PP/8/4B1K1 b - - 0 37 | 黒 | Nc4 | 交換の後に何が残るか | reviews/2026-12-22_abcming123.md |
 | 2026-12-22 | 1 | rnbqkbnr/pppp1ppp/8/8/8/2p2N2/PP2PPPP/RNBQKB1R w KQkq - 0 4 | 白 | Nxc3 | 相手のポーンが次に何を取れるか | reviews/2026-12-21_KapablankaKing.md |
 | 2026-12-22 | 1 | 8/p1p3pp/4Pk2/2q2p2/3r1B2/6Q1/b4PPP/4R1K1 w - - 2 26 | 白 | Qg5# | チェックを全部並べる | reviews/2026-12-21_KapablankaKing.md |
+| 2026-12-22 | 1 | 1r3rk1/p3bppp/4pn2/qPpp4/8/P1NP4/2PBQPPP/R3K2R b KQ - 2 16 | 黒 | Qc7（Qb6・Qd8 も可） | クイーンの前の駒がどいたら（開き攻撃） | reviews/2026-12-21_muhanad83.md |
+| 2026-12-22 | 1 | 1r3rk1/p3bppp/4pn2/qP1p4/P7/2NQ4/2PB1PPP/R3K2R b KQ - 0 18 | 黒 | Bb4 | 同じ狙いがまだ残っていないか | reviews/2026-12-21_muhanad83.md |
+| 2026-12-22 | 1 | 1rr3k1/p3bppp/4pn2/qP1N4/P7/3Q4/2PB1PPP/R3K2R b KQ - 0 19 | 黒 | Qd8 | 逃がす先のマスは安全か | reviews/2026-12-21_muhanad83.md |
