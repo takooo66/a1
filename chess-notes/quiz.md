@@ -24,3 +24,15 @@
 | 2026-12-23 | 1 | r2qk1nr/pp3ppp/2n1p3/3pP3/1b1P4/5B2/PP1N1PPP/R1BQ1RK1 b kq - 4 10 | 黒 | Nxd4 | 守りの無くなった相手の駒はどれか | reviews/2026-12-22_abcming123.md |
 | 2026-12-23 | 1 | 5rk1/1p4pp/p3pPn1/2Pp4/1P1n4/P7/3B1PPP/3BR1K1 b - - 0 28 | 黒 | gxf6 | 浮き駒とルークを同じ斜めに並べない | reviews/2026-12-22_abcming123.md |
 | 2026-12-23 | 1 | 6k1/6pp/p1p5/2P1n3/1P1p1P2/P5PP/8/4B1K1 b - - 0 37 | 黒 | Nc4 | 交換の後に何が残るか | reviews/2026-12-22_abcming123.md |
+| 2026-12-22 | 1 | rnbqkbnr/pppp1ppp/8/8/8/2p2N2/PP2PPPP/RNBQKB1R w KQkq - 0 4 | 白 | Nxc3 | 相手のポーンが次に何を取れるか | reviews/2026-12-21_KapablankaKing.md |
+| 2026-12-22 | 1 | 8/p1p3pp/4Pk2/2q2p2/3r1B2/6Q1/b4PPP/4R1K1 w - - 2 26 | 白 | Qg5# | チェックを全部並べる | reviews/2026-12-21_KapablankaKing.md |
+| 2026-12-22 | 1 | 1r3rk1/p3bppp/4pn2/qPpp4/8/P1NP4/2PBQPPP/R3K2R b KQ - 2 16 | 黒 | Qc7（Qb6・Qd8 も可） | クイーンの前の駒がどいたら（開き攻撃） | reviews/2026-12-21_muhanad83.md |
+| 2026-12-22 | 1 | 1r3rk1/p3bppp/4pn2/qP1p4/P7/2NQ4/2PB1PPP/R3K2R b KQ - 0 18 | 黒 | Bb4 | 同じ狙いがまだ残っていないか | reviews/2026-12-21_muhanad83.md |
+| 2026-12-22 | 1 | 1rr3k1/p3bppp/4pn2/qP1N4/P7/3Q4/2PB1PPP/R3K2R b KQ - 0 19 | 黒 | Qd8 | 逃がす先のマスは安全か | reviews/2026-12-21_muhanad83.md |
+| 2026-12-22 | 1 | 4rbk1/1p1q1pp1/p1r1p2p/Qb6/3P1PP1/2P4P/PPB4B/2KRR3 w - - 5 26 | 白 | d5 | 動かすポーンが守っていた駒（b4 は c3 を捨てる） | reviews/2026-12-21_PauloUG.md |
+| 2026-12-22 | 1 | 1r2q1k1/1Q3pp1/p2P3p/1bb2p2/6PP/8/P1B4B/2KR4 w - - 1 35 | 白 | Qxb8 | ただの駒を取る／相手のチェックを確かめる | reviews/2026-12-21_PauloUG.md |
+| 2026-12-22 | 1 | 3Q4/6pk/7p/5p2/q4BpP/8/P7/2K5 w - - 2 46 | 白 | Qd6 | 相手のクイーンがチェック付きで取れる駒 | reviews/2026-12-21_PauloUG.md |
+| 2026-12-22 | 1 | 5Q2/6pk/7p/8/5BpP/8/q7/2K5 w - - 3 49 | 白 | Qf5+ | 相手のチェックの連続で両取り | reviews/2026-12-21_PauloUG.md |
+| 2026-12-22 | 1 | rn3rk1/ppq1bppp/2p1p3/8/2BP2n1/1Q2P1P1/PP1N1P1P/R1B2RK1 b - - 0 11 | 黒 | Nf6 | 浮き駒を 2 つにしない | reviews/2026-12-21_profa52.md |
+| 2026-12-22 | 1 | r4rk1/pp4pp/4p3/2P1np2/5P2/8/PP2BP1P/R4RK1 b - - 0 23 | 黒 | Ng6 | 逃げながら当て返す | reviews/2026-12-21_profa52.md |
+| 2026-12-22 | 1 | 8/R5pp/1p3k2/5P2/8/8/PPr2PKP/8 b - - 0 37 | 黒 | Rxb2 | 逃げられる方を先に取る | reviews/2026-12-21_profa52.md |

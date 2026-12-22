@@ -1,0 +1,41 @@
+[Event "rated rapid game"]
+[Site "https://lichess.org/game/VRG6xzoU"]
+[Date "2026.12.21"]
+[Round "-"]
+[White "muhanad83"]
+[Black "Nyagoo"]
+[Result "1-0"]
+[GameId "VRG6xzoU"]
+[UTCDate "2026.12.21"]
+[UTCTime "11:52:38"]
+[WhiteElo "1385"]
+[BlackElo "1330"]
+[WhiteRatingDiff "+5"]
+[BlackRatingDiff "-15"]
+[Variant "Standard"]
+[TimeControl "600+5"]
+[ECO "B10"]
+[Opening "Caro-Kann Defense: Hillbilly Attack"]
+[Termination "Normal"]
+
+1. e4 { [%clk 0:10:00] } 1... c6 { [%clk 0:10:00] } 2. Bc4 { [%clk 0:10:02] }
+2... d5 { [%clk 0:10:01] } 3. exd5 { [%clk 0:10:05] } 3... cxd5
+{ [%clk 0:10:04] } 4. Bb5+ { [%clk 0:10:09] } 4... Nc6 { [%clk 0:10:07] } 5.
+Nf3 { [%clk 0:10:09] } 5... Bf5 { [%clk 0:10:10] } 6. Nd4 { [%clk 0:10:09] }
+6... Bd7 { [%clk 0:10:04] } 7. Nxc6 { [%clk 0:10:02] } 7... Bxc6
+{ [%clk 0:10:03] } 8. Qe2 { [%clk 0:10:01] } 8... Nf6 { [%clk 0:09:52] } 9.
+Bxc6+ { [%clk 0:09:49] } 9... bxc6 { [%clk 0:09:54] } 10. d3 { [%clk 0:09:48] }
+10... e6 { [%clk 0:09:50] } 11. Bg5 { [%clk 0:09:49] } 11... Be7
+{ [%clk 0:09:33] } 12. Nc3 { [%clk 0:09:48] } 12... O-O { [%clk 0:09:25] } 13.
+a3 { [%clk 0:09:49] } 13... Rb8 { [%clk 0:09:06] } 14. b4 { [%clk 0:09:52] }
+14... c5 { [%clk 0:08:57] } 15. b5 { [%clk 0:09:50] } 15... Qa5
+{ [%clk 0:08:55] } 16. Bd2 { [%clk 0:09:46] } 16... c4 $2
+{ [%clk 0:07:33] } { 悪手（勝率 -26.3%）。最善は Qc7。 実戦の手の後: 17.Nxd5 Qd8 18.Nxe7+ Qxe7 19.Bb4 Qb7 20.Bxf8 Qxg2 }
+( 16... Qc7 { 最善 -0.47 } ) 17. a4 $4
+{ [%clk 0:09:44] } { 大悪手（勝率 -39.7%）。最善は Nxd5。 実戦の手の後: 17...Bb4 18.Nb1 cxd3 19.Qxd3 Bxd2+ 20.Nxd2 Ne4 21.Ke2 }
+( 17. Nxd5 { 最善 +2.56 } ) 17... cxd3 { [%clk 0:07:09] } 18. Qxd3
+{ [%clk 0:09:38] } 18... Rfc8 $4
+{ [%clk 0:06:37] } { 大悪手（勝率 -32.9%）。最善は Bb4。 実戦の手の後: 19.Nxd5 Qd8 20.Nxe7+ Qxe7 21.O-O Qc7 22.Rfc1 Ng4 }
+( 18... Bb4 { 最善 -1.87 } ) 19. Nxd5 { [%clk 0:09:39] } 19... Qc7 $2
+{ [%clk 0:06:31] } { 悪手（勝率 -21.7%）。最善は Qd8。 実戦の手の後: 20.Nxc7 Rxc7 21.Bf4 e5 22.Bxe5 Re8 23.Bxc7 Bd6+ }
+( 19... Qd8 { 最善 +1.93 } ) 20. Nxc7 { [%clk 0:09:41] } 1-0
