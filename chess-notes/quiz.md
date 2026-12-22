@@ -19,3 +19,6 @@
 | 2026-12-22 | 1 | r1r3k1/pp1q1ppp/8/3pPn2/3B4/7P/PP3PP1/RN1QK2R b KQ - 2 15 | 黒 | Nxd4 | 相手が動かした駒は、ただで取れないか | reviews/2026-12-21_Alikdjan.md |
 | 2026-12-22 | 1 | r1bq1rk1/ppp2p1p/2n1p1p1/1B1p4/3P4/2P1PNP1/PP1Q1PP1/R3K2R w KQ - 3 13 | 白 | e4 | 動かす先のマスを、相手が見ていないか | reviews/2026-12-21_lernantino.md |
 | 2026-12-22 | 1 | r4r2/pp3pk1/6n1/2p3R1/5P2/2P1P3/PP4P1/2K4R w - - 1 28 | 白 | Rxc5 | 動かす駒が何を守っているか | reviews/2026-12-21_lernantino.md |
+| 2026-12-23 | 1 | r2qk1nr/pp3ppp/2n1p3/3pP3/1b1P4/5B2/PP1N1PPP/R1BQ1RK1 b kq - 4 10 | 黒 | Nxd4 | 守りの無くなった相手の駒はどれか | reviews/2026-12-22_abcming123.md |
+| 2026-12-23 | 1 | 5rk1/1p4pp/p3pPn1/2Pp4/1P1n4/P7/3B1PPP/3BR1K1 b - - 0 28 | 黒 | gxf6 | 浮き駒とルークを同じ斜めに並べない | reviews/2026-12-22_abcming123.md |
+| 2026-12-23 | 1 | 6k1/6pp/p1p5/2P1n3/1P1p1P2/P5PP/8/4B1K1 b - - 0 37 | 黒 | Nc4 | 交換の後に何が残るか | reviews/2026-12-22_abcming123.md |
