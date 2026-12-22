@@ -161,3 +161,16 @@ python3 $S/opening_trainer.py chess-notes/openings/<名前>.json -o chess-notes/
 
 - Lichess の対局データは公開 API（トークン不要）で取る。非公開の情報は扱わない。
 - 解析の重さは `--depth`（既定 16）で変えられる。急ぐときは `--time 0.2`。
+
+## 5. 作戦（ポジショナルな考え方）のページ
+
+ロンドン（白）とカロカン（黒）の定番の作戦と戦術を、「次の計画は？」の 3 択と続きの手順で学ぶページ。
+元データは `chess-notes/strategy/plans.json`（形は `strategy_page.py` の先頭の説明）。
+
+```bash
+python3 $S/strategy_page.py chess-notes/strategy/plans.json --check   # 選択肢と続きを Stockfish で確かめる
+python3 $S/strategy_page.py chess-notes/strategy/plans.json           # plans.html を作り直す
+```
+
+場面を足すときは、定番の手順か自分の対局から選び、`--check` で最善と選択肢の差を見てから説明を書く。
+差が小さい手は `ok`（指せる手）とし、「良くない」と書かない。
