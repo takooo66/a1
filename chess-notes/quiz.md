@@ -44,3 +44,6 @@
 | 2026-12-23 | 1 | r2q1bkr/pp4p1/1np1p2P/4Pb2/2PP3P/1P6/P7/R1BQKB1R b KQ - 0 17 | 黒 | Bb4+ | 取り返す前にチェックを探す | reviews/2026-12-22_AspiriN1290.md |
 | 2026-12-23 | 1 | r2q2kr/pp4b1/1np1p2p/4Pb1P/2PP4/1P6/P7/R1BQKBR1 b Q - 0 19 | 黒 | Qh4+ | 空いたマスからのチェックと串刺し | reviews/2026-12-22_AspiriN1290.md |
 | 2026-12-23 | 1 | r2q3r/pp3kb1/1np1p2p/4Pb1P/2PP4/1P3Q2/P7/R1B1KBR1 b Q - 2 20 | 黒 | Qxd4 | チェックと取る手を見比べる | reviews/2026-12-22_AspiriN1290.md |
+| 2026-12-24 | 1 | 4B3/6p1/p2n1r2/1pkp1Pp1/6R1/2PKP3/P7/5R2 w - - 2 41 | 白 | Bg6 | 取る前に、相手の取る手を見る（e8 のビショップが当たっている） | reviews/2026-12-22_schachsilvie.md |
+| 2026-12-24 | 1 | 8/6p1/p2n1r2/1pk2PR1/4K3/2P5/P7/5R2 w - - 1 44 | 白 | Kd3 | キングで味方のルークの線をふさがない | reviews/2026-12-22_schachsilvie.md |
+| 2026-12-24 | 1 | 8/6p1/p2n1r2/1p3PR1/2k2K2/2P5/P7/5R2 w - - 3 45 | 白 | Kg4 | 取る前に、相手のチェックを見る（f5 を守る） | reviews/2026-12-22_schachsilvie.md |
