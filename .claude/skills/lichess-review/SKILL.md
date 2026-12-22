@@ -155,7 +155,8 @@ python3 $S/opening_trainer.py chess-notes/openings/<名前>.json -o chess-notes/
 
 盤面をタップして指す練習ページができる（「見て覚える」と「自分で指す」、間違えるとヒントの矢印）。
 手順を書いたら、自分の側の手がすべて Stockfish の最善から 0.45 ポーン以内かを確かめてから作る。
-例: `chess-notes/openings/caro-kann.json`（黒のカロカン 7 手順）、`caro-kann-games.json`（実戦の形。`ask` で指す前の問いかけ）。
+例: `chess-notes/openings/caro-kann.json`（黒のカロカン 7 手順）、`caro-kann-games.json`（実戦の形。`ask` で指す前の問いかけ）、
+`caro-kann-attack.json`（...c5 の後の攻め方。`setup` で実戦の途中の局面から始め、`target` で狙うマスと当たりの数を表示、`ok` で別の良い手も認める）。
 
 ## 注意
 
