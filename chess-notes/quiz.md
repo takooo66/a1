@@ -24,3 +24,5 @@
 | 2026-12-23 | 1 | r2qk1nr/pp3ppp/2n1p3/3pP3/1b1P4/5B2/PP1N1PPP/R1BQ1RK1 b kq - 4 10 | 黒 | Nxd4 | 守りの無くなった相手の駒はどれか | reviews/2026-12-22_abcming123.md |
 | 2026-12-23 | 1 | 5rk1/1p4pp/p3pPn1/2Pp4/1P1n4/P7/3B1PPP/3BR1K1 b - - 0 28 | 黒 | gxf6 | 浮き駒とルークを同じ斜めに並べない | reviews/2026-12-22_abcming123.md |
 | 2026-12-23 | 1 | 6k1/6pp/p1p5/2P1n3/1P1p1P2/P5PP/8/4B1K1 b - - 0 37 | 黒 | Nc4 | 交換の後に何が残るか | reviews/2026-12-22_abcming123.md |
+| 2026-12-22 | 1 | rnbqkbnr/pppp1ppp/8/8/8/2p2N2/PP2PPPP/RNBQKB1R w KQkq - 0 4 | 白 | Nxc3 | 相手のポーンが次に何を取れるか | reviews/2026-12-21_KapablankaKing.md |
+| 2026-12-22 | 1 | 8/p1p3pp/4Pk2/2q2p2/3r1B2/6Q1/b4PPP/4R1K1 w - - 2 26 | 白 | Qg5# | チェックを全部並べる | reviews/2026-12-21_KapablankaKing.md |
