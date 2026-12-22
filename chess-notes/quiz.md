@@ -40,3 +40,7 @@
 | 2026-12-23 | 1 | 5rk1/2p2pp1/p3q2p/1p6/3pP1bQ/8/PP3PPP/R4RK1 w - - 0 22 | 白 | f3 | 逃げ場の無いビショップを捕まえる | reviews/2026-12-22_Petr_2017.md |
 | 2026-12-23 | 1 | 5rk1/2p2pp1/p5qp/1p6/3pP1bQ/8/PP3PPP/R3R1K1 w - - 2 23 | 白 | h3 | ピンされたポーンは取り返せない（f3 はだめ） | reviews/2026-12-22_Petr_2017.md |
 | 2026-12-23 | 1 | 5rk1/2p2pp1/p7/1p4p1/3pP1b1/6P1/PP3K1P/R3R3 w - - 2 27 | 白 | Rec1 | ビショップの斜めを端までたどる（d1 はだめ） | reviews/2026-12-22_Petr_2017.md |
+| 2026-12-23 | 1 | rnbqkbnr/pp2pppp/2p5/3p4/3PP3/8/PPPN1PPP/R1BQKBNR b KQkq - 1 3 | 黒 | dxe4 | 3.Nd2 にも 3.Nc3 と同じく取る | reviews/2026-12-22_AspiriN1290.md |
+| 2026-12-23 | 1 | r2q1bkr/pp4p1/1np1p2P/4Pb2/2PP3P/1P6/P7/R1BQKB1R b KQ - 0 17 | 黒 | Bb4+ | 取り返す前にチェックを探す | reviews/2026-12-22_AspiriN1290.md |
+| 2026-12-23 | 1 | r2q2kr/pp4b1/1np1p2p/4Pb1P/2PP4/1P6/P7/R1BQKBR1 b Q - 0 19 | 黒 | Qh4+ | 空いたマスからのチェックと串刺し | reviews/2026-12-22_AspiriN1290.md |
+| 2026-12-23 | 1 | r2q3r/pp3kb1/1np1p2p/4Pb1P/2PP4/1P3Q2/P7/R1B1KBR1 b Q - 2 20 | 黒 | Qxd4 | チェックと取る手を見比べる | reviews/2026-12-22_AspiriN1290.md |
