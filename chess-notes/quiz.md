@@ -33,3 +33,6 @@
 | 2026-12-22 | 1 | 1r2q1k1/1Q3pp1/p2P3p/1bb2p2/6PP/8/P1B4B/2KR4 w - - 1 35 | 白 | Qxb8 | ただの駒を取る／相手のチェックを確かめる | reviews/2026-12-21_PauloUG.md |
 | 2026-12-22 | 1 | 3Q4/6pk/7p/5p2/q4BpP/8/P7/2K5 w - - 2 46 | 白 | Qd6 | 相手のクイーンがチェック付きで取れる駒 | reviews/2026-12-21_PauloUG.md |
 | 2026-12-22 | 1 | 5Q2/6pk/7p/8/5BpP/8/q7/2K5 w - - 3 49 | 白 | Qf5+ | 相手のチェックの連続で両取り | reviews/2026-12-21_PauloUG.md |
+| 2026-12-22 | 1 | rn3rk1/ppq1bppp/2p1p3/8/2BP2n1/1Q2P1P1/PP1N1P1P/R1B2RK1 b - - 0 11 | 黒 | Nf6 | 浮き駒を 2 つにしない | reviews/2026-12-21_profa52.md |
+| 2026-12-22 | 1 | r4rk1/pp4pp/4p3/2P1np2/5P2/8/PP2BP1P/R4RK1 b - - 0 23 | 黒 | Ng6 | 逃げながら当て返す | reviews/2026-12-21_profa52.md |
+| 2026-12-22 | 1 | 8/R5pp/1p3k2/5P2/8/8/PPr2PKP/8 b - - 0 37 | 黒 | Rxb2 | 逃げられる方を先に取る | reviews/2026-12-21_profa52.md |
