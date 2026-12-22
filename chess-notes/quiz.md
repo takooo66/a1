@@ -36,3 +36,14 @@
 | 2026-12-22 | 1 | rn3rk1/ppq1bppp/2p1p3/8/2BP2n1/1Q2P1P1/PP1N1P1P/R1B2RK1 b - - 0 11 | 黒 | Nf6 | 浮き駒を 2 つにしない | reviews/2026-12-21_profa52.md |
 | 2026-12-22 | 1 | r4rk1/pp4pp/4p3/2P1np2/5P2/8/PP2BP1P/R4RK1 b - - 0 23 | 黒 | Ng6 | 逃げながら当て返す | reviews/2026-12-21_profa52.md |
 | 2026-12-22 | 1 | 8/R5pp/1p3k2/5P2/8/8/PPr2PKP/8 b - - 0 37 | 黒 | Rxb2 | 逃げられる方を先に取る | reviews/2026-12-21_profa52.md |
+| 2026-12-23 | 1 | 5rk1/2p2pp1/pb1pq2p/1p2p3/4P1bQ/2PP4/PP1B1PPP/R4RK1 w - - 1 18 | 白 | Rae1 | 相手に入られるマス（e2）を先に守る | reviews/2026-12-22_Petr_2017.md |
+| 2026-12-23 | 1 | 5rk1/2p2pp1/p3q2p/1p6/3pP1bQ/8/PP3PPP/R4RK1 w - - 0 22 | 白 | f3 | 逃げ場の無いビショップを捕まえる | reviews/2026-12-22_Petr_2017.md |
+| 2026-12-23 | 1 | 5rk1/2p2pp1/p5qp/1p6/3pP1bQ/8/PP3PPP/R3R1K1 w - - 2 23 | 白 | h3 | ピンされたポーンは取り返せない（f3 はだめ） | reviews/2026-12-22_Petr_2017.md |
+| 2026-12-23 | 1 | 5rk1/2p2pp1/p7/1p4p1/3pP1b1/6P1/PP3K1P/R3R3 w - - 2 27 | 白 | Rec1 | ビショップの斜めを端までたどる（d1 はだめ） | reviews/2026-12-22_Petr_2017.md |
+| 2026-12-23 | 1 | rnbqkbnr/pp2pppp/2p5/3p4/3PP3/8/PPPN1PPP/R1BQKBNR b KQkq - 1 3 | 黒 | dxe4 | 3.Nd2 にも 3.Nc3 と同じく取る | reviews/2026-12-22_AspiriN1290.md |
+| 2026-12-23 | 1 | r2q1bkr/pp4p1/1np1p2P/4Pb2/2PP3P/1P6/P7/R1BQKB1R b KQ - 0 17 | 黒 | Bb4+ | 取り返す前にチェックを探す | reviews/2026-12-22_AspiriN1290.md |
+| 2026-12-23 | 1 | r2q2kr/pp4b1/1np1p2p/4Pb1P/2PP4/1P6/P7/R1BQKBR1 b Q - 0 19 | 黒 | Qh4+ | 空いたマスからのチェックと串刺し | reviews/2026-12-22_AspiriN1290.md |
+| 2026-12-23 | 1 | r2q3r/pp3kb1/1np1p2p/4Pb1P/2PP4/1P3Q2/P7/R1B1KBR1 b Q - 2 20 | 黒 | Qxd4 | チェックと取る手を見比べる | reviews/2026-12-22_AspiriN1290.md |
+| 2026-12-24 | 1 | 4B3/6p1/p2n1r2/1pkp1Pp1/6R1/2PKP3/P7/5R2 w - - 2 41 | 白 | Bg6 | 取る前に、相手の取る手を見る（e8 のビショップが当たっている） | reviews/2026-12-22_schachsilvie.md |
+| 2026-12-24 | 1 | 8/6p1/p2n1r2/1pk2PR1/4K3/2P5/P7/5R2 w - - 1 44 | 白 | Kd3 | キングで味方のルークの線をふさがない | reviews/2026-12-22_schachsilvie.md |
+| 2026-12-24 | 1 | 8/6p1/p2n1r2/1p3PR1/2k2K2/2P5/P7/5R2 w - - 3 45 | 白 | Kg4 | 取る前に、相手のチェックを見る（f5 を守る） | reviews/2026-12-22_schachsilvie.md |
