@@ -47,3 +47,5 @@
 | 2026-12-24 | 1 | 4B3/6p1/p2n1r2/1pkp1Pp1/6R1/2PKP3/P7/5R2 w - - 2 41 | 白 | Bg6 | 取る前に、相手の取る手を見る（e8 のビショップが当たっている） | reviews/2026-12-22_schachsilvie.md |
 | 2026-12-24 | 1 | 8/6p1/p2n1r2/1pk2PR1/4K3/2P5/P7/5R2 w - - 1 44 | 白 | Kd3 | キングで味方のルークの線をふさがない | reviews/2026-12-22_schachsilvie.md |
 | 2026-12-24 | 1 | 8/6p1/p2n1r2/1p3PR1/2k2K2/2P5/P7/5R2 w - - 3 45 | 白 | Kg4 | 取る前に、相手のチェックを見る（f5 を守る） | reviews/2026-12-22_schachsilvie.md |
+| 2026-12-24 | 1 | r2q1rk1/pp1nbppp/5nb1/1Npp4/4pB2/1BN5/PPPQ1PPP/R3R1K1 b - - 1 13 | 黒 | c4（d4 もほぼ同じ） | 相手の 2 つの駒がそろって狙うマスを見る | reviews/2026-12-23_Birendra.md |
+| 2026-12-24 | 1 | 2r2rk1/1p3ppp/5nb1/1Nbp4/q1p1p3/2P1B3/P2Q1PPP/1R2R1K1 b - - 1 22 | 黒 | b6（h6・h5 もほぼ同じ） | 動かす駒が守っているものを見る（f6 のナイトは d5 を守っている） | reviews/2026-12-23_Birendra.md |
