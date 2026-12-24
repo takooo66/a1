@@ -2,9 +2,10 @@
 
 const G: any = globalThis
 
-export type Backdrop = { mode: "sky" | "home"; dim: number; blur: number }
+export type Backdrop = { mode: "sky" | "home"; dim: number; blur: number; shade: boolean }
 
 export const DIMS = [
+  { value: 0.01, label: "なし" }, // 0 だとタップを受け取れないかもしれないので、見えないくらい薄くする
   { value: 0.15, label: "明るめ" },
   { value: 0.4, label: "ふつう" },
   { value: 0.6, label: "暗め" },
@@ -19,7 +20,7 @@ const KEY = "side_launcher_backdrop"
 const file = () => `${String(G.FileManager.documentsDirectory).replace(/\/+$/, "")}/side_launcher_home.jpg`
 
 export function loadBackdrop(): Backdrop {
-  return { mode: "sky", dim: 0.4, blur: 3, ...(G.Storage.get(KEY) ?? {}) }
+  return { mode: "sky", dim: 0.4, blur: 3, shade: true, ...(G.Storage.get(KEY) ?? {}) }
 }
 
 export function saveBackdrop(b: Backdrop) {
