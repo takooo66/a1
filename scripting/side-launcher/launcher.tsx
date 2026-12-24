@@ -6,6 +6,7 @@
 import * as S from "scripting"
 import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore } from "./apps"
 import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke, thorns } from "./art"
+import { BLURS, Backdrop, DIMS, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { sendEnding } from "./signal"
 import { SKY } from "./sky"
 
@@ -251,6 +252,42 @@ function Sky({ onTap }: { onTap: () => void }) {
   )
 }
 
+// ---- ホーム画面のスクリーンショット ----
+
+function HomeBack({ image, dim, blur, onTap }: { image: any; dim: number; blur: number; onTap: () => void }) {
+  return (
+    <ZStack>
+      <Rectangle fill={C.back} ignoresSafeArea />
+      <Image image={image} resizable ignoresSafeArea />
+      {/* ぼかすと端が薄くなるので、下に元の画像を残しておく */}
+      {blur ? <Image image={image} resizable blur={blur} ignoresSafeArea /> : null}
+      {/* 写っている古い時計や電池を隠す。上には本物が表示される */}
+      <VStack spacing={0} ignoresSafeArea>
+        <Rectangle
+          fill={{
+            gradient: [
+              { color: "rgba(5, 6, 9, 1)", location: 0 },
+              { color: "rgba(5, 6, 9, 1)", location: 0.72 },
+              { color: "rgba(5, 6, 9, 0)", location: 1 },
+            ],
+            startPoint: { x: 0.5, y: 0 },
+            endPoint: { x: 0.5, y: 1 },
+          }}
+          frame={{ height: 78 }}
+        />
+        <Spacer />
+      </VStack>
+      <Rectangle fill={`rgba(4, 5, 9, ${dim})`} ignoresSafeArea onTapGesture={onTap} />
+    </ZStack>
+  )
+}
+
+function Background({ backdrop, onTap }: { backdrop: Backdrop; onTap: () => void }) {
+  const image = backdrop.mode === "home" ? homeImage() : null
+  if (!image) return <Sky onTap={onTap} />
+  return <HomeBack image={image} dim={backdrop.dim} blur={backdrop.blur} onTap={onTap} />
+}
+
 // ---- ホイール ----
 
 function Disc({ size, color }: { size: number; color: string }) {
@@ -454,9 +491,10 @@ const SYMBOL_ROWS = [0, 6, 12, 18].map((i) => Object.keys(GLYPHS).slice(i, i + 6
 
 function Editor(props: {
   groups: Group[]; first: number; side: Side; theme: ThemeName; onTheme: (t: ThemeName) => void
+  backdrop: Backdrop; onBackdrop: (b: Backdrop) => void
   hubFont: HubFont; onFont: (f: HubFont) => void; onGroups: (g: Group[]) => void; onSide: (s: Side) => void; onDone: (at: number) => void
 }) {
-  const { groups, first, side, theme, onTheme, hubFont, onFont, onGroups, onSide, onDone } = props
+  const { groups, first, side, theme, onTheme, hubFont, onFont, backdrop, onBackdrop, onGroups, onSide, onDone } = props
   const [chosen, setAt] = useState(first)
   const at = Math.min(chosen, groups.length - 1) // 分類を消した直後でもはみ出さないように
   const [home, setHome] = useState(loadHomeMode())
@@ -469,6 +507,22 @@ function Editor(props: {
 
   const setGroup = (change: Partial<Group>) =>
     onGroups(groups.map((g, i) => (i === at ? { ...g, ...change } : g)))
+
+  const chooseHome = async () => {
+    try {
+      if (await pickHomeImage()) onBackdrop({ ...backdrop, mode: "home" })
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "背景にできませんでした", message: String(e?.message ?? e) })
+    }
+  }
+  // 次の段階へ。最後まで行ったら最初に戻る
+  const step = (list: { value: number; label: string }[], value: number) => {
+    const i = list.findIndex((x) => x.value === value)
+    return { label: list[i]?.label ?? "", next: list[(i + 1) % list.length].value }
+  }
+  const dim = step(DIMS, backdrop.dim)
+  const blur = step(BLURS, backdrop.blur)
+  const homeOn = backdrop.mode === "home" && !!homeImage()
 
   const [haptic, setHaptic] = useState(loadHaptic())
   const pickHaptic = async (name: string) => {
@@ -601,6 +655,19 @@ function Editor(props: {
             }}
           />
         </Section>
+        <Section
+          header={<Text>背景</Text>}
+          footer={<Text>「ホーム画面」は、ホーム画面のスクリーンショットを敷いて、透けているように見せます。</Text>}
+        >
+          <Button title={`${homeOn ? "" : "● "}星空`} action={() => onBackdrop({ ...backdrop, mode: "sky" })} />
+          <Button
+            title={`${homeOn ? "● " : ""}ホーム画面`}
+            action={() => (homeImage() ? onBackdrop({ ...backdrop, mode: "home" }) : chooseHome())}
+          />
+          {homeImage() ? <Button title="スクリーンショットを選び直す" action={chooseHome} /> : null}
+          {homeOn ? <Button title={`暗さ：${dim.label}（タップで変更）`} action={() => onBackdrop({ ...backdrop, dim: dim.next })} /> : null}
+          {homeOn ? <Button title={`ぼかし：${blur.label}（タップで変更）`} action={() => onBackdrop({ ...backdrop, blur: blur.next })} /> : null}
+        </Section>
         <Section header={<Text>中央の文字のフォント</Text>}>
           {[...FONTS, ...(FONTS.some((f) => f.label === hubFont.label) ? [] : [hubFont])].map((f) => (
             <Button key={`font-${f.label}`} buttonStyle="plain" action={() => onFont(f)}>
@@ -685,6 +752,7 @@ function Main() {
   const [theme, setTheme] = useState(loadTheme())
   applyTheme(theme)
   const [hubFont, setHubFont] = useState(loadFont())
+  const [backdrop, setBackdrop] = useState(loadBackdrop())
   const [open, setOpen] = useState(false)
   const [slot, setSlot] = useState(0) // 正面に来ている位置。回した分だけ増減し続ける
   const [shown, setShown] = useState(0) // 扇形に出しているのがどの分類か
@@ -838,6 +906,8 @@ function Main() {
         side={side}
         theme={theme}
         hubFont={hubFont}
+        backdrop={backdrop}
+        onBackdrop={(b: Backdrop) => { saveBackdrop(b); setBackdrop(b) }}
         onFont={(f: HubFont) => { saveFont(f); setHubFont(f) }}
         onTheme={(t: ThemeName) => { saveTheme(t); setTheme(t) }}
         onGroups={(g) => { saveGroups(g); setGroups(g) }}
@@ -854,7 +924,7 @@ function Main() {
 
   return (
     <ZStack {...swipe}>
-      <Sky onTap={close} />
+      <Background backdrop={backdrop} onTap={close} />
       <HStack>
         {side === "right" ? <Spacer /> : null}
         <Wheel
