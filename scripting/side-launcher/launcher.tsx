@@ -4,18 +4,20 @@
 // 終わり方は signal.ts で、裏で待っている intent.tsx に伝える
 
 import * as S from "scripting"
-import { App, Group, HomeMode, PRESETS, Side, fetchIcons, loadGroups, loadHomeMode, loadSide, saveGroups, saveHomeMode, saveSide, searchStore } from "./apps"
-import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke } from "./art"
+import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore } from "./apps"
+import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke, thorns } from "./art"
+import { BLURS, Backdrop, DIMS, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { sendEnding } from "./signal"
 import { SKY } from "./sky"
 
 const {
   Button, Circle, HStack, Image, List, Navigation, NavigationStack, PathShape, RoundedRectangle,
-  Section, Spacer, Text, TextField, VStack, ZStack, Rectangle, useEffect, useState,
+  Section, Spacer, Text, TextField, VStack, ZStack, Rectangle, useEffect, useRef, useState,
 } = S as any
 const G: any = globalThis
 const Animation: any = (S as any).Animation ?? G.Animation
 const Path2D: any = (S as any).Path2D ?? G.Path2D
+const DragGesture: any = (S as any).DragGesture ?? G.DragGesture
 
 // iOS にはアプリからホーム画面へ戻る方法がないので、ショートカットの「ホーム画面に移動」に頼む。
 // 動きが "url" のときだけ、この名前のショートカットを開く
@@ -39,10 +41,44 @@ const ICON = 48 // その中のアイコンの直径
 const FAN_STEP = 19.5 // アプリの丸の間隔（度）
 const EDGE = 66 // 画面の端からホイールの中心までの距離
 const ROLL = 220 // 出てくるときに転がる角度
+// なぞったときの動き。ページめくりと同じで、1 回はらうと強さに関係なく 1 つ進む
+const GRAB = 10 // 指がこの長さ動いたら回し始める
+const PITCH = 70 // なぞり続けるとき、分類を 1 つ進めるのに指を動かす長さ
+const FLICK = 150 // 離したときにこれより速ければ（1 秒に進む長さ）、はらったとみなす
+const ONE = 300 // なぞり始めてからこの時間（ミリ秒）までは、1 つより先へ進めない
+const TURN_OVER = 0.3 // ゆっくり離したとき、これだけ（分類いくつ分か）動いていれば次へ進む
 const BEAT = 3000 // 星のまたたきと、輪がひとりでに回る間隔（ミリ秒）
 
-const gold = (a: number) => `rgba(224, 184, 98, ${a})`
-const C = { back: "#090A0F", disc: "rgba(7, 9, 18, 0.7)", hub: "rgba(9, 11, 22, 0.94)", bright: "#F5E6B8" }
+// 磨いた金属のようなグラデーション（左上から右下へ）
+function metal(colors: string[]): any {
+  return {
+    gradient: colors.map((color, i) => ({ color, location: i / (colors.length - 1) })),
+    startPoint: { x: 0.15, y: 0 },
+    endPoint: { x: 0.85, y: 1 },
+  }
+}
+
+// line = 線の色 / bright = 選択中や文字 / shine = 太い弧とアプリの記号
+const THEMES: Record<ThemeName, any> = {
+  silver: {
+    line: "204, 212, 230", bright: "#F4F7FF", back: "#050608",
+    disc: "rgba(5, 6, 9, 0.74)", hub: "rgba(7, 8, 12, 0.95)",
+    shine: metal(["#FFFFFF", "#9BA4B8", "#EEF2FB", "#7F889C", "#E4E9F5"]),
+  },
+  gold: {
+    line: "224, 184, 98", bright: "#F5E6B8", back: "#090A0F",
+    disc: "rgba(7, 9, 18, 0.7)", hub: "rgba(9, 11, 22, 0.94)",
+    shine: "rgba(224, 184, 98, 1)",
+  },
+}
+let themeName: ThemeName = loadTheme()
+let C = THEMES[themeName]
+const ink = (a: number) => `rgba(${C.line}, ${a})`
+
+function applyTheme(name: ThemeName) {
+  themeName = name
+  C = THEMES[name]
+}
 
 function spring(duration: number, bounce: number, value: any, delay = 0): any {
   try {
@@ -60,17 +96,20 @@ function polar(angle: number, r: number) {
 }
 
 async function openApp(app: App) {
-  let ok: any
+  let ok: any = false
   await sendEnding("app") // アプリが切り替わる前に、待っている側を終わらせる
-  try {
-    ok = await G.Safari.openURL(app.url)
-  } catch {
-    ok = false
+  for (const url of [app.url, ...(app.alt ?? [])]) {
+    try {
+      ok = await G.Safari.openURL(url)
+    } catch {
+      ok = false
+    }
+    if (ok !== false) break
   }
   if (ok === false) {
     await G.Dialog.alert({
       title: `${app.name} を開けませんでした`,
-      message: `アプリが入っていないか、URL（${app.url}）が違います。歯車から直せます`,
+      message: `アプリが入っていないか、URL（${app.url}）が違います。設定から直せます`,
     })
     return
   }
@@ -106,7 +145,7 @@ function AppIcon({ app, size }: { app: App; size: number }) {
   )
 }
 
-// ---- 金の線 ----
+// ---- 線画 ----
 
 function toPath(cmds: Cmd[]): any {
   const p = new Path2D()
@@ -135,8 +174,8 @@ function Lines({ art, color, width = 0.9, glow = false }: { art: Art; color: str
   const f = { width: art.size, height: art.size }
   return (
     <ZStack frame={f}>
-      {glow ? <PathShape path={pathOf(art.line)} stroke={stroke(gold(0.1), 8)} frame={f} /> : null}
-      {glow ? <PathShape path={pathOf(art.line)} stroke={stroke(gold(0.2), 4)} frame={f} /> : null}
+      {glow ? <PathShape path={pathOf(art.line)} stroke={stroke(ink(0.1), 8)} frame={f} /> : null}
+      {glow ? <PathShape path={pathOf(art.line)} stroke={stroke(ink(0.2), 4)} frame={f} /> : null}
       {art.line.length ? <PathShape path={pathOf(art.line)} stroke={stroke(color, width)} frame={f} /> : null}
       {art.dot.length ? <PathShape path={pathOf(art.dot)} fill={color} frame={f} /> : null}
     </ZStack>
@@ -146,6 +185,7 @@ function Lines({ art, color, width = 0.9, glow = false }: { art: Art; color: str
 const ART = {
   outer: outerRing(WHEEL),
   bold: boldArcs(WHEEL),
+  thorns: thorns(WHEEL),
   geometry: geometry(WHEEL),
   hub: hubRing(HUB + 26),
   emblem: emblem(HUB),
@@ -175,12 +215,16 @@ function useBeat(): number {
 const STAR_BOX = { width: 390, height: 800 }
 const CROSSES = crosses(390, 800, 78)
 const STARS = [sparkles(390, 800, 71, 16), sparkles(390, 800, 902, 16), sparkles(390, 800, 4406, 16)]
-let skyImage: any
+const skyImages: Partial<Record<ThemeName, any>> = {}
 function sky(): any {
-  if (skyImage === undefined) {
-    try { skyImage = G.UIImage.fromBase64String(SKY) ?? null } catch { skyImage = null }
+  if (skyImages[themeName] === undefined) {
+    try {
+      skyImages[themeName] = G.UIImage.fromBase64String(SKY[themeName]) ?? null
+    } catch {
+      skyImages[themeName] = null
+    }
   }
-  return skyImage
+  return skyImages[themeName]
 }
 
 function Sky({ onTap }: { onTap: () => void }) {
@@ -206,6 +250,42 @@ function Sky({ onTap }: { onTap: () => void }) {
       })}
     </ZStack>
   )
+}
+
+// ---- ホーム画面のスクリーンショット ----
+
+function HomeBack({ image, dim, blur, onTap }: { image: any; dim: number; blur: number; onTap: () => void }) {
+  return (
+    <ZStack>
+      <Rectangle fill={C.back} ignoresSafeArea />
+      <Image image={image} resizable ignoresSafeArea />
+      {/* ぼかすと端が薄くなるので、下に元の画像を残しておく */}
+      {blur ? <Image image={image} resizable blur={blur} ignoresSafeArea /> : null}
+      {/* 写っている古い時計や電池を隠す。上には本物が表示される */}
+      <VStack spacing={0} ignoresSafeArea>
+        <Rectangle
+          fill={{
+            gradient: [
+              { color: "rgba(5, 6, 9, 1)", location: 0 },
+              { color: "rgba(5, 6, 9, 1)", location: 0.72 },
+              { color: "rgba(5, 6, 9, 0)", location: 1 },
+            ],
+            startPoint: { x: 0.5, y: 0 },
+            endPoint: { x: 0.5, y: 1 },
+          }}
+          frame={{ height: 78 }}
+        />
+        <Spacer />
+      </VStack>
+      <Rectangle fill={`rgba(4, 5, 9, ${dim})`} ignoresSafeArea onTapGesture={onTap} />
+    </ZStack>
+  )
+}
+
+function Background({ backdrop, onTap }: { backdrop: Backdrop; onTap: () => void }) {
+  const image = backdrop.mode === "home" ? homeImage() : null
+  if (!image) return <Sky onTap={onTap} />
+  return <HomeBack image={image} dim={backdrop.dim} blur={backdrop.blur} onTap={onTap} />
 }
 
 // ---- ホイール ----
@@ -234,31 +314,34 @@ function Rings({ turn }: { turn: number }) {
   const beat = useBeat()
   return (
     <ZStack frame={{ width: WHEEL, height: WHEEL }}>
-      <Turning art={ART.orbits} color={gold(0.28)} turn={turn} rate={0.15} drift={2} beat={beat} />
+      <Turning art={ART.orbits} color={ink(0.28)} turn={turn} rate={0.15} drift={2} beat={beat} />
       <ZStack frame={{ width: WHEEL, height: WHEEL }} onTapGesture={() => {}}>
         <Disc size={WHEEL} color={C.disc} />
       </ZStack>
-      <Turning art={ART.geometry} color={gold(0.2)} turn={turn} rate={0.5} drift={-3} beat={beat} />
-      <Turning art={ART.outer} color={gold(0.85)} turn={turn} rate={-0.6} drift={5} beat={beat} />
-      <Turning art={ART.bold} color={gold(0.95)} width={3} turn={turn} rate={0.8} drift={-6} beat={beat} />
-      <Turning art={ART.hub} color={gold(0.75)} turn={turn} rate={-1} drift={-8} beat={beat} />
+      <Turning art={ART.geometry} color={ink(0.2)} turn={turn} rate={0.5} drift={-3} beat={beat} />
+      <Turning art={ART.outer} color={ink(0.85)} turn={turn} rate={-0.6} drift={5} beat={beat} />
+      <Turning art={ART.bold} color={C.shine} width={3} turn={turn} rate={0.8} drift={-6} beat={beat} />
+      {themeName === "silver" ? (
+        <Turning art={ART.thorns} color={C.shine} turn={turn} rate={0.8} drift={-6} beat={beat} />
+      ) : null}
+      <Turning art={ART.hub} color={ink(0.75)} turn={turn} rate={-1} drift={-8} beat={beat} />
     </ZStack>
   )
 }
 
 function Glyph({ symbol, on }: { symbol: string; on: boolean }) {
-  const color = on ? C.bright : gold(0.78)
+  const color = on ? C.bright : ink(0.78)
   const art = GLYPHS[symbol]
   if (!art) return <Image systemName={symbol} font={22} foregroundStyle={color} />
   return <Lines art={art} color={color} width={on ? 1.4 : 1} glow={on} />
 }
 
-// 金の単色で描いたアプリの記号。用意がないアプリは本物のアイコンを丸く切り抜く
+// 銀・金の単色で描いたアプリの記号。用意がないアプリは本物のアイコンを丸く切り抜く
 function GoldIcon({ app }: { app: App }) {
   const art = APP_GLYPHS[app.url]
-  if (art) return <Lines art={art} color={gold(1)} width={1.5} />
-  if (app.symbol) return <Image systemName={app.symbol} font={23} foregroundStyle={gold(1)} />
-  if (!app.icon) return <Text font={22} fontWeight="light" foregroundStyle={gold(1)}>{app.name.slice(0, 1)}</Text>
+  if (art) return <Lines art={art} color={C.shine} width={1.5} />
+  if (app.symbol) return <Image systemName={app.symbol} font={23} foregroundStyle={ink(1)} />
+  if (!app.icon) return <Text font={22} fontWeight="light" foregroundStyle={ink(1)}>{app.name.slice(0, 1)}</Text>
   return (
     <ZStack frame={{ width: ICON, height: ICON }} clipShape="circle" opacity={0.9}>
       <AppIcon app={app} size={ICON} />
@@ -266,7 +349,9 @@ function GoldIcon({ app }: { app: App }) {
   )
 }
 
-function FanApp({ app, angle, out, index }: { app: App; angle: number; out: boolean; index: number }) {
+function FanApp({ app, angle, out, index, onOpen }: {
+  app: App; angle: number; out: boolean; index: number; onOpen: (app: App) => void
+}) {
   const delay = out ? index * 0.05 : 0
   return (
     <ZStack frame={{ width: APP, height: APP }}>
@@ -277,7 +362,7 @@ function FanApp({ app, angle, out, index }: { app: App; angle: number; out: bool
           opacity={out ? 1 : 0}
           animation={spring(0.35, 0, out, delay)}
         >
-          <Lines art={ART.spoke} color={gold(0.9)} />
+          <Lines art={ART.spoke} color={ink(0.9)} />
         </ZStack>
       </ZStack>
       <ZStack
@@ -287,11 +372,11 @@ function FanApp({ app, angle, out, index }: { app: App; angle: number; out: bool
         offset={polar(angle, out ? FAN : RING)}
         animation={spring(0.42, 0.4, out, delay)}
       >
-        <Button buttonStyle="plain" action={() => openApp(app)}>
+        <Button buttonStyle="plain" action={() => onOpen(app)}>
           <ZStack frame={{ width: APP, height: APP }}>
             <Disc size={APP - 8} color={C.hub} />
             <GoldIcon app={app} />
-            <Lines art={ART.app} color={gold(1)} width={1.1} />
+            <Lines art={ART.app} color={C.shine} width={1.1} />
           </ZStack>
         </Button>
       </ZStack>
@@ -304,24 +389,33 @@ function slotsFor(n: number): number {
   return n >= 6 ? n : n * Math.ceil(8 / n)
 }
 
-// 中央の丸に収まる文字の大きさ
-function hubFont(name: string): number {
-  const w = [...name].reduce((sum, c) => sum + (c.charCodeAt(0) < 256 ? 0.62 : 1), 0)
-  return Math.max(9, Math.min(19, (HUB - 20) / Math.max(w, 1)))
+// 分類の名前。幅 width に収まる大きさで、選んだフォントで表示する
+function NameText({ name, hubFont, width, color }: { name: string; hubFont: HubFont; width: number; color: string }) {
+  const chars = [...name]
+  const w = chars.reduce((sum, c) => sum + (c.charCodeAt(0) < 256 ? 0.7 : 1), 0)
+  const size = Math.max(9, Math.min(21, (width - 4) / Math.max(w, 1)))
+  const family = chars.every((c) => c.charCodeAt(0) < 256) ? hubFont.latin : hubFont.ja
+  const look = family ? { font: { name: family, size } } : { font: size, fontWeight: "light" }
+  return (
+    <Text {...look} lineLimit={1} foregroundStyle={color} frame={{ width }}>
+      {name}
+    </Text>
+  )
 }
 
 function Wheel(props: {
-  groups: Group[]; side: Side; open: boolean; slot: number; shown: number; fan: boolean
-  onSlot: (slot: number) => void; onEdit: () => void
+  groups: Group[]; side: Side; hubFont: HubFont; open: boolean; slot: number; shown: number; fan: boolean
+  rest: number; dragging: boolean; snap: boolean // なぞっている途中の、slot からの角度のずれ
+  onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App) => void
 }) {
-  const { groups, side, open, slot, shown, fan, onSlot, onEdit } = props
+  const { groups, side, hubFont, open, slot, shown, fan, rest, dragging, snap, onSlot, onEdit, onOpen } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
   const front = side === "right" ? 180 : 0 // 画面の内側の向き。選んだ分類がここに来る
   const dir = side === "right" ? 1 : -1
-  const turn = -slot * step - (open ? 0 : ROLL * dir)
-  const rolling = spring(0.7, 0.22, turn)
+  const turn = -slot * step + rest - (open ? 0 : ROLL * dir)
+  const rolling = dragging ? spring(0.08, 0, turn) : snap ? spring(0.35, 0.15, turn) : spring(0.7, 0.22, turn)
   const picked = ((slot % slots) + slots) % slots
   const apps = groups[shown]?.apps ?? []
 
@@ -338,6 +432,7 @@ function Wheel(props: {
           app={app}
           index={i}
           out={fan}
+          onOpen={onOpen}
           // どちら側でも上から順に並べる
           angle={front + dir * ((apps.length - 1) / 2 - i) * FAN_STEP}
         />
@@ -353,7 +448,7 @@ function Wheel(props: {
       </ZStack>
       <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={turn} animation={rolling}>
         <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front}>
-          <Lines art={iconRingOf(slots)} color={gold(0.55)} />
+          <Lines art={iconRingOf(slots)} color={ink(0.55)} />
         </ZStack>
         {Array.from({ length: slots }, (_, k) => (
           <ZStack
@@ -381,11 +476,9 @@ function Wheel(props: {
       <Button buttonStyle="plain" action={onEdit}>
         <ZStack frame={{ width: HUB, height: HUB }}>
           <Disc size={HUB} color={C.hub} />
-          <Lines art={ART.emblem} color={gold(0.3)} />
-          <Text font={hubFont(groups[((slot % n) + n) % n].name)} fontWeight="light" lineLimit={1} foregroundStyle={C.bright} frame={{ width: HUB - 16 }}>
-            {groups[((slot % n) + n) % n].name}
-          </Text>
-          <Image systemName="gearshape" font={10} foregroundStyle={gold(0.7)} offset={{ x: 0, y: 19 }} />
+          <Lines art={ART.emblem} color={ink(0.3)} />
+          <NameText name={groups[((slot % n) + n) % n].name} hubFont={hubFont} width={HUB - 16} color={C.bright} />
+          <Image systemName="gearshape" font={10} foregroundStyle={ink(0.7)} offset={{ x: 0, y: 19 }} />
         </ZStack>
       </Button>
     </ZStack>
@@ -394,13 +487,14 @@ function Wheel(props: {
 
 // ---- 設定 ----
 
-const MAX_GROUPS = 10 // これより多いと、輪の上で記号どうしが重なる
-const SYMBOL_ROWS = [0, 6, 12].map((i) => Object.keys(GLYPHS).slice(i, i + 6))
+const SYMBOL_ROWS = [0, 6, 12, 18].map((i) => Object.keys(GLYPHS).slice(i, i + 6))
 
 function Editor(props: {
-  groups: Group[]; first: number; side: Side; onGroups: (g: Group[]) => void; onSide: (s: Side) => void; onDone: (at: number) => void
+  groups: Group[]; first: number; side: Side; theme: ThemeName; onTheme: (t: ThemeName) => void
+  backdrop: Backdrop; onBackdrop: (b: Backdrop) => void
+  hubFont: HubFont; onFont: (f: HubFont) => void; onGroups: (g: Group[]) => void; onSide: (s: Side) => void; onDone: (at: number) => void
 }) {
-  const { groups, first, side, onGroups, onSide, onDone } = props
+  const { groups, first, side, theme, onTheme, hubFont, onFont, backdrop, onBackdrop, onGroups, onSide, onDone } = props
   const [chosen, setAt] = useState(first)
   const at = Math.min(chosen, groups.length - 1) // 分類を消した直後でもはみ出さないように
   const [home, setHome] = useState(loadHomeMode())
@@ -413,6 +507,42 @@ function Editor(props: {
 
   const setGroup = (change: Partial<Group>) =>
     onGroups(groups.map((g, i) => (i === at ? { ...g, ...change } : g)))
+
+  const chooseHome = async () => {
+    try {
+      if (await pickHomeImage()) onBackdrop({ ...backdrop, mode: "home" })
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "背景にできませんでした", message: String(e?.message ?? e) })
+    }
+  }
+  // 次の段階へ。最後まで行ったら最初に戻る
+  const step = (list: { value: number; label: string }[], value: number) => {
+    const i = list.findIndex((x) => x.value === value)
+    return { label: list[i]?.label ?? "", next: list[(i + 1) % list.length].value }
+  }
+  const dim = step(DIMS, backdrop.dim)
+  const blur = step(BLURS, backdrop.blur)
+  const homeOn = backdrop.mode === "home" && !!homeImage()
+
+  const [haptic, setHaptic] = useState(loadHaptic())
+  const pickHaptic = async (name: string) => {
+    saveHaptic(name)
+    setHaptic(name)
+    const error = playHaptic(name)
+    if (error) await G.Dialog.alert({ title: "振動できませんでした", message: error })
+  }
+
+  const pickFont = async () => {
+    try {
+      const name = await G.FontPicker.pickFont()
+      if (name) onFont({ label: name, latin: name, ja: name })
+    } catch (e: any) {
+      await G.Dialog.alert({
+        title: "フォントの一覧を開けませんでした",
+        message: `Scripting の有料版（PRO）の機能です。上の一覧からは選べます（${e?.message ?? e}）`,
+      })
+    }
+  }
 
   const rename = async () => {
     const name = await G.Dialog.prompt({ title: "分類の名前", message: "4 文字くらいまでが見やすいです", defaultValue: groups[at].name })
@@ -509,6 +639,10 @@ function Editor(props: {
         <Section>
           <Button title="完了" action={() => onDone(at)} />
           <Button
+            title={theme === "silver" ? "色：銀（タップで金に）" : "色：金（タップで銀に）"}
+            action={() => onTheme(theme === "silver" ? "gold" : "silver")}
+          />
+          <Button
             title={side === "right" ? "出てくる側：右（タップで左に）" : "出てくる側：左（タップで右に）"}
             action={() => onSide(side === "right" ? "left" : "right")}
           />
@@ -520,6 +654,48 @@ function Editor(props: {
               setHome(next)
             }}
           />
+        </Section>
+        <Section
+          header={<Text>背景</Text>}
+          footer={<Text>「ホーム画面」は、ホーム画面のスクリーンショットを敷いて、透けているように見せます。</Text>}
+        >
+          <Button title={`${homeOn ? "" : "● "}星空`} action={() => onBackdrop({ ...backdrop, mode: "sky" })} />
+          <Button
+            title={`${homeOn ? "● " : ""}ホーム画面`}
+            action={() => (homeImage() ? onBackdrop({ ...backdrop, mode: "home" }) : chooseHome())}
+          />
+          {homeImage() ? <Button title="スクリーンショットを選び直す" action={chooseHome} /> : null}
+          {homeOn ? <Button title={`暗さ：${dim.label}（タップで変更）`} action={() => onBackdrop({ ...backdrop, dim: dim.next })} /> : null}
+          {homeOn ? <Button title={`ぼかし：${blur.label}（タップで変更）`} action={() => onBackdrop({ ...backdrop, blur: blur.next })} /> : null}
+        </Section>
+        <Section header={<Text>中央の文字のフォント</Text>}>
+          {[...FONTS, ...(FONTS.some((f) => f.label === hubFont.label) ? [] : [hubFont])].map((f) => (
+            <Button key={`font-${f.label}`} buttonStyle="plain" action={() => onFont(f)}>
+              <HStack spacing={12} contentShape="rect">
+                <ZStack frame={{ width: 176, height: 40 }}>
+                  <RoundedRectangle cornerRadius={10} fill={C.back} />
+                  <HStack spacing={4}>
+                    <NameText name={groups[at].name} hubFont={f} width={84} color={C.bright} />
+                    <NameText name={/^[\x00-\xff]*$/.test(groups[at].name) ? "作業" : "SNS"} hubFont={f} width={76} color={C.bright} />
+                  </HStack>
+                </ZStack>
+                <Text>{f.label}</Text>
+                <Spacer />
+                {f.label === hubFont.label ? <Image systemName="checkmark" foregroundStyle="gray" /> : null}
+              </HStack>
+            </Button>
+          ))}
+          <Button title="iPhone のフォントから選ぶ" action={pickFont} />
+        </Section>
+        <Section header={<Text>回したときの振動（タップで試せます）</Text>}>
+          {availableHaptics().length === 0 ? <Text>この Scripting では、振動の機能が見つかりませんでした</Text> : null}
+          {[...availableHaptics(), { name: "", label: "なし" }].map((h) => (
+            <Button
+              key={`haptic-${h.name}`}
+              title={`${h.name === haptic ? "● " : ""}${h.label}`}
+              action={() => pickHaptic(h.name)}
+            />
+          ))}
         </Section>
         <Section header={<Text>変更する分類</Text>}>
           {groups.map((g, i) => (
@@ -536,7 +712,7 @@ function Editor(props: {
                 return (
                   <Button key={symbol} buttonStyle="plain" action={() => setGroup({ symbol })}>
                     <ZStack frame={{ width: 44, height: 44 }}>
-                      <Disc size={44} color={on ? gold(1) : C.back} />
+                      <Disc size={44} color={on ? ink(1) : C.back} />
                       <Disc size={40} color={C.back} />
                       <ZStack frame={{ width: 40, height: 40 }} scaleEffect={0.8}>
                         <Glyph symbol={symbol} on={on} />
@@ -573,11 +749,22 @@ function Editor(props: {
 function Main() {
   const [groups, setGroups] = useState(loadGroups())
   const [side, setSide] = useState(loadSide())
+  const [theme, setTheme] = useState(loadTheme())
+  applyTheme(theme)
+  const [hubFont, setHubFont] = useState(loadFont())
+  const [backdrop, setBackdrop] = useState(loadBackdrop())
   const [open, setOpen] = useState(false)
   const [slot, setSlot] = useState(0) // 正面に来ている位置。回した分だけ増減し続ける
   const [shown, setShown] = useState(0) // 扇形に出しているのがどの分類か
   const [fan, setFan] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [rest, setRest] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const [snap, setSnap] = useState(false) // なぞって離したあとは、タップのときよりきびきび動かす
+  const drag = useRef({
+    active: false, base: 0, from: 0, pos: 0, near: 0, beganAt: 0, drawnAt: 0, endedAt: 0,
+    trail: [] as { at: number; y: number }[],
+  })
   const n = groups.length
   const current = ((slot % n) + n) % n
 
@@ -588,12 +775,12 @@ function Main() {
   }, [])
 
   useEffect(() => {
-    if (!open || editing) return
+    if (!open || editing || dragging) return
     // 前のアプリが引っ込んでから中身を入れ替え、広げる
     const a = setTimeout(() => setShown(current), 180)
     const b = setTimeout(() => setFan(true), 230)
     return () => { clearTimeout(a); clearTimeout(b) }
-  }, [open, slot, editing])
+  }, [open, slot, editing, dragging])
 
   useEffect(() => {
     let stale = false
@@ -607,14 +794,98 @@ function Main() {
     return () => { stale = true }
   }, [groups])
 
+  const tick = () => { playHaptic(loadHaptic()) }
+
+  // なぞった指を離したときに、下にあったボタンや背景が反応しないようにする
+  const justDragged = () => drag.current.active || Date.now() - drag.current.endedAt < 250
+
+  const along = (move: any) => (move?.height ?? move?.y ?? 0) * (side === "right" ? 1 : -1)
+
+  // ホイールを pos（分類いくつ分か。小数あり）の位置まで回す
+  const turnTo = (pos: number) => {
+    const g = drag.current
+    const near = Math.round(pos)
+    if (near !== g.near) tick()
+    g.pos = pos
+    g.near = near
+    setSlot(near)
+    setRest((near - pos) * (360 / slotsFor(n)))
+  }
+
+  // 指の位置から、ホイールをどこまで回すか
+  const follow = (y: number) => {
+    const g = drag.current
+    let moved = (y - g.from) / PITCH
+    if (Date.now() - g.beganAt < ONE && Math.abs(moved) > 1) {
+      // 勢いよくはらっても 1 つで止める。はみ出した分は捨てて、なぞり続けたらここから進む
+      moved = Math.sign(moved)
+      g.from = y - moved * PITCH
+    }
+    return g.base + moved
+  }
+
+  const onDrag = (d: any) => {
+    const g = drag.current
+    const y = along(d.translation)
+    const now = Date.now()
+    if (!g.active) {
+      if (!open) return
+      // 動き出しで跳ねないよう、ここを 0 とする
+      Object.assign(g, { active: true, base: slot, pos: slot, near: slot, from: y, beganAt: now, drawnAt: 0, trail: [] })
+      setFan(false)
+      setDragging(true)
+    }
+    g.trail = [...g.trail.filter((t) => now - t.at < 100), { at: now, y }]
+    if (now - g.drawnAt < 16) return // 描き直しが重ならないように間引く
+    g.drawnAt = now
+    turnTo(follow(y))
+  }
+
+  // 離した瞬間の速さ（1 秒に進む長さ）
+  const speed = (d: any) => {
+    if (typeof (d.velocity?.height ?? d.velocity?.y) === "number") return along(d.velocity)
+    const { trail } = drag.current
+    const a = trail[0], b = trail[trail.length - 1]
+    if (!a || b.at - a.at < 10 || Date.now() - b.at > 80) return 0
+    return ((b.y - a.y) / (b.at - a.at)) * 1000
+  }
+
+  const onDragEnd = (d: any) => {
+    const g = drag.current
+    if (!g.active) return
+    g.active = false
+    g.endedAt = Date.now()
+    const pos = follow(along(d.translation))
+    const moved = pos - g.base
+    const v = speed(d)
+    let goal = Math.round(pos)
+    if (Math.abs(v) > FLICK) {
+      // はらった: その向きの次の分類へ
+      const way = Math.sign(v)
+      goal = way > 0 ? Math.ceil(pos - 0.15) : Math.floor(pos + 0.15)
+      if (goal === g.base && way === Math.sign(moved)) goal += way
+    } else if (Math.abs(moved) < 1) {
+      goal = g.base + (Math.abs(moved) > TURN_OVER ? Math.sign(moved) : 0)
+    }
+    turnTo(goal)
+    setSnap(true)
+    setDragging(false)
+  }
+
+  const swipe = DragGesture
+    ? { highPriorityGesture: DragGesture({ minDistance: GRAB, coordinateSpace: "global" }).onChanged(onDrag).onEnded(onDragEnd) }
+    : { onDragGesture: { minDistance: GRAB, coordinateSpace: "global", onChanged: onDrag, onEnded: onDragEnd } }
+
   const select = (next: number) => {
-    if (next === slot) return
-    try { G.HapticFeedback?.lightImpact?.() } catch {}
+    if (justDragged() || next === slot) return
+    tick()
+    setSnap(false)
     setFan(false)
     setSlot(next)
   }
 
   const close = () => {
+    if (justDragged()) return
     setFan(false)
     setOpen(false)
     setTimeout(async () => {
@@ -633,6 +904,12 @@ function Main() {
         groups={groups}
         first={current}
         side={side}
+        theme={theme}
+        hubFont={hubFont}
+        backdrop={backdrop}
+        onBackdrop={(b: Backdrop) => { saveBackdrop(b); setBackdrop(b) }}
+        onFont={(f: HubFont) => { saveFont(f); setHubFont(f) }}
+        onTheme={(t: ThemeName) => { saveTheme(t); setTheme(t) }}
         onGroups={(g) => { saveGroups(g); setGroups(g) }}
         onSide={(s) => { saveSide(s); setSide(s) }}
         onDone={(at: number) => {
@@ -646,19 +923,28 @@ function Main() {
   }
 
   return (
-    <ZStack>
-      <Sky onTap={close} />
+    <ZStack {...swipe}>
+      <Background backdrop={backdrop} onTap={close} />
       <HStack>
         {side === "right" ? <Spacer /> : null}
         <Wheel
           groups={groups}
           side={side}
+          hubFont={hubFont}
           open={open}
           slot={slot}
           shown={shown}
           fan={fan}
+          rest={rest}
+          dragging={dragging}
+          snap={snap}
           onSlot={select}
-          onEdit={() => { setFan(false); setEditing(true) }}
+          onOpen={(app: App) => { if (!justDragged()) openApp(app) }}
+          onEdit={() => {
+            if (justDragged()) return
+            setFan(false)
+            setEditing(true)
+          }}
         />
         {side === "left" ? <Spacer /> : null}
       </HStack>
