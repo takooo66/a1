@@ -4,7 +4,7 @@
 // ショートカットの「URL を開く」で scripting://run_single/SideLauncher を開いて使う
 
 import * as S from "scripting"
-import { App, Group, PRESETS, Side, fetchIcons, loadGroups, loadSide, saveGroups, saveSide, searchStore } from "./apps"
+import { App, Group, PRESETS, Side, fetchIcons, loadGoHome, loadGroups, loadSide, saveGoHome, saveGroups, saveSide, searchStore } from "./apps"
 import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke } from "./art"
 import { SKY } from "./sky"
 
@@ -15,6 +15,10 @@ const {
 const G: any = globalThis
 const Animation: any = (S as any).Animation ?? G.Animation
 const Path2D: any = (S as any).Path2D ?? G.Path2D
+
+// ホーム画面へ戻るためのショートカットの名前。中身は「ホーム画面に移動」アクション 1 つ
+// （iOS にはアプリからホーム画面へ戻る方法がないので、ショートカットに頼む）
+const HOME_SHORTCUT = "GoHome"
 
 // ---- 見た目の調整 ----
 
@@ -377,6 +381,7 @@ function Editor(props: {
 }) {
   const { groups, first, side, onGroups, onSide, onDone } = props
   const [at, setAt] = useState(first)
+  const [home, setHome] = useState(loadGoHome())
   const apps = groups[at].apps
   const onApps = (next: App[]) => onGroups(groups.map((g, i) => (i === at ? { ...g, apps: next } : g)))
   const [term, setTerm] = useState("")
@@ -445,6 +450,10 @@ function Editor(props: {
           <Button
             title={side === "right" ? "出てくる側：右（タップで左に）" : "出てくる側：左（タップで右に）"}
             action={() => onSide(side === "right" ? "left" : "right")}
+          />
+          <Button
+            title={home ? "何もない所をタップ：ホームに戻る" : "何もない所をタップ：閉じるだけ"}
+            action={() => { saveGoHome(!home); setHome(!home) }}
           />
         </Section>
         <Section header={<Text>変更する分類</Text>}>
@@ -518,7 +527,12 @@ function Main() {
   const close = () => {
     setFan(false)
     setOpen(false)
-    setTimeout(() => Navigation.dismiss(), 350)
+    setTimeout(async () => {
+      if (loadGoHome()) {
+        try { await G.Safari.openURL(`shortcuts://run-shortcut?name=${encodeURIComponent(HOME_SHORTCUT)}`) } catch {}
+      }
+      Navigation.dismiss()
+    }, 300)
   }
 
   if (editing) {

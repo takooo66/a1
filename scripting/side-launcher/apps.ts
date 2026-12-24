@@ -23,6 +23,7 @@ export type Side = "right" | "left"
 const APPS_KEY = "side_launcher_apps"
 const GROUPS_KEY = "side_launcher_groups"
 const SIDE_KEY = "side_launcher_side"
+const HOME_KEY = "side_launcher_home"
 
 // 選べるアプリ
 export const PRESETS: App[] = [
@@ -85,6 +86,15 @@ export function loadSide(): Side {
 
 export function saveSide(side: Side) {
   G.Storage.set(SIDE_KEY, side)
+}
+
+// 何もない所をタップしたときに、ホーム画面へ戻るか
+export function loadGoHome(): boolean {
+  return G.Storage.get(HOME_KEY) !== false
+}
+
+export function saveGoHome(on: boolean) {
+  G.Storage.set(HOME_KEY, on)
 }
 
 // まだアイコンの URL がないアプリの分を、App Store からまとめて取る。
