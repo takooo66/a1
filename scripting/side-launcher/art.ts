@@ -384,6 +384,28 @@ export const GLYPHS: Record<string, Art> = {
     p.poly([[-5, -3], [0, 2], [5, -3]])
     p.poly([[-5.5, 3], [0, 8], [5.5, 3]])
   }),
+  // サイト: 地球儀
+  globe: glyph((p) => {
+    const R = 13.5
+    p.circle(0, 0, R)
+    p.poly([[0, -R], [0, R]])
+    p.poly([[-R, 0], [R, 0]])
+    // 経線: 上下の端を通る弧
+    const c = 8, big = (R * R + c * c) / (2 * c), t = (Math.asin(R / big) * 180) / Math.PI
+    p.arc(big, -t, t, c - big, 0)
+    p.arc(big, 180 - t, 180 + t, big - c, 0)
+    for (const y of [-7, 7]) {
+      const x = Math.sqrt(R * R - y * y)
+      p.poly([[-x, y], [x, y]])
+    }
+  }),
+  // ショートカット: 重なる板
+  "square.stack.3d.up.fill": glyph((p) => {
+    p.poly([[0, -13], [13, -5.5], [0, 2], [-13, -5.5]], true)
+    p.poly([[-13, 0], [0, 7.5], [13, 0]])
+    p.poly([[-13, 5.5], [0, 13], [13, 5.5]])
+    p.poly([[0, -8], [2.6, -5.5], [0, -3], [-2.6, -5.5]], true, true)
+  }),
 }
 
 // ---- アプリの記号（40×40） ----

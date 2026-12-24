@@ -4,7 +4,7 @@
 // 終わり方は signal.ts で、裏で待っている intent.tsx に伝える
 
 import * as S from "scripting"
-import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore } from "./apps"
+import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore, shortcutItem, shortcutName, siteItem, siteName, toURL } from "./apps"
 import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke, thorns } from "./art"
 import { BLURS, Backdrop, DIMS, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, readBackup } from "./backup"
@@ -341,7 +341,7 @@ function Glyph({ symbol, on }: { symbol: string; on: boolean }) {
 
 // 銀・金の単色で描いたアプリの記号。用意がないアプリは本物のアイコンを丸く切り抜く
 function GoldIcon({ app }: { app: App }) {
-  const art = APP_GLYPHS[app.url]
+  const art = (app.glyph && GLYPHS[app.glyph]) || APP_GLYPHS[app.url]
   if (art) return <Lines art={art} color={C.shine} width={1.5} />
   if (app.symbol) return <Image systemName={app.symbol} font={23} foregroundStyle={ink(1)} />
   if (!app.icon) return <Text font={22} fontWeight="light" foregroundStyle={ink(1)}>{app.name.slice(0, 1)}</Text>
@@ -490,6 +490,7 @@ function Wheel(props: {
 
 // ---- 設定 ----
 
+const SAME_NAME = "ショートカットアプリに表示されている名前と、まったく同じにしてください"
 const SYMBOL_ROWS = [0, 6, 12, 18].map((i) => Object.keys(GLYPHS).slice(i, i + 6))
 
 function Editor(props: {
@@ -556,6 +557,7 @@ function Editor(props: {
       await applyBackup(b)
       onRestored()
       setAt(0)
+      setMarking(-1)
       setHaptic(loadHaptic())
       setHome(loadHomeMode())
       await G.Dialog.alert({ title: "設定を戻しました", message: "「完了」を押すとホイールに反映されます" })
@@ -612,23 +614,73 @@ function Editor(props: {
     setAt(Math.max(0, at - 1))
   }
 
+  const [marking, setMarking] = useState(-1) // 記号を選んでいる項目
+
   const edit = async (i: number) => {
     const app = apps[i]
+    const shortcut = shortcutName(app)
+    const put = (change: Partial<App>) => onApps(apps.map((a, k) => (k === i ? { ...a, ...change } : a)))
+    const swap = (k: number) => {
+      if (k < 0 || k >= apps.length) return
+      const next = [...apps]
+      ;[next[i], next[k]] = [next[k], next[i]]
+      onApps(next)
+    }
+    setMarking(-1)
+    const choices: { label: string; destructive?: boolean; run: () => any }[] = [
+      { label: "上へ", run: () => swap(i - 1) },
+      { label: "下へ", run: () => swap(i + 1) },
+      {
+        label: "名前を変える",
+        run: async () => {
+          const name = await G.Dialog.prompt({ title: "ランチャーでの名前", defaultValue: app.name })
+          if (name?.trim()) put({ name: name.trim() })
+        },
+      },
+      ...(app.glyph ? [{ label: "記号を変える", run: () => setMarking(i) }] : []),
+      shortcut !== null
+        ? {
+            label: "実行するショートカットを変える",
+            run: async () => {
+              const name = await G.Dialog.prompt({ title: "ショートカットの名前", message: SAME_NAME, defaultValue: shortcut })
+              if (name?.trim()) put({ url: shortcutItem(name.trim()).url })
+            },
+          }
+        : {
+            label: "URL を変える",
+            run: async () => {
+              const text = await G.Dialog.prompt({ title: "開く URL", defaultValue: app.url })
+              if (!text) return
+              const url = toURL(text)
+              if (url) put({ url })
+              else await badURL()
+            },
+          },
+      { label: "外す", destructive: true, run: () => onApps(apps.filter((_, k) => k !== i)) },
+    ]
     const pick = await G.Dialog.actionSheet({
       title: app.name,
-      message: app.url,
-      actions: [{ label: "上へ" }, { label: "下へ" }, { label: "URL を変える" }, { label: "外す", destructive: true }],
+      message: shortcut !== null ? `ショートカット「${shortcut}」を実行` : app.url,
+      actions: choices.map(({ label, destructive }) => (destructive ? { label, destructive } : { label })),
     })
-    const next = [...apps]
-    if (pick === 0 && i > 0) [next[i - 1], next[i]] = [next[i], next[i - 1]]
-    else if (pick === 1 && i < next.length - 1) [next[i + 1], next[i]] = [next[i], next[i + 1]]
-    else if (pick === 2) {
-      const url = await G.Dialog.prompt({ title: "開く URL", defaultValue: app.url })
-      if (!url) return
-      next[i] = { ...app, url }
-    } else if (pick === 3) next.splice(i, 1)
-    else return
-    onApps(next)
+    await choices[pick ?? -1]?.run()
+  }
+
+  const badURL = () => G.Dialog.alert({ title: "URL を確認してください", message: "例: https://example.com　空白は入れられません" })
+
+  const addShortcut = async () => {
+    const name = await G.Dialog.prompt({ title: "ショートカットの名前", message: SAME_NAME })
+    if (name?.trim()) onApps([...apps, shortcutItem(name.trim())])
+  }
+
+  const addSite = async () => {
+    const text = await G.Dialog.prompt({ title: "サイトの URL", message: "Safari の共有ボタンの「コピー」で写した URL を貼り付けられます" })
+    if (!text?.trim()) return
+    const url = toURL(text)
+    if (!url) return badURL()
+    const name = await G.Dialog.prompt({ title: "ランチャーでの名前", defaultValue: siteName(url) })
+    if (name === null || name === undefined) return
+    onApps([...apps, siteItem(url, name.trim() || siteName(url))])
   }
 
   const search = async () => {
@@ -653,6 +705,26 @@ function Editor(props: {
     setFound([])
     setTerm("")
   }
+
+  const symbolRows = (current: string, onPick: (symbol: string) => void) =>
+    SYMBOL_ROWS.map((symbols, i) => (
+      <HStack key={`sym-${i}`} spacing={8}>
+        {symbols.map((symbol) => {
+          const on = current === symbol
+          return (
+            <Button key={symbol} buttonStyle="plain" action={() => onPick(symbol)}>
+              <ZStack frame={{ width: 44, height: 44 }}>
+                <Disc size={44} color={on ? ink(1) : C.back} />
+                <Disc size={40} color={C.back} />
+                <ZStack frame={{ width: 40, height: 40 }} scaleEffect={0.8}>
+                  <Glyph symbol={symbol} on={on} />
+                </ZStack>
+              </ZStack>
+            </Button>
+          )
+        })}
+      </HStack>
+    ))
 
   const row = (app: App, mark: string, action: () => void) => (
     <Button key={`${app.name}-${app.storeId ?? app.url}`} buttonStyle="plain" action={action}>
@@ -737,36 +809,33 @@ function Editor(props: {
         </Section>
         <Section header={<Text>変更する分類</Text>}>
           {groups.map((g, i) => (
-            <Button key={`g-${i}`} title={`${i === at ? "● " : ""}${g.name}（${g.apps.length}）`} action={() => setAt(i)} />
+            <Button key={`g-${i}`} title={`${i === at ? "● " : ""}${g.name}（${g.apps.length}）`} action={() => { setAt(i); setMarking(-1) }} />
           ))}
           {groups.length < MAX_GROUPS ? <Button title="＋ 新しい分類" action={addGroup} /> : null}
         </Section>
         <Section header={<Text>{`「${groups[at].name}」の設定`}</Text>}>
           <Button title="名前を変える" action={rename} />
-          {SYMBOL_ROWS.map((symbols, i) => (
-            <HStack key={`sym-${i}`} spacing={8}>
-              {symbols.map((symbol) => {
-                const on = groups[at].symbol === symbol
-                return (
-                  <Button key={symbol} buttonStyle="plain" action={() => setGroup({ symbol })}>
-                    <ZStack frame={{ width: 44, height: 44 }}>
-                      <Disc size={44} color={on ? ink(1) : C.back} />
-                      <Disc size={40} color={C.back} />
-                      <ZStack frame={{ width: 40, height: 40 }} scaleEffect={0.8}>
-                        <Glyph symbol={symbol} on={on} />
-                      </ZStack>
-                    </ZStack>
-                  </Button>
-                )
-              })}
-            </HStack>
-          ))}
+          {symbolRows(groups[at].symbol, (symbol) => setGroup({ symbol }))}
           {at > 0 ? <Button title="1 つ前へ" action={() => move(-1)} /> : null}
           {at < groups.length - 1 ? <Button title="1 つ後ろへ" action={() => move(1)} /> : null}
           {groups.length > 1 ? <Button title="この分類を削除" role="destructive" action={removeGroup} /> : null}
         </Section>
-        <Section header={<Text>{`「${groups[at].name}」のアプリ（6 個までが見やすい・タップで並べ替え）`}</Text>}>
+        <Section header={<Text>{`「${groups[at].name}」の中身（6 個までが見やすい・タップで並べ替えや変更）`}</Text>}>
           {apps.map((a, i) => row(a, "ellipsis", () => edit(i)))}
+          {apps[marking] ? <Text font="footnote">{`「${apps[marking].name}」の記号を選んでください`}</Text> : null}
+          {apps[marking]
+            ? symbolRows(apps[marking].glyph ?? "", (symbol) => {
+                onApps(apps.map((a, k) => (k === marking ? { ...a, glyph: symbol, symbol } : a)))
+                setMarking(-1)
+              })
+            : null}
+        </Section>
+        <Section
+          header={<Text>アプリ以外を追加</Text>}
+          footer={<Text>追加したあと、上の一覧でタップすると、名前や記号を変えられます。</Text>}
+        >
+          <Button title="＋ ショートカット" action={addShortcut} />
+          <Button title="＋ サイト" action={addSite} />
         </Section>
         <Section header={<Text>App Store から探して追加</Text>}>
           <TextField title="アプリ名" value={term} onChanged={setTerm} />

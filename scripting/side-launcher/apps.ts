@@ -12,6 +12,7 @@ export type App = {
   icon?: string // アイコン画像の URL（取得したら保存される）
   symbol?: string // アイコン画像がないときの SF Symbols
   color?: string // 同じく背景の色
+  glyph?: string // 線画の記号（art.ts の GLYPHS の名前）。ショートカットやサイトで使う
 }
 
 // ホイールの 1 区画。選ぶと、中のアプリが外側に扇形に広がる
@@ -239,6 +240,37 @@ export async function fetchIcons(groups: Group[]): Promise<Group[] | null> {
   }
   const next = groups.map((g) => ({ ...g, apps: g.apps.map(fill) }))
   return changed ? next : null
+}
+
+// ショートカットを実行する URL
+const RUN = "shortcuts://run-shortcut?name="
+
+export function shortcutItem(name: string): App {
+  const mark = "square.stack.3d.up.fill"
+  return { name, url: RUN + encodeURIComponent(name), symbol: mark, glyph: mark, color: "#5B5BD6" }
+}
+
+// ショートカットを実行する項目なら、その名前
+export function shortcutName(app: App): string | null {
+  if (!app.url.startsWith(RUN)) return null
+  try { return decodeURIComponent(app.url.slice(RUN.length)) } catch { return app.url.slice(RUN.length) }
+}
+
+// 入力された文字を開ける URL にする。できなければ null
+export function toURL(input: string): string | null {
+  const text = input.trim()
+  if (!text || /\s/.test(text)) return null
+  if (/^https?:/i.test(text)) return /^https?:\/\/[^/?#]+/i.test(text) ? text : null
+  if (/^([a-z][a-z0-9+.-]*:\/\/|(tel|mailto|sms):)/i.test(text)) return text // アプリの中の画面を開く URL
+  return /^[^/?#:]+\.[^/?#:.]+(:\d+)?([/?#]|$)/.test(text) ? `https://${text}` : null
+}
+
+export function siteItem(url: string, name: string): App {
+  return { name, url, symbol: "globe", glyph: "globe", color: "#3B6EA8" }
+}
+
+export function siteName(url: string): string {
+  return url.replace(/^[a-z][a-z0-9+.-]*:(\/\/)?/i, "").replace(/^www\./i, "").split(/[/?#:]/)[0] || "サイト"
 }
 
 // App Store をアプリ名で検索する（URL スキームは App Store からは分からない）
