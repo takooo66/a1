@@ -1,11 +1,12 @@
 // サイドランチャー — Scripting (iOS) 用
 // 実行すると、丸いホイールが画面の横から転がって出てくる。分類を選ぶとホイールが回り、
 // 外側にアプリの丸が扇形に飛び出す。タップするとそのアプリが開く。
-// index.tsx（アプリや URL から）と intent.tsx（ショートカットから）の両方で使う
+// 終わり方は signal.ts で、裏で待っている intent.tsx に伝える
 
 import * as S from "scripting"
 import { App, Group, HomeMode, PRESETS, Side, fetchIcons, loadGroups, loadHomeMode, loadSide, saveGroups, saveHomeMode, saveSide, searchStore } from "./apps"
 import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke } from "./art"
+import { sendEnding } from "./signal"
 import { SKY } from "./sky"
 
 const {
@@ -25,9 +26,6 @@ const HOME_LABELS: Record<HomeMode, string> = {
   none: "閉じるだけ",
 }
 const HOME_ORDER: HomeMode[] = ["result", "url", "none"]
-
-// 終わるときにショートカットへ返す文。ホームに戻してほしいときだけ "home"
-let answer = ""
 
 // ---- 見た目の調整 ----
 
@@ -63,6 +61,7 @@ function polar(angle: number, r: number) {
 
 async function openApp(app: App) {
   let ok: any
+  await sendEnding("app") // アプリが切り替わる前に、待っている側を終わらせる
   try {
     ok = await G.Safari.openURL(app.url)
   } catch {
@@ -542,7 +541,7 @@ function Main() {
     setOpen(false)
     setTimeout(async () => {
       const mode = loadHomeMode()
-      if (mode === "result") answer = "home"
+      await sendEnding(mode === "result" ? "home" : "close")
       if (mode === "url") {
         try { await G.Safari.openURL(`shortcuts://run-shortcut?name=${encodeURIComponent(HOME_SHORTCUT)}`) } catch {}
       }
@@ -584,8 +583,6 @@ function Main() {
   )
 }
 
-// ランチャーを出して、終わったらショートカットに返す文を返す
-export async function showLauncher(): Promise<string> {
+export async function showLauncher() {
   await Navigation.present({ element: <Main />, modalPresentationStyle: "fullScreen" })
-  return answer
 }

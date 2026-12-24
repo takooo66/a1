@@ -1,21 +1,16 @@
-// ショートカットのアクションから実行されたときの入口。
-// 「スクリプトをアプリで実行」ならランチャーを出して、結果（ホームに戻すときは "home"）を返す
+// ショートカットの「インテントスクリプト実行」から実行されたときの入口。
+// 画面は出さず、先に開いたランチャーが終わるのを待って、終わり方を返す。
+// "home" = ホームに戻す / "app" = アプリを開いた / "close" = 閉じただけ / "timeout" = 待ちきれなかった
 
 import * as S from "scripting"
-import { showLauncher } from "./launcher"
+import { waitEnding } from "./signal"
 
 const Intent: any = (S as any).Intent
 const Script: any = (S as any).Script
 
 async function run() {
-  let answer: string
-  try {
-    answer = await showLauncher()
-  } catch (e: any) {
-    // 画面を出せない実行方法だったとき
-    answer = `ランチャーを出せませんでした。「スクリプトをアプリで実行」を使ってください（${e?.message ?? e}）`
-  }
-  Script.exit(Intent?.text ? Intent.text(answer) : answer)
+  const ending = await waitEnding(24000)
+  Script.exit(Intent?.text ? Intent.text(ending) : ending)
 }
 
 run()

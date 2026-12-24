@@ -89,7 +89,7 @@ export function saveSide(side: Side) {
 }
 
 // 何もない所をタップしたときの動き
-//   result: 「home」という結果を返して閉じる。呼び出したショートカットがホーム画面に戻す
+//   result: 裏で待っているショートカットに伝えて閉じる。ショートカットがホーム画面に戻す
 //   url: GoHome というショートカットを開いて戻る（ショートカットの画面が一瞬見える）
 //   none: 閉じるだけ
 export type HomeMode = "result" | "url" | "none"
