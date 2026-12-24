@@ -37,6 +37,7 @@ export const PRESETS: App[] = [
   { name: "写真", url: "photos-redirect://", symbol: "photo.on.rectangle.angled", color: "#F2A33A" },
   { name: "Spotify", url: "spotify://", storeId: 324684580 },
   { name: "Google マップ", url: "comgooglemaps://", storeId: 585027354 },
+  { name: "Google ドライブ", url: "googledrive://", storeId: 507874739 },
   { name: "Gmail", url: "googlegmail://", storeId: 422689480 },
   { name: "Chrome", url: "googlechrome://", storeId: 535886823 },
   { name: "マップ", url: "maps://", symbol: "map.fill", color: "#3FA65A" },
