@@ -7,6 +7,7 @@ import * as S from "scripting"
 import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore } from "./apps"
 import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke, thorns } from "./art"
 import { BLURS, Backdrop, DIMS, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
+import { applyBackup, exportBackup, readBackup } from "./backup"
 import { sendEnding } from "./signal"
 import { SKY } from "./sky"
 
@@ -494,9 +495,10 @@ const SYMBOL_ROWS = [0, 6, 12, 18].map((i) => Object.keys(GLYPHS).slice(i, i + 6
 function Editor(props: {
   groups: Group[]; first: number; side: Side; theme: ThemeName; onTheme: (t: ThemeName) => void
   backdrop: Backdrop; onBackdrop: (b: Backdrop) => void
+  onRestored: () => void
   hubFont: HubFont; onFont: (f: HubFont) => void; onGroups: (g: Group[]) => void; onSide: (s: Side) => void; onDone: (at: number) => void
 }) {
-  const { groups, first, side, theme, onTheme, hubFont, onFont, backdrop, onBackdrop, onGroups, onSide, onDone } = props
+  const { groups, first, side, theme, onTheme, hubFont, onFont, backdrop, onBackdrop, onRestored, onGroups, onSide, onDone } = props
   const [chosen, setAt] = useState(first)
   const at = Math.min(chosen, groups.length - 1) // 分類を消した直後でもはみ出さないように
   const [home, setHome] = useState(loadHomeMode())
@@ -532,6 +534,34 @@ function Editor(props: {
     setHaptic(name)
     const error = playHaptic(name)
     if (error) await G.Dialog.alert({ title: "振動できませんでした", message: error })
+  }
+
+  const backUp = async () => {
+    try {
+      if (await exportBackup()) await G.Dialog.alert({ title: "バックアップを保存しました", message: "「ファイル」アプリで確認できます" })
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "保存できませんでした", message: String(e?.message ?? e) })
+    }
+  }
+  const restore = async () => {
+    try {
+      const b = await readBackup()
+      if (!b) return
+      const i = await G.Dialog.actionSheet({
+        title: `${b.savedAt ?? ""} のバックアップに戻しますか？`,
+        message: `今の設定は消えます。戻す分類：${b.groups.map((g: Group) => g.name).join("、")}`,
+        actions: [{ label: "戻す", destructive: true }],
+      })
+      if (i !== 0) return
+      await applyBackup(b)
+      onRestored()
+      setAt(0)
+      setHaptic(loadHaptic())
+      setHome(loadHomeMode())
+      await G.Dialog.alert({ title: "設定を戻しました", message: "「完了」を押すとホイールに反映されます" })
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "戻せませんでした", message: String(e?.message ?? e) })
+    }
   }
 
   const pickFont = async () => {
@@ -747,6 +777,13 @@ function Editor(props: {
         <Section header={<Text>すぐ追加できるアプリ</Text>}>
           {rest.map((a) => row(a, "plus.circle", () => onApps([...apps, a])))}
         </Section>
+        <Section
+          header={<Text>バックアップ</Text>}
+          footer={<Text>分類・アプリ・見た目・背景の画像をまとめて保存します。iCloud Drive に置くと、機種変更しても残ります。</Text>}
+        >
+          <Button title="バックアップを保存" action={backUp} />
+          <Button title="バックアップから戻す" action={restore} />
+        </Section>
       </List>
     </NavigationStack>
   )
@@ -920,6 +957,13 @@ function Main() {
         onTheme={(t: ThemeName) => { saveTheme(t); setTheme(t) }}
         onGroups={(g) => { saveGroups(g); setGroups(g) }}
         onSide={(s) => { saveSide(s); setSide(s) }}
+        onRestored={() => {
+          setGroups(loadGroups())
+          setSide(loadSide())
+          setTheme(loadTheme())
+          setHubFont(loadFont())
+          setBackdrop(loadBackdrop())
+        }}
         onDone={(at: number) => {
           // 編集していた分類を正面にして戻る
           setSlot(at)
