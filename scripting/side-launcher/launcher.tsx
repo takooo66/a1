@@ -11,11 +11,12 @@ import { SKY } from "./sky"
 
 const {
   Button, Circle, HStack, Image, List, Navigation, NavigationStack, PathShape, RoundedRectangle,
-  Section, Spacer, Text, TextField, VStack, ZStack, Rectangle, useEffect, useState,
+  Section, Spacer, Text, TextField, VStack, ZStack, Rectangle, useEffect, useRef, useState,
 } = S as any
 const G: any = globalThis
 const Animation: any = (S as any).Animation ?? G.Animation
 const Path2D: any = (S as any).Path2D ?? G.Path2D
+const DragGesture: any = (S as any).DragGesture ?? G.DragGesture
 
 // iOS にはアプリからホーム画面へ戻る方法がないので、ショートカットの「ホーム画面に移動」に頼む。
 // 動きが "url" のときだけ、この名前のショートカットを開く
@@ -39,6 +40,8 @@ const ICON = 48 // その中のアイコンの直径
 const FAN_STEP = 19.5 // アプリの丸の間隔（度）
 const EDGE = 66 // 画面の端からホイールの中心までの距離
 const ROLL = 220 // 出てくるときに転がる角度
+const SWIPE = 105 // なぞった長さを角度に直すときの半径。小さいほどよく回る
+const FLICK = 3 // 弾いたときに、指を離した所から先へ進む数の上限
 const BEAT = 3000 // 星のまたたきと、輪がひとりでに回る間隔（ミリ秒）
 
 // 磨いた金属のようなグラデーション（左上から右下へ）
@@ -305,7 +308,9 @@ function GoldIcon({ app }: { app: App }) {
   )
 }
 
-function FanApp({ app, angle, out, index }: { app: App; angle: number; out: boolean; index: number }) {
+function FanApp({ app, angle, out, index, onOpen }: {
+  app: App; angle: number; out: boolean; index: number; onOpen: (app: App) => void
+}) {
   const delay = out ? index * 0.05 : 0
   return (
     <ZStack frame={{ width: APP, height: APP }}>
@@ -326,7 +331,7 @@ function FanApp({ app, angle, out, index }: { app: App; angle: number; out: bool
         offset={polar(angle, out ? FAN : RING)}
         animation={spring(0.42, 0.4, out, delay)}
       >
-        <Button buttonStyle="plain" action={() => openApp(app)}>
+        <Button buttonStyle="plain" action={() => onOpen(app)}>
           <ZStack frame={{ width: APP, height: APP }}>
             <Disc size={APP - 8} color={C.hub} />
             <GoldIcon app={app} />
@@ -359,16 +364,17 @@ function NameText({ name, hubFont, width, color }: { name: string; hubFont: HubF
 
 function Wheel(props: {
   groups: Group[]; side: Side; hubFont: HubFont; open: boolean; slot: number; shown: number; fan: boolean
-  onSlot: (slot: number) => void; onEdit: () => void
+  rest: number; dragging: boolean // なぞっている途中の、slot からの角度のずれ
+  onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App) => void
 }) {
-  const { groups, side, hubFont, open, slot, shown, fan, onSlot, onEdit } = props
+  const { groups, side, hubFont, open, slot, shown, fan, rest, dragging, onSlot, onEdit, onOpen } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
   const front = side === "right" ? 180 : 0 // 画面の内側の向き。選んだ分類がここに来る
   const dir = side === "right" ? 1 : -1
-  const turn = -slot * step - (open ? 0 : ROLL * dir)
-  const rolling = spring(0.7, 0.22, turn)
+  const turn = -slot * step + rest - (open ? 0 : ROLL * dir)
+  const rolling = dragging ? spring(0.18, 0, turn) : spring(0.7, 0.22, turn)
   const picked = ((slot % slots) + slots) % slots
   const apps = groups[shown]?.apps ?? []
 
@@ -385,6 +391,7 @@ function Wheel(props: {
           app={app}
           index={i}
           out={fan}
+          onOpen={onOpen}
           // どちら側でも上から順に並べる
           angle={front + dir * ((apps.length - 1) / 2 - i) * FAN_STEP}
         />
@@ -661,6 +668,9 @@ function Main() {
   const [shown, setShown] = useState(0) // 扇形に出しているのがどの分類か
   const [fan, setFan] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [rest, setRest] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const drag = useRef({ active: false, base: 0, near: 0, drawnAt: 0, endedAt: 0 })
   const n = groups.length
   const current = ((slot % n) + n) % n
 
@@ -671,12 +681,12 @@ function Main() {
   }, [])
 
   useEffect(() => {
-    if (!open || editing) return
+    if (!open || editing || dragging) return
     // 前のアプリが引っ込んでから中身を入れ替え、広げる
     const a = setTimeout(() => setShown(current), 180)
     const b = setTimeout(() => setFan(true), 230)
     return () => { clearTimeout(a); clearTimeout(b) }
-  }, [open, slot, editing])
+  }, [open, slot, editing, dragging])
 
   useEffect(() => {
     let stale = false
@@ -690,14 +700,67 @@ function Main() {
     return () => { stale = true }
   }, [groups])
 
-  const select = (next: number) => {
-    if (next === slot) return
+  const tick = () => {
     try { G.HapticFeedback?.lightImpact?.() } catch {}
+  }
+
+  // なぞった指を離したときに、下にあったボタンや背景が反応しないようにする
+  const justDragged = () => drag.current.active || Date.now() - drag.current.endedAt < 250
+
+  // なぞった上下の長さから、回したあとの角度と、一番近い分類を出す
+  const aim = (move: any) => {
+    const step = 360 / slotsFor(n)
+    const dy = move?.height ?? move?.y ?? 0
+    const degrees = ((dy / SWIPE) * 180) / Math.PI * (side === "right" ? -1 : 1)
+    const turn = -drag.current.base * step + degrees
+    const near = -Math.round(turn / step)
+    return { near, rest: turn + near * step }
+  }
+
+  const onDrag = (d: any) => {
+    const g = drag.current
+    if (!g.active) {
+      if (!open) return
+      Object.assign(g, { active: true, base: slot, near: slot, drawnAt: 0 })
+      setFan(false)
+      setDragging(true)
+    }
+    const to = aim(d.translation)
+    const crossed = to.near !== g.near
+    // 描き直しが重ならないように間引く
+    if (!crossed && Date.now() - g.drawnAt < 33) return
+    if (crossed) tick()
+    g.near = to.near
+    g.drawnAt = Date.now()
+    setSlot(to.near)
+    setRest(to.rest)
+  }
+
+  const onDragEnd = (d: any) => {
+    const g = drag.current
+    if (!g.active) return
+    const now = aim(d.translation).near
+    const far = aim(d.predictedEndTranslation ?? d.translation).near
+    g.active = false
+    g.endedAt = Date.now()
+    setSlot(Math.max(now - FLICK, Math.min(now + FLICK, far)))
+    setRest(0)
+    setDragging(false)
+  }
+
+  const swipe = DragGesture
+    ? { highPriorityGesture: DragGesture({ minDistance: 12, coordinateSpace: "global" }).onChanged(onDrag).onEnded(onDragEnd) }
+    : { onDragGesture: { minDistance: 12, coordinateSpace: "global", onChanged: onDrag, onEnded: onDragEnd } }
+
+  const select = (next: number) => {
+    if (justDragged() || next === slot) return
+    tick()
     setFan(false)
     setSlot(next)
   }
 
   const close = () => {
+    if (justDragged()) return
     setFan(false)
     setOpen(false)
     setTimeout(async () => {
@@ -733,7 +796,7 @@ function Main() {
   }
 
   return (
-    <ZStack>
+    <ZStack {...swipe}>
       <Sky onTap={close} />
       <HStack>
         {side === "right" ? <Spacer /> : null}
@@ -745,8 +808,15 @@ function Main() {
           slot={slot}
           shown={shown}
           fan={fan}
+          rest={rest}
+          dragging={dragging}
           onSlot={select}
-          onEdit={() => { setFan(false); setEditing(true) }}
+          onOpen={(app: App) => { if (!justDragged()) openApp(app) }}
+          onEdit={() => {
+            if (justDragged()) return
+            setFan(false)
+            setEditing(true)
+          }}
         />
         {side === "left" ? <Spacer /> : null}
       </HStack>
