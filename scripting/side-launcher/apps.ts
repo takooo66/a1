@@ -24,6 +24,7 @@ export type Side = "right" | "left"
 const APPS_KEY = "side_launcher_apps"
 const GROUPS_KEY = "side_launcher_groups"
 const SIDE_KEY = "side_launcher_side"
+const FONT_KEY = "side_launcher_font"
 const THEME_KEY = "side_launcher_theme"
 const HOME_KEY = "side_launcher_home"
 
@@ -127,6 +128,29 @@ export function loadSide(): Side {
 
 export function saveSide(side: Side) {
   G.Storage.set(SIDE_KEY, side)
+}
+
+// 中央の分類名のフォント。英数字だけの名前には latin、日本語が入る名前には ja を使う（空なら標準の細い文字）
+export type HubFont = { label: string; latin: string; ja: string }
+
+export const FONTS: HubFont[] = [
+  { label: "明朝", latin: "Didot", ja: "HiraMinProN-W3" },
+  { label: "太い明朝", latin: "BodoniSvtyTwoITCTT-Bold", ja: "HiraMinProN-W6" },
+  { label: "碑文", latin: "Copperplate", ja: "HiraMinProN-W6" },
+  { label: "筆記体", latin: "SnellRoundhand", ja: "HiraMinProN-W3" },
+  { label: "古い羊皮紙", latin: "Papyrus", ja: "HiraMinProN-W3" },
+  { label: "タイプライター", latin: "AmericanTypewriter-Light", ja: "HiraKakuProN-W3" },
+  { label: "幾何学", latin: "Futura-Medium", ja: "HiraKakuProN-W3" },
+  { label: "丸文字", latin: "HiraMaruProN-W4", ja: "HiraMaruProN-W4" },
+  { label: "標準（細い）", latin: "", ja: "" },
+]
+
+export function loadFont(): HubFont {
+  return G.Storage.get(FONT_KEY) ?? FONTS[0]
+}
+
+export function saveFont(font: HubFont) {
+  G.Storage.set(FONT_KEY, font)
 }
 
 export type ThemeName = "silver" | "gold"

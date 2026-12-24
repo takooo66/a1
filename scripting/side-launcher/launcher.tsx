@@ -4,7 +4,7 @@
 // 終わり方は signal.ts で、裏で待っている intent.tsx に伝える
 
 import * as S from "scripting"
-import { App, Group, HomeMode, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, loadGroups, loadHomeMode, loadSide, loadTheme, saveGroups, saveHomeMode, saveSide, saveTheme, searchStore } from "./apps"
+import { App, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, loadFont, loadGroups, loadHomeMode, loadSide, loadTheme, saveFont, saveGroups, saveHomeMode, saveSide, saveTheme, searchStore } from "./apps"
 import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke, thorns } from "./art"
 import { sendEnding } from "./signal"
 import { SKY } from "./sky"
@@ -343,17 +343,25 @@ function slotsFor(n: number): number {
   return n >= 6 ? n : n * Math.ceil(8 / n)
 }
 
-// 中央の丸に収まる文字の大きさ
-function hubFont(name: string): number {
-  const w = [...name].reduce((sum, c) => sum + (c.charCodeAt(0) < 256 ? 0.62 : 1), 0)
-  return Math.max(9, Math.min(19, (HUB - 20) / Math.max(w, 1)))
+// 分類の名前。幅 width に収まる大きさで、選んだフォントで表示する
+function NameText({ name, hubFont, width, color }: { name: string; hubFont: HubFont; width: number; color: string }) {
+  const chars = [...name]
+  const w = chars.reduce((sum, c) => sum + (c.charCodeAt(0) < 256 ? 0.7 : 1), 0)
+  const size = Math.max(9, Math.min(21, (width - 4) / Math.max(w, 1)))
+  const family = chars.every((c) => c.charCodeAt(0) < 256) ? hubFont.latin : hubFont.ja
+  const look = family ? { font: { name: family, size } } : { font: size, fontWeight: "light" }
+  return (
+    <Text {...look} lineLimit={1} foregroundStyle={color} frame={{ width }}>
+      {name}
+    </Text>
+  )
 }
 
 function Wheel(props: {
-  groups: Group[]; side: Side; open: boolean; slot: number; shown: number; fan: boolean
+  groups: Group[]; side: Side; hubFont: HubFont; open: boolean; slot: number; shown: number; fan: boolean
   onSlot: (slot: number) => void; onEdit: () => void
 }) {
-  const { groups, side, open, slot, shown, fan, onSlot, onEdit } = props
+  const { groups, side, hubFont, open, slot, shown, fan, onSlot, onEdit } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
@@ -421,9 +429,7 @@ function Wheel(props: {
         <ZStack frame={{ width: HUB, height: HUB }}>
           <Disc size={HUB} color={C.hub} />
           <Lines art={ART.emblem} color={ink(0.3)} />
-          <Text font={hubFont(groups[((slot % n) + n) % n].name)} fontWeight="light" lineLimit={1} foregroundStyle={C.bright} frame={{ width: HUB - 16 }}>
-            {groups[((slot % n) + n) % n].name}
-          </Text>
+          <NameText name={groups[((slot % n) + n) % n].name} hubFont={hubFont} width={HUB - 16} color={C.bright} />
           <Image systemName="gearshape" font={10} foregroundStyle={ink(0.7)} offset={{ x: 0, y: 19 }} />
         </ZStack>
       </Button>
@@ -436,9 +442,10 @@ function Wheel(props: {
 const SYMBOL_ROWS = [0, 6, 12, 18].map((i) => Object.keys(GLYPHS).slice(i, i + 6))
 
 function Editor(props: {
-  groups: Group[]; first: number; side: Side; theme: ThemeName; onTheme: (t: ThemeName) => void; onGroups: (g: Group[]) => void; onSide: (s: Side) => void; onDone: (at: number) => void
+  groups: Group[]; first: number; side: Side; theme: ThemeName; onTheme: (t: ThemeName) => void
+  hubFont: HubFont; onFont: (f: HubFont) => void; onGroups: (g: Group[]) => void; onSide: (s: Side) => void; onDone: (at: number) => void
 }) {
-  const { groups, first, side, theme, onTheme, onGroups, onSide, onDone } = props
+  const { groups, first, side, theme, onTheme, hubFont, onFont, onGroups, onSide, onDone } = props
   const [chosen, setAt] = useState(first)
   const at = Math.min(chosen, groups.length - 1) // 分類を消した直後でもはみ出さないように
   const [home, setHome] = useState(loadHomeMode())
@@ -451,6 +458,18 @@ function Editor(props: {
 
   const setGroup = (change: Partial<Group>) =>
     onGroups(groups.map((g, i) => (i === at ? { ...g, ...change } : g)))
+
+  const pickFont = async () => {
+    try {
+      const name = await G.FontPicker.pickFont()
+      if (name) onFont({ label: name, latin: name, ja: name })
+    } catch (e: any) {
+      await G.Dialog.alert({
+        title: "フォントの一覧を開けませんでした",
+        message: `Scripting の有料版（PRO）の機能です。上の一覧からは選べます（${e?.message ?? e}）`,
+      })
+    }
+  }
 
   const rename = async () => {
     const name = await G.Dialog.prompt({ title: "分類の名前", message: "4 文字くらいまでが見やすいです", defaultValue: groups[at].name })
@@ -563,6 +582,25 @@ function Editor(props: {
             }}
           />
         </Section>
+        <Section header={<Text>中央の文字のフォント</Text>}>
+          {[...FONTS, ...(FONTS.some((f) => f.label === hubFont.label) ? [] : [hubFont])].map((f) => (
+            <Button key={`font-${f.label}`} buttonStyle="plain" action={() => onFont(f)}>
+              <HStack spacing={12} contentShape="rect">
+                <ZStack frame={{ width: 176, height: 40 }}>
+                  <RoundedRectangle cornerRadius={10} fill={C.back} />
+                  <HStack spacing={4}>
+                    <NameText name={groups[at].name} hubFont={f} width={84} color={C.bright} />
+                    <NameText name={/^[\x00-\xff]*$/.test(groups[at].name) ? "作業" : "SNS"} hubFont={f} width={76} color={C.bright} />
+                  </HStack>
+                </ZStack>
+                <Text>{f.label}</Text>
+                <Spacer />
+                {f.label === hubFont.label ? <Image systemName="checkmark" foregroundStyle="gray" /> : null}
+              </HStack>
+            </Button>
+          ))}
+          <Button title="iPhone のフォントから選ぶ" action={pickFont} />
+        </Section>
         <Section header={<Text>変更する分類</Text>}>
           {groups.map((g, i) => (
             <Button key={`g-${i}`} title={`${i === at ? "● " : ""}${g.name}（${g.apps.length}）`} action={() => setAt(i)} />
@@ -617,6 +655,7 @@ function Main() {
   const [side, setSide] = useState(loadSide())
   const [theme, setTheme] = useState(loadTheme())
   applyTheme(theme)
+  const [hubFont, setHubFont] = useState(loadFont())
   const [open, setOpen] = useState(false)
   const [slot, setSlot] = useState(0) // 正面に来ている位置。回した分だけ増減し続ける
   const [shown, setShown] = useState(0) // 扇形に出しているのがどの分類か
@@ -678,6 +717,8 @@ function Main() {
         first={current}
         side={side}
         theme={theme}
+        hubFont={hubFont}
+        onFont={(f: HubFont) => { saveFont(f); setHubFont(f) }}
         onTheme={(t: ThemeName) => { saveTheme(t); setTheme(t) }}
         onGroups={(g) => { saveGroups(g); setGroups(g) }}
         onSide={(s) => { saveSide(s); setSide(s) }}
@@ -699,6 +740,7 @@ function Main() {
         <Wheel
           groups={groups}
           side={side}
+          hubFont={hubFont}
           open={open}
           slot={slot}
           shown={shown}
