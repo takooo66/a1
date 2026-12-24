@@ -1,0 +1,477 @@
+// 金の線の図形（座標の計算だけ。描くのは launcher.tsx）
+// どの関数も (0,0)〜(size,size) の中に描き、中心は size / 2
+
+export type Cmd =
+  | { t: "M"; x: number; y: number }
+  | { t: "L"; x: number; y: number }
+  | { t: "A"; cx: number; cy: number; r: number; a0: number; da: number } // 弧（ラジアン）
+  | { t: "Z" }
+  | { t: "C"; cx: number; cy: number; r: number } // 円
+
+export type Art = { size: number; line: Cmd[]; dot: Cmd[] } // 線と、塗りつぶしの点
+
+const rad = (deg: number) => (deg * Math.PI) / 180
+
+function pen(size: number) {
+  const c = size / 2
+  const art: Art = { size, line: [], dot: [] }
+  const at = (deg: number, r: number) => ({ x: c + r * Math.cos(rad(deg)), y: c + r * Math.sin(rad(deg)) })
+  const p = {
+    art,
+    at,
+    // 中心を (0,0) とした折れ線
+    poly(pts: number[][], close = false, fill = false) {
+      const to = fill ? art.dot : art.line
+      pts.forEach(([x, y], i) => to.push({ t: i ? "L" : "M", x: c + x, y: c + y }))
+      if (close) to.push({ t: "Z" })
+    },
+    circle(x: number, y: number, r: number, fill = false) {
+      ;(fill ? art.dot : art.line).push({ t: "C", cx: c + x, cy: c + y, r })
+    },
+    arc(r: number, from: number, to: number, x = 0, y = 0) {
+      const a0 = rad(from)
+      art.line.push({ t: "M", x: c + x + r * Math.cos(a0), y: c + y + r * Math.sin(a0) })
+      art.line.push({ t: "A", cx: c + x, cy: c + y, r, a0, da: rad(to - from) })
+    },
+    // 角の丸い四角
+    round(x: number, y: number, w: number, h: number, r: number) {
+      const L = c + x, T = c + y, R = L + w, B = T + h, q = Math.PI / 2
+      art.line.push(
+        { t: "M", x: L + r, y: T }, { t: "L", x: R - r, y: T },
+        { t: "A", cx: R - r, cy: T + r, r, a0: -q, da: q }, { t: "L", x: R, y: B - r },
+        { t: "A", cx: R - r, cy: B - r, r, a0: 0, da: q }, { t: "L", x: L + r, y: B },
+        { t: "A", cx: L + r, cy: B - r, r, a0: q, da: q }, { t: "L", x: L, y: T + r },
+        { t: "A", cx: L + r, cy: T + r, r, a0: 2 * q, da: q }, { t: "Z" },
+      )
+    },
+    // 中心から放射状の目盛り
+    ticks(r0: number, r1: number, from: number, to: number, step: number) {
+      for (let a = from; a <= to + 0.01; a += step) {
+        art.line.push({ t: "M", ...at(a, r0) }, { t: "L", ...at(a, r1) })
+      }
+    },
+    dots(r: number, from: number, to: number, step: number, size: number) {
+      for (let a = from; a <= to + 0.01; a += step) {
+        const q = at(a, r)
+        art.dot.push({ t: "C", cx: q.x, cy: q.y, r: size })
+      }
+    },
+    node(deg: number, r: number, size: number, fill = false) {
+      const q = at(deg, r)
+      p.circle(q.x - c, q.y - c, size, fill)
+    },
+    diamond(x: number, y: number, r: number, fill = false) {
+      p.poly([[x, y - r], [x + r, y], [x, y + r], [x - r, y]], true, fill)
+    },
+    diamondAt(deg: number, r: number, size: number, fill = false) {
+      const q = at(deg, r)
+      p.diamond(q.x - c, q.y - c, size, fill)
+    },
+  }
+  return p
+}
+
+// ---- ホイールの輪 ----
+
+// いちばん外の輪。計器のような細かい目盛りと小さな丸
+export function outerRing(size: number): Art {
+  const p = pen(size)
+  const R = size / 2 - 1
+  for (let k = 0; k < 4; k++) {
+    const a = k * 90
+    p.arc(R, a + 3, a + 87)
+    p.node(a, R - 1, 2.6)
+    p.ticks(R - 9, R - 3, a + 6, a + 52, 2)
+    p.dots(R - 6, a + 58, a + 74, 4, 0.9)
+    p.diamondAt(a + 82, R - 6, 2.6, k % 2 === 0)
+  }
+  p.arc(R - 12, 0, 359.9)
+  return p.art
+}
+
+// 太い弧。線を太くして重ねる
+export function boldArcs(size: number): Art {
+  const p = pen(size)
+  const R = size / 2 - 17
+  for (const [a, b] of [[10, 44], [50, 56], [128, 150], [196, 238], [244, 248], [300, 322]]) p.arc(R, a, b)
+  return p.art
+}
+
+// 分類の記号が乗る輪。step ごとの間に飾りが入る
+export function iconRing(size: number, r: number, slots: number, gap: number): Art {
+  const p = pen(size)
+  const step = 360 / slots
+  for (let k = 0; k < slots; k++) {
+    const mid = (k + 0.5) * step
+    p.arc(r, k * step + gap, (k + 1) * step - gap)
+    if (k % 2) p.node(mid, r, 1.6, true)
+    else p.diamondAt(mid, r, 2.6, true)
+  }
+  return p.art
+}
+
+// 記号の下に薄く重なる、大きな三角とずれた円
+export function geometry(size: number): Art {
+  const p = pen(size)
+  const R = size / 2 - 12
+  for (const turn of [0, 60]) {
+    const pts = [0, 120, 240].map((a) => p.at(a + turn - 90, R)).map((q) => [q.x - size / 2, q.y - size / 2])
+    p.poly(pts, true)
+  }
+  p.circle(R * 0.3, -R * 0.22, R * 0.62)
+  p.circle(-R * 0.34, R * 0.26, R * 0.5)
+  return p.art
+}
+
+// 中央の丸のまわり
+export function hubRing(size: number): Art {
+  const p = pen(size)
+  const R = size / 2 - 1
+  p.arc(R - 8, 0, 359.9)
+  p.arc(R, 20, 160)
+  p.arc(R, 200, 340)
+  p.ticks(R - 6, R - 2, 30, 150, 6)
+  p.dots(R - 4, 212, 328, 8, 0.8)
+  for (const a of [0, 180]) p.diamondAt(a, R - 3, 3.6)
+  return p.art
+}
+
+// 中央の紋章（動かない）
+export function emblem(size: number): Art {
+  const p = pen(size)
+  const s = size / 100
+  p.poly([[0, -38 * s], [38 * s, 0], [0, 38 * s], [-38 * s, 0]], true)
+  p.circle(0, 0, 27 * s)
+  p.poly([[0, -46 * s], [0, -27 * s]])
+  p.poly([[0, 27 * s], [0, 46 * s]])
+  p.circle(0, -30 * s, 2.4 * s, true)
+  p.circle(-38 * s, 0, 2 * s, true)
+  p.circle(38 * s, 0, 2 * s, true)
+  return p.art
+}
+
+// 選んだ分類を囲む輪
+export function pickRing(size: number): Art {
+  const p = pen(size)
+  const R = size / 2 - 5
+  p.arc(R, 0, 359.9)
+  for (let k = 0; k < 4; k++) {
+    p.diamondAt(k * 90 + 45, R, 2.8, true)
+    p.arc(R + 4, k * 90 + 58, k * 90 + 122)
+  }
+  return p.art
+}
+
+// 画面いっぱいに広がる、うしろの軌道
+export function orbits(size: number): Art {
+  const p = pen(size)
+  const R = size / 2 - 6
+  p.arc(R, 0, 359.9)
+  p.arc(R * 0.86, 20, 330)
+  p.dots(R * 0.8, 0, 357, 3, 0.9)
+  for (const a of [25, 100, 155, 205, 290]) p.node(a, R, 3.4)
+  for (const a of [130, 180, 236, 320]) p.node(a, R * 0.86, 1.8, true)
+  p.ticks(R * 0.86, R * 0.86 + 6, 186, 214, 2)
+  p.ticks(R * 0.86, R * 0.86 + 6, 340, 364, 2)
+  return p.art
+}
+
+// アプリの丸を囲む輪
+export function appRing(size: number): Art {
+  const p = pen(size)
+  const R = size / 2 - 3
+  p.arc(R - 2.5, 0, 359.9)
+  p.arc(R, 195, 255)
+  p.arc(R, 15, 75)
+  p.node(135, R - 2.5, 1.7, true)
+  p.node(315, R - 2.5, 1.7, true)
+  return p.art
+}
+
+// ホイールからアプリへ伸びる線。右向きに、中心から r0〜r1
+export function spoke(size: number, r0: number, r1: number): Art {
+  const p = pen(size)
+  p.poly([[r0 + 3, 0], [r1, 0]])
+  p.circle(r0, 0, 2.6)
+  p.diamond((r0 + r1) / 2 + 2, 0, 2.2, true)
+  return p.art
+}
+
+// ---- 分類の記号（40×40） ----
+
+const GLYPH = 40
+
+function glyph(draw: (p: ReturnType<typeof pen>) => void): Art {
+  const p = pen(GLYPH)
+  draw(p)
+  return p.art
+}
+
+// apps.ts の symbol → 線画。ここにない symbol は SF Symbols で表示する
+export const GLYPHS: Record<string, Art> = {
+  // SNS: 重なる 2 つの円と、つながる点
+  "bubble.left.and.bubble.right.fill": glyph((p) => {
+    p.circle(-5, -2, 9.5)
+    p.circle(5, -2, 9.5)
+    p.diamond(0, -2, 3.2, true)
+    p.poly([[-10, 13], [10, 13]])
+    p.circle(-12, 13, 1.8)
+    p.circle(12, 13, 1.8)
+    p.poly([[0, 7], [0, 13]])
+  }),
+  // 見る: 円の中の三角
+  "play.fill": glyph((p) => {
+    p.arc(15, -50, 230)
+    p.poly([[-6, -10], [11, 0], [-6, 10]], true)
+    p.poly([[-2.5, -3.8], [4, 0], [-2.5, 3.8]], true, true)
+    p.node(-90, 15, 1.8, true)
+    p.poly([[-11, -12], [-11, 12]])
+  }),
+  // 作業: コンパス
+  "wrench.and.screwdriver.fill": glyph((p) => {
+    p.circle(0, -13, 2.8)
+    p.poly([[-1.2, -10.4], [-9, 14]])
+    p.poly([[1.2, -10.4], [9, 14]])
+    p.arc(16, 40, 140, 0, -10)
+    p.poly([[-5, 1.5], [5, 1.5]])
+    p.diamond(0, 1.5, 2.6, true)
+    p.poly([[0, -19], [0, -15.8]])
+  }),
+  // 連絡: 封筒と、のぼる点
+  "envelope.fill": glyph((p) => {
+    p.poly([[-14, -6], [14, -6], [14, 12], [-14, 12]], true)
+    p.poly([[-14, -6], [0, 5], [14, -6]])
+    p.poly([[-14, 12], [-4.5, 1.6]])
+    p.poly([[14, 12], [4.5, 1.6]])
+    p.diamond(0, -13, 3, true)
+    p.circle(-7, -11, 0.9, true)
+    p.circle(7, -11, 0.9, true)
+  }),
+  // 調べる: レンズの中のひし形
+  magnifyingglass: glyph((p) => {
+    p.circle(-3, -3, 11)
+    p.diamond(-3, -3, 5.6)
+    p.circle(-3, -3, 1.6, true)
+    p.poly([[4.8, 4.8], [12.4, 12.4]])
+    p.circle(13.8, 13.8, 2)
+    p.arc(14, 190, 260, -3, -3)
+  }),
+  // その他: 八方の星
+  "star.fill": glyph((p) => {
+    for (let k = 0; k < 4; k++) {
+      const a = p.at(k * 90, 16), b = p.at(k * 90 + 45, 5), c = p.at(k * 90 - 45, 5)
+      p.poly([[c.x - 20, c.y - 20], [a.x - 20, a.y - 20], [b.x - 20, b.y - 20]])
+      p.node(k * 90 + 45, 12, 1.2, true)
+    }
+    p.circle(0, 0, 2, true)
+  }),
+  // ゲーム
+  "gamecontroller.fill": glyph((p) => {
+    p.round(-15, -8, 30, 17, 8)
+    p.poly([[-10.5, 0.5], [-4.5, 0.5]])
+    p.poly([[-7.5, -2.5], [-7.5, 3.5]])
+    p.circle(6, 2.5, 1.6, true)
+    p.circle(9.5, -1.5, 1.6, true)
+    p.poly([[0, -8], [0, -13]])
+    p.diamond(0, -14.5, 2)
+  }),
+  // 本
+  "book.fill": glyph((p) => {
+    p.poly([[0, -8], [-14, -11], [-14, 9], [0, 12], [14, 9], [14, -11], [0, -8], [0, 12]])
+    p.poly([[-10, -5], [-4, -3.7]])
+    p.poly([[-10, 0], [-4, 1.3]])
+    p.diamond(7, 0, 3, true)
+  }),
+  // 勉強
+  "graduationcap.fill": glyph((p) => {
+    p.poly([[0, -11], [16, -4], [0, 3], [-16, -4]], true)
+    p.poly([[-9, -0.5], [-9, 8], [0, 12], [9, 8], [9, -0.5]])
+    p.poly([[14, -3], [14, 8]])
+    p.circle(14, 10, 1.7, true)
+  }),
+  // 音楽
+  "music.note": glyph((p) => {
+    p.circle(-7, 9, 4)
+    p.circle(8, 6, 4)
+    p.poly([[-3, 9], [-3, -9], [12, -12], [12, 6]])
+    p.poly([[-3, -4], [12, -7]])
+    p.diamond(-10, -9, 2.2, true)
+  }),
+  // 写真
+  "camera.fill": glyph((p) => {
+    p.round(-15, -8, 30, 20, 4)
+    p.poly([[-6, -8], [-3.5, -13], [3.5, -13], [6, -8]])
+    p.circle(0, 2, 6.5)
+    p.diamond(0, 2, 3, true)
+    p.circle(11, -4, 1, true)
+  }),
+  // 健康
+  "heart.fill": glyph((p) => {
+    p.arc(7, 150, 334, -6.6, -4.5)
+    p.arc(7, 206, 390, 6.6, -4.5)
+    p.poly([[-12.6, -1], [0, 14], [12.6, -1]])
+    p.poly([[-8, 1], [-3, 1], [-1, -4], [2, 6], [4, 1], [8, 1]])
+  }),
+  // 買い物
+  "cart.fill": glyph((p) => {
+    p.poly([[-11, -5], [11, -5], [13, 13], [-13, 13]], true)
+    p.arc(5.5, 180, 360, 0, -5)
+    p.diamond(0, 4, 3.6)
+    p.circle(0, 4, 1, true)
+  }),
+  // お金
+  "yensign.circle.fill": glyph((p) => {
+    p.circle(0, 0, 14)
+    p.poly([[-6, -8], [0, 0], [6, -8]])
+    p.poly([[0, 0], [0, 9]])
+    p.poly([[-5, 1], [5, 1]])
+    p.poly([[-5, 5], [5, 5]])
+  }),
+  // 移動
+  airplane: glyph((p) => {
+    p.circle(0, 0, 14)
+    p.poly([[0, -11], [4, 0], [0, 11], [-4, 0]], true)
+    p.poly([[0, -11], [4, 0], [-4, 0]], true, true)
+    for (const a of [0, 90, 180, 270]) p.node(a, 14, 1.6, true)
+  }),
+  // 家
+  "house.fill": glyph((p) => {
+    p.poly([[-15, 0], [0, -13], [15, 0]])
+    p.poly([[-10.5, -3.5], [-10.5, 12], [10.5, 12], [10.5, -3.5]])
+    p.poly([[-3.5, 12], [-3.5, 3], [3.5, 3], [3.5, 12]])
+    p.diamond(0, -4.5, 2, true)
+  }),
+  // 夜
+  "moon.stars.fill": glyph((p) => {
+    p.arc(13, 50, 270, 0, 1)
+    p.arc(11.5, 73, 247, 5.2, -1)
+    p.diamond(9, -5, 3.4, true)
+    p.circle(12, 4, 1.2, true)
+    p.circle(4, 1, 0.9, true)
+  }),
+  // 植物
+  "leaf.fill": glyph((p) => {
+    p.arc(16, 118, 242, 7.5, 0)
+    p.arc(16, -62, 62, -7.5, 0)
+    p.poly([[0, -9], [0, 17]])
+    p.poly([[-5, -3], [0, 2], [5, -3]])
+    p.poly([[-5.5, 3], [0, 8], [5.5, 3]])
+  }),
+}
+
+// ---- アプリの記号（40×40） ----
+
+// 開く URL → 金の線画。ここにないアプリは、SF Symbols か本物のアイコンで表示する
+export const APP_GLYPHS: Record<string, Art> = {
+  "line://": glyph((p) => {
+    p.round(-13, -12, 26, 20, 8)
+    p.poly([[-4, 8], [-1, 14], [6, 8]])
+    for (const x of [-6, 0, 6]) p.circle(x, -2, 1.5, true)
+  }),
+  "youtube://": glyph((p) => {
+    p.round(-14, -10, 28, 20, 5.5)
+    p.poly([[-3.5, -5], [5.5, 0], [-3.5, 5]], true, true)
+  }),
+  "twitter://": glyph((p) => {
+    p.poly([[-11, -11], [-5.5, -11], [11, 11], [5.5, 11]], true)
+    p.poly([[10, -11], [1.6, -1.8]])
+    p.poly([[-1.6, 1.8], [-10, 11]])
+  }),
+  "instagram://": glyph((p) => {
+    p.round(-12, -12, 24, 24, 7)
+    p.circle(0, 0, 5.8)
+    p.circle(6.8, -6.8, 1.5, true)
+  }),
+  "notion://": glyph((p) => {
+    p.round(-11.5, -11.5, 23, 23, 3)
+    p.poly([[-5, 6.5], [-5, -6.5], [5, 6.5], [5, -6.5]])
+    p.poly([[-7, -6.5], [-4, -6.5]])
+    p.poly([[3, -6.5], [7, -6.5]])
+    p.poly([[-7, 6.5], [-3, 6.5]])
+  }),
+  "claude://": glyph((p) => {
+    p.ticks(2.5, 13, 0, 330, 30)
+    p.circle(0, 0, 2.6, true)
+  }),
+  "github://": glyph((p) => {
+    p.poly([[-9.6, -4.5], [-9.6, -12.5], [-4.2, -9.4], [4.2, -9.4], [9.6, -12.5], [9.6, -4.5]])
+    p.arc(10.7, -26, 206, 0, 0.2)
+    p.circle(-4, 0.5, 1.6, true)
+    p.circle(4, 0.5, 1.6, true)
+    p.poly([[-1.6, 5], [0, 6.2], [1.6, 5]])
+  }),
+  "spotify://": glyph((p) => {
+    p.circle(0, 0, 13)
+    p.arc(15, 238, 302, 0, 10)
+    p.arc(12, 238, 302, 0, 11.4)
+    p.arc(9, 238, 302, 0, 13)
+  }),
+  "comgooglemaps://": glyph((p) => {
+    p.arc(9, 150, 390, 0, -4)
+    p.poly([[-7.8, 0.5], [0, 14], [7.8, 0.5]])
+    p.circle(0, -4, 3.4)
+  }),
+  "googledrive://": glyph((p) => {
+    // 3 本の帯を組んだ三角
+    p.poly([[-4.5, -12], [4.5, -12], [14.5, 5], [10, 12.5], [-10, 12.5], [-14.5, 5]], true)
+    p.poly([[4.5, -12], [-5.5, 5], [-10, 12.5]])
+    p.poly([[-4.5, -12], [0, -4.4]])
+    p.poly([[-5.5, 5], [14.5, 5]])
+    p.poly([[0, -4.4], [5.5, 5]])
+  }),
+  "googlecalendar://": glyph((p) => {
+    // 31 と書いた暦
+    p.round(-12.5, -11, 25, 24, 4)
+    p.poly([[-12.5, -4.5], [12.5, -4.5]])
+    p.poly([[-6, -14], [-6, -8.5]])
+    p.poly([[6, -14], [6, -8.5]])
+    p.poly([[-6.5, -0.5], [-1, -0.5], [-4, 3.4]])
+    p.arc(2.9, -90, 140, -4, 6.3)
+    p.poly([[2.6, 1.4], [5.2, -0.5], [5.2, 9.2]])
+  }),
+  "googlegmail://": glyph((p) => {
+    p.poly([[-13, 10], [-13, -9], [0, 2], [13, -9], [13, 10]])
+    p.poly([[-7, 10], [-7, -3.6]])
+    p.poly([[7, 10], [7, -3.6]])
+    p.poly([[-13, 10], [-7, 10]])
+    p.poly([[7, 10], [13, 10]])
+  }),
+  "googlechrome://": glyph((p) => {
+    p.circle(0, 0, 13)
+    p.circle(0, 0, 5)
+    p.poly([[0, -5], [12, -5]])
+    p.poly([[-4.3, 2.5], [-10.3, -7.9]])
+    p.poly([[4.3, 2.5], [-1.7, 12.9]])
+  }),
+}
+
+// ---- 背景 ----
+
+// 計器の画面のような「＋」の印
+export function crosses(w: number, h: number, gap: number): Cmd[] {
+  const out: Cmd[] = []
+  for (let y = gap / 2; y < h; y += gap) {
+    for (let x = (w % gap) / 2; x <= w; x += gap) {
+      out.push({ t: "M", x: x - 2.5, y }, { t: "L", x: x + 2.5, y }, { t: "M", x, y: y - 2.5 }, { t: "L", x, y: y + 2.5 })
+    }
+  }
+  return out
+}
+
+// ---- またたく星 ----
+
+// 四方に尖った星を並べる（w×h の中の決まった位置）
+export function sparkles(w: number, h: number, seed: number, count: number): Cmd[] {
+  let s = seed
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
+  const out: Cmd[] = []
+  for (let i = 0; i < count; i++) {
+    const x = rnd() * w, y = rnd() * h
+    const r = i % 5 === 0 ? 4 + rnd() * 2.5 : 1.4 + rnd() * 1.4
+    const k = r * 0.16
+    const pts = [[0, -r], [k, -k], [r, 0], [k, k], [0, r], [-k, k], [-r, 0], [-k, -k]]
+    pts.forEach(([dx, dy], j) => out.push({ t: j ? "L" : "M", x: x + dx, y: y + dy }))
+    out.push({ t: "Z" })
+  }
+  return out
+}
