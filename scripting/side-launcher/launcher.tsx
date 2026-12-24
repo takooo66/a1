@@ -40,8 +40,9 @@ const ICON = 48 // その中のアイコンの直径
 const FAN_STEP = 19.5 // アプリの丸の間隔（度）
 const EDGE = 66 // 画面の端からホイールの中心までの距離
 const ROLL = 220 // 出てくるときに転がる角度
-const SWIPE = 60 // 分類を 1 つ進めるのに指を動かす長さ。小さいほどよく回る
-const FLICK = 3 // 弾いたときに、指を離した所から先へ進む数の上限
+// なぞったときの動き。iPhone の標準スクロールに合わせている
+const GRAB = 10 // 指がこの長さ動いたら回し始める
+const GLIDE = 0.499 // 離したあとに進む長さ = 速さ × これ（UIScrollView の標準の減速率 0.998 から 0.998 / (1 - 0.998) / 1000）
 const BEAT = 3000 // 星のまたたきと、輪がひとりでに回る間隔（ミリ秒）
 
 // 磨いた金属のようなグラデーション（左上から右下へ）
@@ -374,7 +375,7 @@ function Wheel(props: {
   const front = side === "right" ? 180 : 0 // 画面の内側の向き。選んだ分類がここに来る
   const dir = side === "right" ? 1 : -1
   const turn = -slot * step + rest - (open ? 0 : ROLL * dir)
-  const rolling = dragging ? spring(0.18, 0, turn) : spring(0.7, 0.22, turn)
+  const rolling = dragging ? spring(0.08, 0, turn) : spring(0.7, 0.22, turn)
   const picked = ((slot % slots) + slots) % slots
   const apps = groups[shown]?.apps ?? []
 
@@ -670,7 +671,10 @@ function Main() {
   const [editing, setEditing] = useState(false)
   const [rest, setRest] = useState(0)
   const [dragging, setDragging] = useState(false)
-  const drag = useRef({ active: false, base: 0, near: 0, drawnAt: 0, endedAt: 0 })
+  const drag = useRef({
+    active: false, base: 0, from: 0, pos: 0, near: 0, drawnAt: 0, endedAt: 0,
+    timer: null as any, trail: [] as { at: number; y: number }[],
+  })
   const n = groups.length
   const current = ((slot % n) + n) % n
 
@@ -701,66 +705,123 @@ function Main() {
   }, [groups])
 
   const tick = () => {
-    try { G.HapticFeedback?.lightImpact?.() } catch {}
+    try {
+      const h = G.HapticFeedback
+      if (h?.selection) h.selection()
+      else h?.lightImpact?.()
+    } catch {}
   }
 
   // なぞった指を離したときに、下にあったボタンや背景が反応しないようにする
   const justDragged = () => drag.current.active || Date.now() - drag.current.endedAt < 250
 
-  // なぞった上下の長さから、回したあとの角度と、一番近い分類を出す
-  const aim = (move: any) => {
-    const step = 360 / slotsFor(n)
-    const dy = move?.height ?? move?.y ?? 0
-    const degrees = (dy / SWIPE) * step * (side === "right" ? -1 : 1)
-    const turn = -drag.current.base * step + degrees
-    const near = -Math.round(turn / step)
-    return { near, rest: turn + near * step }
+  // 指の動きと記号の動きが 1 対 1 になるように、分類 1 つぶんの長さを輪の円周から出す
+  const pitch = RING * ((2 * Math.PI) / slotsFor(n))
+  const along = (move: any) => (move?.height ?? move?.y ?? 0) * (side === "right" ? 1 : -1)
+
+  // ホイールを pos（分類いくつ分か。小数あり）の位置まで回す
+  const turnTo = (pos: number) => {
+    const g = drag.current
+    const near = Math.round(pos)
+    if (near !== g.near) tick()
+    g.pos = pos
+    g.near = near
+    setSlot(near)
+    setRest((near - pos) * (360 / slotsFor(n)))
   }
+
+  // 一番近い分類にぴったり合わせて、アプリを出す
+  const settle = () => {
+    const g = drag.current
+    clearTimeout(g.timer)
+    g.timer = null
+    turnTo(Math.round(g.pos))
+    setDragging(false)
+  }
+
+  // すべっている途中のタップは、標準のスクロールと同じく「止める」だけにする
+  const caught = () => {
+    if (!drag.current.timer) return false
+    settle()
+    return true
+  }
+
+  useEffect(() => () => clearTimeout(drag.current.timer), [])
 
   const onDrag = (d: any) => {
     const g = drag.current
+    const y = along(d.translation)
+    const now = Date.now()
     if (!g.active) {
       if (!open) return
-      Object.assign(g, { active: true, base: slot, near: slot, drawnAt: 0 })
+      // すべっている途中でつかんだときは、その位置から続ける。動き出しで跳ねないよう、ここを 0 とする
+      const base = g.timer ? g.pos : slot
+      clearTimeout(g.timer)
+      Object.assign(g, { active: true, timer: null, base, pos: base, near: Math.round(base), from: y, drawnAt: 0, trail: [] })
       setFan(false)
       setDragging(true)
     }
-    const to = aim(d.translation)
-    const crossed = to.near !== g.near
-    // 描き直しが重ならないように間引く
-    if (!crossed && Date.now() - g.drawnAt < 33) return
-    if (crossed) tick()
-    g.near = to.near
-    g.drawnAt = Date.now()
-    setSlot(to.near)
-    setRest(to.rest)
+    g.trail = [...g.trail.filter((t) => now - t.at < 100), { at: now, y }]
+    if (now - g.drawnAt < 16) return // 描き直しが重ならないように間引く
+    g.drawnAt = now
+    turnTo(g.base + (y - g.from) / pitch)
+  }
+
+  // 離した瞬間の速さ（1 秒に進む長さ）
+  const speed = (d: any) => {
+    const v = along(d.velocity)
+    if (v) return v
+    const { trail } = drag.current
+    const a = trail[0], b = trail[trail.length - 1]
+    if (!a || b.at - a.at < 10 || Date.now() - b.at > 80) return 0
+    return ((b.y - a.y) / (b.at - a.at)) * 1000
   }
 
   const onDragEnd = (d: any) => {
     const g = drag.current
     if (!g.active) return
-    const now = aim(d.translation).near
-    const far = aim(d.predictedEndTranslation ?? d.translation).near
     g.active = false
     g.endedAt = Date.now()
-    setSlot(Math.max(now - FLICK, Math.min(now + FLICK, far)))
-    setRest(0)
-    setDragging(false)
+    const start = g.base + (along(d.translation) - g.from) / pitch
+    const v = speed(d) / pitch
+    // 標準の減速で止まる場所を先に出し、一番近い分類に合わせる
+    const goal = Math.round(start + v * GLIDE)
+    const far = goal - start
+    g.pos = start
+    if (Math.abs(far) < 0.5 || far * v <= 0) {
+      g.pos = goal
+      settle()
+      return
+    }
+    // 離した速さのまま滑り出し、だんだん遅くなって goal で止まる
+    const tau = Math.max(0.2, Math.min(0.8, far / v))
+    const began = Date.now()
+    const frame = () => {
+      const left = far * Math.exp(-(Date.now() - began) / 1000 / tau)
+      if (Math.abs(left) < 0.12) {
+        g.pos = goal
+        settle()
+        return
+      }
+      turnTo(goal - left)
+      g.timer = setTimeout(frame, 16)
+    }
+    frame()
   }
 
   const swipe = DragGesture
-    ? { highPriorityGesture: DragGesture({ minDistance: 8, coordinateSpace: "global" }).onChanged(onDrag).onEnded(onDragEnd) }
-    : { onDragGesture: { minDistance: 8, coordinateSpace: "global", onChanged: onDrag, onEnded: onDragEnd } }
+    ? { highPriorityGesture: DragGesture({ minDistance: GRAB, coordinateSpace: "global" }).onChanged(onDrag).onEnded(onDragEnd) }
+    : { onDragGesture: { minDistance: GRAB, coordinateSpace: "global", onChanged: onDrag, onEnded: onDragEnd } }
 
   const select = (next: number) => {
-    if (justDragged() || next === slot) return
+    if (justDragged() || caught() || next === slot) return
     tick()
     setFan(false)
     setSlot(next)
   }
 
   const close = () => {
-    if (justDragged()) return
+    if (justDragged() || caught()) return
     setFan(false)
     setOpen(false)
     setTimeout(async () => {
@@ -813,7 +874,7 @@ function Main() {
           onSlot={select}
           onOpen={(app: App) => { if (!justDragged()) openApp(app) }}
           onEdit={() => {
-            if (justDragged()) return
+            if (justDragged() || caught()) return
             setFan(false)
             setEditing(true)
           }}
