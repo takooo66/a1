@@ -242,6 +242,20 @@ export async function fetchIcons(groups: Group[]): Promise<Group[] | null> {
   return changed ? next : null
 }
 
+// ある分類を正面にしてランチャーを開く URL。ショートカットやオートメーションで使う
+export function groupURL(name: string): string {
+  return `scripting://run_single/SideLauncher?group=${encodeURIComponent(name)}`
+}
+
+// URL で指定された分類の位置。指定がない・見つからないときは最初の分類
+export function groupIndex(groups: Group[], wanted: unknown): number {
+  if (typeof wanted !== "string") return 0
+  const names = [wanted]
+  try { names.push(decodeURIComponent(wanted)) } catch {} // 変換されないまま届いたとき
+  const at = groups.findIndex((g) => names.some((n) => n.trim() === g.name.trim()))
+  return Math.max(0, at)
+}
+
 // ショートカットを実行する URL
 const RUN = "shortcuts://run-shortcut?name="
 

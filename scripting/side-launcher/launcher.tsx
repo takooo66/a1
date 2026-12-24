@@ -4,7 +4,7 @@
 // 終わり方は signal.ts で、裏で待っている intent.tsx に伝える
 
 import * as S from "scripting"
-import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore, shortcutItem, shortcutName, siteItem, siteName, toURL } from "./apps"
+import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore, shortcutItem, shortcutName, siteItem, siteName, toURL } from "./apps"
 import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke, thorns } from "./art"
 import { BLURS, Backdrop, DIMS, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, readBackup } from "./backup"
@@ -583,6 +583,19 @@ function Editor(props: {
     if (name?.trim()) setGroup({ name: name.trim() })
   }
 
+  const copyURL = async () => {
+    const name = groups[at].name
+    try {
+      await G.Pasteboard.setString(groupURL(name))
+      await G.Dialog.alert({
+        title: `「${name}」を開く URL をコピーしました`,
+        message: "ショートカットの「URL を開く」に貼り付けてください。分類の名前を変えたら、コピーし直してください",
+      })
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "コピーできませんでした", message: String(e?.message ?? e) })
+    }
+  }
+
   const addGroup = async () => {
     const name = await G.Dialog.prompt({ title: "新しい分類の名前", message: "4 文字くらいまでが見やすいです" })
     if (!name?.trim()) return
@@ -815,6 +828,7 @@ function Editor(props: {
         </Section>
         <Section header={<Text>{`「${groups[at].name}」の設定`}</Text>}>
           <Button title="名前を変える" action={rename} />
+          <Button title="この分類を開く URL をコピー" action={copyURL} />
           {symbolRows(groups[at].symbol, (symbol) => setGroup({ symbol }))}
           {at > 0 ? <Button title="1 つ前へ" action={() => move(-1)} /> : null}
           {at < groups.length - 1 ? <Button title="1 つ後ろへ" action={() => move(1)} /> : null}
@@ -860,16 +874,17 @@ function Editor(props: {
 
 // ---- 全体 ----
 
-function Main() {
+function Main({ group }: { group?: string }) {
   const [groups, setGroups] = useState(loadGroups())
+  const first = groupIndex(groups, group)
   const [side, setSide] = useState(loadSide())
   const [theme, setTheme] = useState(loadTheme())
   applyTheme(theme)
   const [hubFont, setHubFont] = useState(loadFont())
   const [backdrop, setBackdrop] = useState(loadBackdrop())
   const [open, setOpen] = useState(false)
-  const [slot, setSlot] = useState(0) // 正面に来ている位置。回した分だけ増減し続ける
-  const [shown, setShown] = useState(0) // 扇形に出しているのがどの分類か
+  const [slot, setSlot] = useState(first) // 正面に来ている位置。回した分だけ増減し続ける
+  const [shown, setShown] = useState(first) // 扇形に出しているのがどの分類か
   const [fan, setFan] = useState(false)
   const [editing, setEditing] = useState(false)
   const [rest, setRest] = useState(0)
@@ -1073,6 +1088,7 @@ function Main() {
   )
 }
 
-export async function showLauncher() {
-  await Navigation.present({ element: <Main />, modalPresentationStyle: "fullScreen" })
+// group = 最初に正面へ出す分類の名前
+export async function showLauncher(group?: string) {
+  await Navigation.present({ element: <Main group={group} />, modalPresentationStyle: "fullScreen" })
 }
