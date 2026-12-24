@@ -40,7 +40,7 @@ const ICON = 48 // その中のアイコンの直径
 const FAN_STEP = 19.5 // アプリの丸の間隔（度）
 const EDGE = 66 // 画面の端からホイールの中心までの距離
 const ROLL = 220 // 出てくるときに転がる角度
-const SWIPE = 105 // なぞった長さを角度に直すときの半径。小さいほどよく回る
+const SWIPE = 45 // 分類を 1 つ進めるのに指を動かす長さ。小さいほどよく回る
 const FLICK = 3 // 弾いたときに、指を離した所から先へ進む数の上限
 const BEAT = 3000 // 星のまたたきと、輪がひとりでに回る間隔（ミリ秒）
 
@@ -711,7 +711,7 @@ function Main() {
   const aim = (move: any) => {
     const step = 360 / slotsFor(n)
     const dy = move?.height ?? move?.y ?? 0
-    const degrees = ((dy / SWIPE) * 180) / Math.PI * (side === "right" ? -1 : 1)
+    const degrees = (dy / SWIPE) * step * (side === "right" ? -1 : 1)
     const turn = -drag.current.base * step + degrees
     const near = -Math.round(turn / step)
     return { near, rest: turn + near * step }
@@ -749,8 +749,8 @@ function Main() {
   }
 
   const swipe = DragGesture
-    ? { highPriorityGesture: DragGesture({ minDistance: 12, coordinateSpace: "global" }).onChanged(onDrag).onEnded(onDragEnd) }
-    : { onDragGesture: { minDistance: 12, coordinateSpace: "global", onChanged: onDrag, onEnded: onDragEnd } }
+    ? { highPriorityGesture: DragGesture({ minDistance: 8, coordinateSpace: "global" }).onChanged(onDrag).onEnded(onDragEnd) }
+    : { onDragGesture: { minDistance: 8, coordinateSpace: "global", onChanged: onDrag, onEnded: onDragEnd } }
 
   const select = (next: number) => {
     if (justDragged() || next === slot) return
