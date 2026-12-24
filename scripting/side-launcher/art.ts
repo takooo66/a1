@@ -1,4 +1,4 @@
-// 金の線の図形（座標の計算だけ。描くのは launcher.tsx）
+// 銀・金の線の図形（座標の計算だけ。描くのは launcher.tsx）
 // どの関数も (0,0)〜(size,size) の中に描き、中心は size / 2
 
 export type Cmd =
@@ -94,6 +94,22 @@ export function boldArcs(size: number): Art {
   const p = pen(size)
   const R = size / 2 - 17
   for (const [a, b] of [[10, 44], [50, 56], [128, 150], [196, 238], [244, 248], [300, 322]]) p.arc(R, a, b)
+  return p.art
+}
+
+// 銀のときに足す、十字に尖った星の飾り
+export function thorns(size: number): Art {
+  const p = pen(size)
+  const R = size / 2 - 6
+  for (let k = 0; k < 6; k++) {
+    const q = p.at(k * 60 + 30, R)
+    const x = q.x - size / 2, y = q.y - size / 2
+    const long = k % 2 ? 9 : 13, w = 1.3
+    // 外向きに長い十字の星
+    const t = rad(k * 60 + 30)
+    const star = [[long, 0], [w, w], [0, 6], [-w, w], [-long, 0], [-w, -w], [0, -6], [w, -w]]
+    p.poly(star.map(([a, b]) => [x + a * Math.cos(t) - b * Math.sin(t), y + a * Math.sin(t) + b * Math.cos(t)]), true, true)
+  }
   return p.art
 }
 
@@ -265,6 +281,17 @@ export const GLYPHS: Record<string, Art> = {
     }
     p.circle(0, 0, 2, true)
   }),
+  // AI: 尖った星と、まわる軌道
+  sparkles: glyph((p) => {
+    const star = (x: number, y: number, r: number, fill: boolean) => {
+      const k = r * 0.24
+      p.poly([[x, y - r], [x + k, y - k], [x + r, y], [x + k, y + k], [x, y + r], [x - k, y + k], [x - r, y], [x - k, y - k]], true, fill)
+    }
+    star(-2, 2, 12, false)
+    star(-2, 2, 4.5, true)
+    star(11, -11, 5, true)
+    p.circle(10, 11, 1.6)
+  }),
   // ゲーム
   "gamecontroller.fill": glyph((p) => {
     p.round(-15, -8, 30, 17, 8)
@@ -361,7 +388,7 @@ export const GLYPHS: Record<string, Art> = {
 
 // ---- アプリの記号（40×40） ----
 
-// 開く URL → 金の線画。ここにないアプリは、SF Symbols か本物のアイコンで表示する
+// 開く URL → 線画。ここにないアプリは、SF Symbols か本物のアイコンで表示する
 export const APP_GLYPHS: Record<string, Art> = {
   "line://": glyph((p) => {
     p.round(-13, -12, 26, 20, 8)
@@ -399,6 +426,64 @@ export const APP_GLYPHS: Record<string, Art> = {
     p.circle(-4, 0.5, 1.6, true)
     p.circle(4, 0.5, 1.6, true)
     p.poly([[-1.6, 5], [0, 6.2], [1.6, 5]])
+  }),
+  "chatgpt://": glyph((p) => {
+    // 6 枚の輪を編んだ花
+    for (let k = 0; k < 6; k++) {
+      const a = p.at(k * 60, 7.2)
+      p.arc(6.6, k * 60 - 118, k * 60 + 76, a.x - 20, a.y - 20)
+      const from = p.at(k * 60 + 30, 4.8), to = p.at(k * 60 + 76, 9.2)
+      p.poly([[from.x - 20, from.y - 20], [to.x - 20, to.y - 20]])
+    }
+  }),
+  "googlegemini://": glyph((p) => {
+    // 内側にへこんだ弧 4 本の星
+    const r = 14.5
+    p.arc(r, 180, 90, r, -r)
+    p.arc(r, 270, 180, r, r)
+    p.arc(r, 0, -90, -r, r)
+    p.arc(r, 90, 0, -r, -r)
+  }),
+  "ms-copilot://": glyph((p) => {
+    // 組み合わさった 2 本の帯
+    p.poly([[-7, -11], [3, -11], [6, -8], [1, 7], [-2, 10], [-10, 10], [-13, 7], [-10, -8]], true)
+    p.poly([[7, 11], [-3, 11], [-6, 8], [-1, -7], [2, -10], [10, -10], [13, -7], [10, 8]], true)
+  }),
+  "slack://": glyph((p) => {
+    p.round(-6.2, -13.5, 5, 13, 2.5)
+    p.round(0.5, -6.2, 13, 5, 2.5)
+    p.round(1.2, 0.5, 5, 13, 2.5)
+    p.round(-13.5, 1.2, 13, 5, 2.5)
+    p.circle(-10.8, -3.7, 2, true)
+    p.circle(3.7, -10.8, 2, true)
+    p.circle(10.8, 3.7, 2, true)
+    p.circle(-3.7, 10.8, 2, true)
+  }),
+  "msteams://": glyph((p) => {
+    p.round(-14, -6, 15, 15, 2.5)
+    p.poly([[-10.5, -2.2], [-2.5, -2.2]])
+    p.poly([[-6.5, -2.2], [-6.5, 5.4]])
+    p.circle(3, -10, 3.6)
+    p.circle(11.5, -7.5, 2.5)
+    p.poly([[1, -3.5], [8, -3.5], [8, 6]])
+    p.arc(6.5, 0, 118, 1.5, 6)
+    p.poly([[8, -2], [14, -2], [14, 5]])
+    p.arc(4.5, 0, 95, 9.5, 5)
+  }),
+  "nflx://": glyph((p) => {
+    p.poly([[-8.5, 13], [-8.5, -13], [-3, -13], [8.5, 13], [3, 13]], true)
+    p.poly([[-3, -13], [-3, -0.5]])
+    p.poly([[-8.5, 13], [-3, 13], [-3, 0.5]])
+    p.poly([[3, 0.2], [3, -13], [8.5, -13], [8.5, 13]])
+  }),
+  "bereal://": glyph((p) => {
+    // B と点
+    p.poly([[-8, 0], [-8, -11], [0, -11]])
+    p.arc(5.5, -90, 90, 0, -5.5)
+    p.poly([[0, 0], [-8, 0], [-8, 12], [1, 12]])
+    p.arc(6, 90, -90, 1, 6)
+    p.poly([[1, 0], [0, 0]])
+    p.circle(12, 11, 1.8, true)
   }),
   "spotify://": glyph((p) => {
     p.circle(0, 0, 13)

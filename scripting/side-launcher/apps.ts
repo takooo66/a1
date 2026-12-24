@@ -5,6 +5,7 @@ const G: any = globalThis
 export type App = {
   name: string
   url: string // 開くときの URL スキーム
+  alt?: string[] // url で開けないときに順に試す URL
   storeId?: number // App Store の ID（アイコンの取得に使う）
   icon?: string // アイコン画像の URL（取得したら保存される）
   symbol?: string // アイコン画像がないときの SF Symbols
@@ -23,6 +24,7 @@ export type Side = "right" | "left"
 const APPS_KEY = "side_launcher_apps"
 const GROUPS_KEY = "side_launcher_groups"
 const SIDE_KEY = "side_launcher_side"
+const THEME_KEY = "side_launcher_theme"
 const HOME_KEY = "side_launcher_home"
 
 // 選べるアプリ
@@ -34,6 +36,13 @@ export const PRESETS: App[] = [
   { name: "Notion", url: "notion://", storeId: 1232780281 },
   { name: "Claude", url: "claude://", storeId: 6473753684 },
   { name: "GitHub", url: "github://", storeId: 1477376905 },
+  { name: "ChatGPT", url: "chatgpt://", alt: ["https://chatgpt.com/"], storeId: 6448311069 },
+  { name: "Gemini", url: "googlegemini://", alt: ["https://gemini.google.com/app"], storeId: 6477489729 },
+  { name: "Copilot", url: "ms-copilot://", alt: ["https://copilot.microsoft.com/"], storeId: 541164041 },
+  { name: "Slack", url: "slack://", storeId: 618783545 },
+  { name: "Teams", url: "msteams://", storeId: 1113153706 },
+  { name: "Netflix", url: "nflx://", alt: ["https://www.netflix.com/browse"], storeId: 363590051 },
+  { name: "BeReal", url: "bereal://", alt: ["https://bere.al/"], storeId: 1459645446 },
   { name: "写真", url: "photos-redirect://", symbol: "photo.on.rectangle.angled", color: "#F2A33A" },
   { name: "Spotify", url: "spotify://", storeId: 324684580 },
   { name: "Google マップ", url: "comgooglemaps://", storeId: 585027354 },
@@ -49,7 +58,8 @@ export const PRESETS: App[] = [
   { name: "メモ", url: "mobilenotes://", symbol: "note.text", color: "#D9A514" },
   { name: "ショートカット", url: "shortcuts://", symbol: "square.stack.3d.up.fill", color: "#5B5BD6" },
 ]
-const OLD_DEFAULT_COUNT = 8 // 1 列だった版で最初に入っていた数
+// 1 列だった版で最初に入っていたアプリ
+const OLD_DEFAULTS = ["LINE", "YouTube", "X", "Instagram", "Notion", "Claude", "GitHub", "写真"]
 
 const DEFAULT_GROUPS: { name: string; symbol: string; apps: string[] }[] = [
   { name: "SNS", symbol: "bubble.left.and.bubble.right.fill", apps: ["LINE", "X", "Instagram"] },
@@ -59,14 +69,43 @@ const DEFAULT_GROUPS: { name: string; symbol: string; apps: string[] }[] = [
   { name: "調べる", symbol: "magnifyingglass", apps: ["Chrome", "Google マップ", "マップ"] },
 ]
 
+// 一覧に 1 回だけ足すアプリ。あとで外したものは戻さない
+const ADD_KEY = "side_launcher_added_1"
+const ADD: { group: string; symbol?: string; apps: string[] }[] = [
+  { group: "AI", symbol: "sparkles", apps: ["Claude", "ChatGPT", "Gemini", "Copilot"] },
+  { group: "作業", apps: ["Slack", "Teams"] },
+  { group: "見る", apps: ["Netflix"] },
+  { group: "SNS", apps: ["BeReal"] },
+]
+export const MAX_GROUPS = 10 // これより多いと、輪の上で記号どうしが重なる
+
 export function loadGroups(): Group[] {
+  let groups = readGroups()
+  if (G.Storage.get(ADD_KEY)) return groups
+  for (const { group, symbol, apps } of ADD) {
+    if (symbol && groups.length < MAX_GROUPS && !groups.some((g) => g.name === group)) {
+      groups = [...groups, { name: group, symbol, apps: [] }]
+    }
+    // 名前を変えたなどで分類がないときは足さない（設定の「すぐ追加できるアプリ」から入れられる）
+    groups = groups.map((g) => {
+      if (g.name !== group) return g
+      const more = PRESETS.filter((p) => apps.includes(p.name) && !g.apps.some((a) => a.name === p.name))
+      return { ...g, apps: [...g.apps, ...more] }
+    })
+  }
+  saveGroups(groups)
+  G.Storage.set(ADD_KEY, true)
+  return groups
+}
+
+function readGroups(): Group[] {
   const saved = G.Storage.get(GROUPS_KEY)
   if (Array.isArray(saved) && saved.length) return saved
   // 1 列だった版で外したアプリは入れず、自分で足したアプリは「その他」に入れる
   const old: App[] | null = G.Storage.get(APPS_KEY)
   const had = Array.isArray(old) ? old : null
   const removed = (p: App) =>
-    !!had && PRESETS.indexOf(p) < OLD_DEFAULT_COUNT && !had.some((a) => a.name === p.name)
+    !!had && OLD_DEFAULTS.includes(p.name) && !had.some((a) => a.name === p.name)
   const groups: Group[] = DEFAULT_GROUPS.map((g) => ({
     ...g,
     apps: PRESETS.filter((p) => g.apps.includes(p.name) && !removed(p)).map(
@@ -88,6 +127,16 @@ export function loadSide(): Side {
 
 export function saveSide(side: Side) {
   G.Storage.set(SIDE_KEY, side)
+}
+
+export type ThemeName = "silver" | "gold"
+
+export function loadTheme(): ThemeName {
+  return G.Storage.get(THEME_KEY) === "gold" ? "gold" : "silver"
+}
+
+export function saveTheme(name: ThemeName) {
+  G.Storage.set(THEME_KEY, name)
 }
 
 // 何もない所をタップしたときの動き

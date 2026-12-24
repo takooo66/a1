@@ -4,8 +4,8 @@
 // 終わり方は signal.ts で、裏で待っている intent.tsx に伝える
 
 import * as S from "scripting"
-import { App, Group, HomeMode, PRESETS, Side, fetchIcons, loadGroups, loadHomeMode, loadSide, saveGroups, saveHomeMode, saveSide, searchStore } from "./apps"
-import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke } from "./art"
+import { App, Group, HomeMode, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, loadGroups, loadHomeMode, loadSide, loadTheme, saveGroups, saveHomeMode, saveSide, saveTheme, searchStore } from "./apps"
+import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke, thorns } from "./art"
 import { sendEnding } from "./signal"
 import { SKY } from "./sky"
 
@@ -41,8 +41,36 @@ const EDGE = 66 // 画面の端からホイールの中心までの距離
 const ROLL = 220 // 出てくるときに転がる角度
 const BEAT = 3000 // 星のまたたきと、輪がひとりでに回る間隔（ミリ秒）
 
-const gold = (a: number) => `rgba(224, 184, 98, ${a})`
-const C = { back: "#090A0F", disc: "rgba(7, 9, 18, 0.7)", hub: "rgba(9, 11, 22, 0.94)", bright: "#F5E6B8" }
+// 磨いた金属のようなグラデーション（左上から右下へ）
+function metal(colors: string[]): any {
+  return {
+    gradient: colors.map((color, i) => ({ color, location: i / (colors.length - 1) })),
+    startPoint: { x: 0.15, y: 0 },
+    endPoint: { x: 0.85, y: 1 },
+  }
+}
+
+// line = 線の色 / bright = 選択中や文字 / shine = 太い弧とアプリの記号
+const THEMES: Record<ThemeName, any> = {
+  silver: {
+    line: "204, 212, 230", bright: "#F4F7FF", back: "#050608",
+    disc: "rgba(5, 6, 9, 0.74)", hub: "rgba(7, 8, 12, 0.95)",
+    shine: metal(["#FFFFFF", "#9BA4B8", "#EEF2FB", "#7F889C", "#E4E9F5"]),
+  },
+  gold: {
+    line: "224, 184, 98", bright: "#F5E6B8", back: "#090A0F",
+    disc: "rgba(7, 9, 18, 0.7)", hub: "rgba(9, 11, 22, 0.94)",
+    shine: "rgba(224, 184, 98, 1)",
+  },
+}
+let themeName: ThemeName = loadTheme()
+let C = THEMES[themeName]
+const ink = (a: number) => `rgba(${C.line}, ${a})`
+
+function applyTheme(name: ThemeName) {
+  themeName = name
+  C = THEMES[name]
+}
 
 function spring(duration: number, bounce: number, value: any, delay = 0): any {
   try {
@@ -60,17 +88,20 @@ function polar(angle: number, r: number) {
 }
 
 async function openApp(app: App) {
-  let ok: any
+  let ok: any = false
   await sendEnding("app") // アプリが切り替わる前に、待っている側を終わらせる
-  try {
-    ok = await G.Safari.openURL(app.url)
-  } catch {
-    ok = false
+  for (const url of [app.url, ...(app.alt ?? [])]) {
+    try {
+      ok = await G.Safari.openURL(url)
+    } catch {
+      ok = false
+    }
+    if (ok !== false) break
   }
   if (ok === false) {
     await G.Dialog.alert({
       title: `${app.name} を開けませんでした`,
-      message: `アプリが入っていないか、URL（${app.url}）が違います。歯車から直せます`,
+      message: `アプリが入っていないか、URL（${app.url}）が違います。設定から直せます`,
     })
     return
   }
@@ -106,7 +137,7 @@ function AppIcon({ app, size }: { app: App; size: number }) {
   )
 }
 
-// ---- 金の線 ----
+// ---- 線画 ----
 
 function toPath(cmds: Cmd[]): any {
   const p = new Path2D()
@@ -135,8 +166,8 @@ function Lines({ art, color, width = 0.9, glow = false }: { art: Art; color: str
   const f = { width: art.size, height: art.size }
   return (
     <ZStack frame={f}>
-      {glow ? <PathShape path={pathOf(art.line)} stroke={stroke(gold(0.1), 8)} frame={f} /> : null}
-      {glow ? <PathShape path={pathOf(art.line)} stroke={stroke(gold(0.2), 4)} frame={f} /> : null}
+      {glow ? <PathShape path={pathOf(art.line)} stroke={stroke(ink(0.1), 8)} frame={f} /> : null}
+      {glow ? <PathShape path={pathOf(art.line)} stroke={stroke(ink(0.2), 4)} frame={f} /> : null}
       {art.line.length ? <PathShape path={pathOf(art.line)} stroke={stroke(color, width)} frame={f} /> : null}
       {art.dot.length ? <PathShape path={pathOf(art.dot)} fill={color} frame={f} /> : null}
     </ZStack>
@@ -146,6 +177,7 @@ function Lines({ art, color, width = 0.9, glow = false }: { art: Art; color: str
 const ART = {
   outer: outerRing(WHEEL),
   bold: boldArcs(WHEEL),
+  thorns: thorns(WHEEL),
   geometry: geometry(WHEEL),
   hub: hubRing(HUB + 26),
   emblem: emblem(HUB),
@@ -175,12 +207,16 @@ function useBeat(): number {
 const STAR_BOX = { width: 390, height: 800 }
 const CROSSES = crosses(390, 800, 78)
 const STARS = [sparkles(390, 800, 71, 16), sparkles(390, 800, 902, 16), sparkles(390, 800, 4406, 16)]
-let skyImage: any
+const skyImages: Partial<Record<ThemeName, any>> = {}
 function sky(): any {
-  if (skyImage === undefined) {
-    try { skyImage = G.UIImage.fromBase64String(SKY) ?? null } catch { skyImage = null }
+  if (skyImages[themeName] === undefined) {
+    try {
+      skyImages[themeName] = G.UIImage.fromBase64String(SKY[themeName]) ?? null
+    } catch {
+      skyImages[themeName] = null
+    }
   }
-  return skyImage
+  return skyImages[themeName]
 }
 
 function Sky({ onTap }: { onTap: () => void }) {
@@ -234,31 +270,34 @@ function Rings({ turn }: { turn: number }) {
   const beat = useBeat()
   return (
     <ZStack frame={{ width: WHEEL, height: WHEEL }}>
-      <Turning art={ART.orbits} color={gold(0.28)} turn={turn} rate={0.15} drift={2} beat={beat} />
+      <Turning art={ART.orbits} color={ink(0.28)} turn={turn} rate={0.15} drift={2} beat={beat} />
       <ZStack frame={{ width: WHEEL, height: WHEEL }} onTapGesture={() => {}}>
         <Disc size={WHEEL} color={C.disc} />
       </ZStack>
-      <Turning art={ART.geometry} color={gold(0.2)} turn={turn} rate={0.5} drift={-3} beat={beat} />
-      <Turning art={ART.outer} color={gold(0.85)} turn={turn} rate={-0.6} drift={5} beat={beat} />
-      <Turning art={ART.bold} color={gold(0.95)} width={3} turn={turn} rate={0.8} drift={-6} beat={beat} />
-      <Turning art={ART.hub} color={gold(0.75)} turn={turn} rate={-1} drift={-8} beat={beat} />
+      <Turning art={ART.geometry} color={ink(0.2)} turn={turn} rate={0.5} drift={-3} beat={beat} />
+      <Turning art={ART.outer} color={ink(0.85)} turn={turn} rate={-0.6} drift={5} beat={beat} />
+      <Turning art={ART.bold} color={C.shine} width={3} turn={turn} rate={0.8} drift={-6} beat={beat} />
+      {themeName === "silver" ? (
+        <Turning art={ART.thorns} color={C.shine} turn={turn} rate={0.8} drift={-6} beat={beat} />
+      ) : null}
+      <Turning art={ART.hub} color={ink(0.75)} turn={turn} rate={-1} drift={-8} beat={beat} />
     </ZStack>
   )
 }
 
 function Glyph({ symbol, on }: { symbol: string; on: boolean }) {
-  const color = on ? C.bright : gold(0.78)
+  const color = on ? C.bright : ink(0.78)
   const art = GLYPHS[symbol]
   if (!art) return <Image systemName={symbol} font={22} foregroundStyle={color} />
   return <Lines art={art} color={color} width={on ? 1.4 : 1} glow={on} />
 }
 
-// 金の単色で描いたアプリの記号。用意がないアプリは本物のアイコンを丸く切り抜く
+// 銀・金の単色で描いたアプリの記号。用意がないアプリは本物のアイコンを丸く切り抜く
 function GoldIcon({ app }: { app: App }) {
   const art = APP_GLYPHS[app.url]
-  if (art) return <Lines art={art} color={gold(1)} width={1.5} />
-  if (app.symbol) return <Image systemName={app.symbol} font={23} foregroundStyle={gold(1)} />
-  if (!app.icon) return <Text font={22} fontWeight="light" foregroundStyle={gold(1)}>{app.name.slice(0, 1)}</Text>
+  if (art) return <Lines art={art} color={C.shine} width={1.5} />
+  if (app.symbol) return <Image systemName={app.symbol} font={23} foregroundStyle={ink(1)} />
+  if (!app.icon) return <Text font={22} fontWeight="light" foregroundStyle={ink(1)}>{app.name.slice(0, 1)}</Text>
   return (
     <ZStack frame={{ width: ICON, height: ICON }} clipShape="circle" opacity={0.9}>
       <AppIcon app={app} size={ICON} />
@@ -277,7 +316,7 @@ function FanApp({ app, angle, out, index }: { app: App; angle: number; out: bool
           opacity={out ? 1 : 0}
           animation={spring(0.35, 0, out, delay)}
         >
-          <Lines art={ART.spoke} color={gold(0.9)} />
+          <Lines art={ART.spoke} color={ink(0.9)} />
         </ZStack>
       </ZStack>
       <ZStack
@@ -291,7 +330,7 @@ function FanApp({ app, angle, out, index }: { app: App; angle: number; out: bool
           <ZStack frame={{ width: APP, height: APP }}>
             <Disc size={APP - 8} color={C.hub} />
             <GoldIcon app={app} />
-            <Lines art={ART.app} color={gold(1)} width={1.1} />
+            <Lines art={ART.app} color={C.shine} width={1.1} />
           </ZStack>
         </Button>
       </ZStack>
@@ -353,7 +392,7 @@ function Wheel(props: {
       </ZStack>
       <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={turn} animation={rolling}>
         <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front}>
-          <Lines art={iconRingOf(slots)} color={gold(0.55)} />
+          <Lines art={iconRingOf(slots)} color={ink(0.55)} />
         </ZStack>
         {Array.from({ length: slots }, (_, k) => (
           <ZStack
@@ -381,11 +420,11 @@ function Wheel(props: {
       <Button buttonStyle="plain" action={onEdit}>
         <ZStack frame={{ width: HUB, height: HUB }}>
           <Disc size={HUB} color={C.hub} />
-          <Lines art={ART.emblem} color={gold(0.3)} />
+          <Lines art={ART.emblem} color={ink(0.3)} />
           <Text font={hubFont(groups[((slot % n) + n) % n].name)} fontWeight="light" lineLimit={1} foregroundStyle={C.bright} frame={{ width: HUB - 16 }}>
             {groups[((slot % n) + n) % n].name}
           </Text>
-          <Image systemName="gearshape" font={10} foregroundStyle={gold(0.7)} offset={{ x: 0, y: 19 }} />
+          <Image systemName="gearshape" font={10} foregroundStyle={ink(0.7)} offset={{ x: 0, y: 19 }} />
         </ZStack>
       </Button>
     </ZStack>
@@ -394,13 +433,12 @@ function Wheel(props: {
 
 // ---- 設定 ----
 
-const MAX_GROUPS = 10 // これより多いと、輪の上で記号どうしが重なる
-const SYMBOL_ROWS = [0, 6, 12].map((i) => Object.keys(GLYPHS).slice(i, i + 6))
+const SYMBOL_ROWS = [0, 6, 12, 18].map((i) => Object.keys(GLYPHS).slice(i, i + 6))
 
 function Editor(props: {
-  groups: Group[]; first: number; side: Side; onGroups: (g: Group[]) => void; onSide: (s: Side) => void; onDone: (at: number) => void
+  groups: Group[]; first: number; side: Side; theme: ThemeName; onTheme: (t: ThemeName) => void; onGroups: (g: Group[]) => void; onSide: (s: Side) => void; onDone: (at: number) => void
 }) {
-  const { groups, first, side, onGroups, onSide, onDone } = props
+  const { groups, first, side, theme, onTheme, onGroups, onSide, onDone } = props
   const [chosen, setAt] = useState(first)
   const at = Math.min(chosen, groups.length - 1) // 分類を消した直後でもはみ出さないように
   const [home, setHome] = useState(loadHomeMode())
@@ -509,6 +547,10 @@ function Editor(props: {
         <Section>
           <Button title="完了" action={() => onDone(at)} />
           <Button
+            title={theme === "silver" ? "色：銀（タップで金に）" : "色：金（タップで銀に）"}
+            action={() => onTheme(theme === "silver" ? "gold" : "silver")}
+          />
+          <Button
             title={side === "right" ? "出てくる側：右（タップで左に）" : "出てくる側：左（タップで右に）"}
             action={() => onSide(side === "right" ? "left" : "right")}
           />
@@ -536,7 +578,7 @@ function Editor(props: {
                 return (
                   <Button key={symbol} buttonStyle="plain" action={() => setGroup({ symbol })}>
                     <ZStack frame={{ width: 44, height: 44 }}>
-                      <Disc size={44} color={on ? gold(1) : C.back} />
+                      <Disc size={44} color={on ? ink(1) : C.back} />
                       <Disc size={40} color={C.back} />
                       <ZStack frame={{ width: 40, height: 40 }} scaleEffect={0.8}>
                         <Glyph symbol={symbol} on={on} />
@@ -573,6 +615,8 @@ function Editor(props: {
 function Main() {
   const [groups, setGroups] = useState(loadGroups())
   const [side, setSide] = useState(loadSide())
+  const [theme, setTheme] = useState(loadTheme())
+  applyTheme(theme)
   const [open, setOpen] = useState(false)
   const [slot, setSlot] = useState(0) // 正面に来ている位置。回した分だけ増減し続ける
   const [shown, setShown] = useState(0) // 扇形に出しているのがどの分類か
@@ -633,6 +677,8 @@ function Main() {
         groups={groups}
         first={current}
         side={side}
+        theme={theme}
+        onTheme={(t: ThemeName) => { saveTheme(t); setTheme(t) }}
         onGroups={(g) => { saveGroups(g); setGroups(g) }}
         onSide={(s) => { saveSide(s); setSide(s) }}
         onDone={(at: number) => {
