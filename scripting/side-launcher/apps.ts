@@ -11,12 +11,20 @@ export type App = {
   color?: string // 同じく背景の色
 }
 
+// ホイールの 1 区画。選ぶと、中のアプリが外側に扇形に広がる
+export type Group = {
+  name: string
+  symbol: string // SF Symbols
+  apps: App[]
+}
+
 export type Side = "right" | "left"
 
 const APPS_KEY = "side_launcher_apps"
+const GROUPS_KEY = "side_launcher_groups"
 const SIDE_KEY = "side_launcher_side"
 
-// 選べるアプリ。最初は先頭の DEFAULT_COUNT 個が入る
+// 選べるアプリ
 export const PRESETS: App[] = [
   { name: "LINE", url: "line://", storeId: 443904275 },
   { name: "YouTube", url: "youtube://", storeId: 544007664 },
@@ -38,15 +46,37 @@ export const PRESETS: App[] = [
   { name: "メモ", url: "mobilenotes://", symbol: "note.text", color: "#D9A514" },
   { name: "ショートカット", url: "shortcuts://", symbol: "square.stack.3d.up.fill", color: "#5B5BD6" },
 ]
-const DEFAULT_COUNT = 8
+const OLD_DEFAULT_COUNT = 8 // 1 列だった版で最初に入っていた数
 
-export function loadApps(): App[] {
-  const saved = G.Storage.get(APPS_KEY)
-  return Array.isArray(saved) ? saved : PRESETS.slice(0, DEFAULT_COUNT)
+const DEFAULT_GROUPS: { name: string; symbol: string; apps: string[] }[] = [
+  { name: "SNS", symbol: "bubble.left.and.bubble.right.fill", apps: ["LINE", "X", "Instagram"] },
+  { name: "見る", symbol: "play.fill", apps: ["YouTube", "写真", "Spotify", "ミュージック"] },
+  { name: "作業", symbol: "wrench.and.screwdriver.fill", apps: ["Notion", "Claude", "GitHub", "メモ", "ショートカット"] },
+  { name: "連絡", symbol: "envelope.fill", apps: ["メッセージ", "メール", "Gmail", "カレンダー"] },
+  { name: "調べる", symbol: "magnifyingglass", apps: ["Chrome", "Google マップ", "マップ"] },
+]
+
+export function loadGroups(): Group[] {
+  const saved = G.Storage.get(GROUPS_KEY)
+  if (Array.isArray(saved) && saved.length) return saved
+  // 1 列だった版で外したアプリは入れず、自分で足したアプリは「その他」に入れる
+  const old: App[] | null = G.Storage.get(APPS_KEY)
+  const had = Array.isArray(old) ? old : null
+  const removed = (p: App) =>
+    !!had && PRESETS.indexOf(p) < OLD_DEFAULT_COUNT && !had.some((a) => a.name === p.name)
+  const groups: Group[] = DEFAULT_GROUPS.map((g) => ({
+    ...g,
+    apps: PRESETS.filter((p) => g.apps.includes(p.name) && !removed(p)).map(
+      (p) => had?.find((a) => a.name === p.name) ?? p,
+    ),
+  }))
+  const own = (had ?? []).filter((a) => !PRESETS.some((p) => p.name === a.name))
+  if (own.length) groups.push({ name: "その他", symbol: "star.fill", apps: own })
+  return groups
 }
 
-export function saveApps(apps: App[]) {
-  G.Storage.set(APPS_KEY, apps)
+export function saveGroups(groups: Group[]) {
+  G.Storage.set(GROUPS_KEY, groups)
 }
 
 export function loadSide(): Side {
@@ -59,19 +89,21 @@ export function saveSide(side: Side) {
 
 // まだアイコンの URL がないアプリの分を、App Store からまとめて取る。
 // 変化がなければ null を返す
-export async function fetchIcons(apps: App[]): Promise<App[] | null> {
-  const ids = apps.filter((a) => a.storeId && !a.icon).map((a) => a.storeId)
+export async function fetchIcons(groups: Group[]): Promise<Group[] | null> {
+  const ids = groups.flatMap((g) => g.apps).filter((a) => a.storeId && !a.icon).map((a) => a.storeId)
   if (!ids.length) return null
   const res = await fetch(`https://itunes.apple.com/lookup?id=${ids.join(",")}&country=jp`)
   if (!res.ok) return null
   const results: any[] = (await res.json()).results ?? []
   let changed = false
-  const next = apps.map((a) => {
+  const fill = (a: App): App => {
     const hit = a.icon ? null : results.find((r) => r.trackId === a.storeId)
-    if (!hit?.artworkUrl512 && !hit?.artworkUrl100) return a
+    const icon = hit?.artworkUrl512 ?? hit?.artworkUrl100
+    if (!icon) return a
     changed = true
-    return { ...a, icon: hit.artworkUrl512 ?? hit.artworkUrl100 }
-  })
+    return { ...a, icon }
+  }
+  const next = groups.map((g) => ({ ...g, apps: g.apps.map(fill) }))
   return changed ? next : null
 }
 

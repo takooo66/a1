@@ -1,29 +1,48 @@
 // サイドランチャー — Scripting (iOS) 用
-// 実行すると、よく使うアプリのアイコンが画面の横から順番に出てきて、タップするとそのアプリが開く。
+// 実行すると、丸いホイールが画面の横から転がって出てくる。分類を選ぶとホイールが回り、
+// 外側にアプリの丸が扇形に飛び出す。タップするとそのアプリが開く。
 // ショートカットの「URL を開く」で scripting://run_single/SideLauncher を開いて使う
 
 import * as S from "scripting"
-import { App, PRESETS, Side, fetchIcons, loadApps, loadSide, saveApps, saveSide, searchStore } from "./apps"
+import { App, Group, PRESETS, Side, fetchIcons, loadGroups, loadSide, saveGroups, saveSide, searchStore } from "./apps"
 
 const {
-  Button, HStack, Image, List, Navigation, NavigationStack, RoundedRectangle, Script, ScrollView,
+  Button, Circle, HStack, Image, List, Navigation, NavigationStack, RoundedRectangle, Script,
   Section, Spacer, Text, TextField, VStack, ZStack, Rectangle, useEffect, useState,
 } = S as any
 const G: any = globalThis
 const Animation: any = (S as any).Animation ?? G.Animation
 
-const ICON = 60
-const PANEL = 104
-const HIDDEN = PANEL + 40 // 隠れているときに画面の外へずらす量
+// ---- 見た目の調整 ----
 
-// 出てくるときの動き。1 つずつ少し遅らせる
-function slide(open: boolean, index: number): any {
+const WHEEL = 290 // ホイールの直径
+const HUB = 112 // 中央の丸の直径
+const RING = 101 // 中心から分類の記号までの距離
+const PICK = 56 // 選択中の青い丸の直径
+const FAN = 187 // 中心からアプリの丸までの距離
+const APP = 60 // アプリの丸の直径
+const FAN_STEP = 21 // アプリの丸の間隔（度）
+const EDGE = 64 // 画面の端からホイールの中心までの距離
+const ROLL = 220 // 出てくるときに転がる角度
+
+const C = {
+  back: "#17181C", wheel: "#3A3D45", rim: "#4A4E58", hub: "#5C606C", hubRim: "#8A8F92",
+  pick: "#5082AE", mark: "#E3E7F3",
+}
+
+function spring(duration: number, bounce: number, value: any, delay = 0): any {
   try {
-    const a = Animation.spring({ duration: 0.4, bounce: 0.25 })
-    return { animation: index ? a.delay(index * 0.035) : a, value: open }
+    const a = Animation.spring({ duration, bounce })
+    return { animation: delay ? a.delay(delay) : a, value }
   } catch {
     return undefined // 動きが使えない版では、そのまま表示する
   }
+}
+
+// 中心から angle 度・距離 r の位置（0 度が右、時計回り）
+function polar(angle: number, r: number) {
+  const t = (angle * Math.PI) / 180
+  return { x: r * Math.cos(t), y: r * Math.sin(t) }
 }
 
 async function openApp(app: App) {
@@ -72,47 +91,119 @@ function AppIcon({ app, size }: { app: App; size: number }) {
   )
 }
 
-// ---- 横から出るパネル ----
+// ---- ホイール ----
 
-function Panel({ apps, side, open, onEdit }: { apps: App[]; side: Side; open: boolean; onEdit: () => void }) {
-  const away = side === "right" ? HIDDEN : -HIDDEN
-  const x = open ? 0 : away
+function Disc({ size, color }: { size: number; color: string }) {
+  return <Circle fill={color} frame={{ width: size, height: size }} />
+}
+
+function FanApp({ app, angle, out, index }: { app: App; angle: number; out: boolean; index: number }) {
   return (
-    <VStack
-      spacing={10}
-      padding={{ vertical: 14 }}
-      frame={{ width: PANEL }}
-      background={<RoundedRectangle cornerRadius={30} fill="#26262B" />}
-      offset={{ x, y: 0 }}
-      animation={slide(open, 0)}
+    <ZStack
+      frame={{ width: APP, height: APP }}
+      scaleEffect={out ? 1 : 0.2}
+      opacity={out ? 1 : 0}
+      offset={polar(angle, out ? FAN : RING)}
+      animation={spring(0.42, 0.4, out, out ? index * 0.04 : 0)}
     >
-      <ScrollView scrollIndicator="hidden">
-        <VStack spacing={14} frame={{ width: PANEL }}>
-          {apps.map((app, i) => (
-            <Button key={`${app.name}-${i}`} buttonStyle="plain" action={() => openApp(app)}>
-              <VStack spacing={4} offset={{ x, y: 0 }} animation={slide(open, i + 1)}>
-                <AppIcon app={app} size={ICON} />
-                <Text font="caption2" lineLimit={1} foregroundStyle="white" frame={{ width: PANEL - 12 }}>
-                  {app.name}
-                </Text>
-              </VStack>
-            </Button>
-          ))}
-        </VStack>
-      </ScrollView>
-      <Button buttonStyle="plain" action={onEdit}>
-        <Image systemName="gearshape.fill" font={20} foregroundStyle="gray" frame={{ width: 44, height: 36 }} />
+      <Button buttonStyle="plain" action={() => openApp(app)}>
+        <ZStack frame={{ width: APP, height: APP }}>
+          <Disc size={APP} color={C.rim} />
+          <ZStack frame={{ width: APP - 5, height: APP - 5 }} clipShape="circle">
+            <AppIcon app={app} size={APP - 5} />
+          </ZStack>
+        </ZStack>
       </Button>
-    </VStack>
+    </ZStack>
+  )
+}
+
+function Wheel(props: {
+  groups: Group[]; side: Side; open: boolean; slot: number; shown: number; fan: boolean
+  onSlot: (slot: number) => void; onEdit: () => void
+}) {
+  const { groups, side, open, slot, shown, fan, onSlot, onEdit } = props
+  const n = groups.length
+  // 分類が少なくても輪が埋まるように、8 個以上になるまでくり返し並べる
+  const slots = n * Math.ceil(8 / n)
+  const step = 360 / slots
+  const front = side === "right" ? 180 : 0 // 画面の内側の向き。選んだ分類がここに来る
+  const dir = side === "right" ? 1 : -1
+  const turn = -slot * step - (open ? 0 : ROLL * dir)
+  const rolling = spring(0.7, 0.22, turn)
+  const picked = ((slot % slots) + slots) % slots
+  const apps = groups[shown]?.apps ?? []
+
+  return (
+    <ZStack
+      frame={{ width: WHEEL, height: WHEEL }}
+      offset={{ x: dir * (open ? WHEEL / 2 - EDGE : WHEEL + 20), y: 0 }}
+      animation={spring(0.7, 0.22, open)}
+    >
+      {apps.map((app, i) => (
+        <FanApp
+          key={`fan-${i}`}
+          app={app}
+          index={i}
+          out={fan}
+          // どちら側でも上から順に並べる
+          angle={front + dir * ((apps.length - 1) / 2 - i) * FAN_STEP}
+        />
+      ))}
+      <ZStack frame={{ width: WHEEL, height: WHEEL }} onTapGesture={() => {}}>
+        <Disc size={WHEEL} color={C.rim} />
+        <Disc size={WHEEL - 3} color={C.wheel} />
+      </ZStack>
+      <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={turn} animation={rolling}>
+        {Array.from({ length: slots }, (_, k) => (
+          <ZStack
+            key={`slot-${k}`}
+            frame={{ width: PICK, height: PICK }}
+            offset={polar(front + k * step, RING)}
+          >
+            <Button
+              buttonStyle="plain"
+              action={() => {
+                // 近い方へ回す
+                let d = (((k - picked) % slots) + slots) % slots
+                if (d > slots / 2) d -= slots
+                onSlot(slot + d)
+              }}
+            >
+              <ZStack frame={{ width: PICK, height: PICK }} rotationEffect={-turn} animation={rolling}>
+                <Disc size={PICK} color={k === picked ? "#FFFFFF" : C.wheel} />
+                <Disc size={PICK - 3} color={k === picked ? C.pick : C.wheel} />
+                <Image systemName={groups[k % n].symbol} font={24} foregroundStyle={C.mark} />
+              </ZStack>
+            </Button>
+          </ZStack>
+        ))}
+      </ZStack>
+      <Button buttonStyle="plain" action={onEdit}>
+        <ZStack frame={{ width: HUB, height: HUB }}>
+          <Disc size={HUB} color={C.hubRim} />
+          <Disc size={HUB - 5} color={C.hub} />
+          <VStack spacing={5}>
+            <Text font={18} fontWeight="bold" lineLimit={1} foregroundStyle="white" frame={{ width: HUB - 20 }}>
+              {groups[((slot % n) + n) % n].name}
+            </Text>
+            <Image systemName="gearshape.fill" font={12} foregroundStyle={C.mark} />
+          </VStack>
+        </ZStack>
+      </Button>
+    </ZStack>
   )
 }
 
 // ---- 設定 ----
 
 function Editor(props: {
-  apps: App[]; side: Side; onApps: (a: App[]) => void; onSide: (s: Side) => void; onDone: () => void
+  groups: Group[]; first: number; side: Side; onGroups: (g: Group[]) => void; onSide: (s: Side) => void; onDone: () => void
 }) {
-  const { apps, side, onApps, onSide, onDone } = props
+  const { groups, first, side, onGroups, onSide, onDone } = props
+  const [at, setAt] = useState(first)
+  const apps = groups[at].apps
+  const onApps = (next: App[]) => onGroups(groups.map((g, i) => (i === at ? { ...g, apps: next } : g)))
   const [term, setTerm] = useState("")
   const [found, setFound] = useState([] as App[])
   const [note, setNote] = useState("")
@@ -181,7 +272,12 @@ function Editor(props: {
             action={() => onSide(side === "right" ? "left" : "right")}
           />
         </Section>
-        <Section header={<Text>表示するアプリ（タップで並べ替え・外す）</Text>}>
+        <Section header={<Text>変更する分類</Text>}>
+          {groups.map((g, i) => (
+            <Button key={`g-${i}`} title={`${i === at ? "● " : ""}${g.name}（${g.apps.length}）`} action={() => setAt(i)} />
+          ))}
+        </Section>
+        <Section header={<Text>{`「${groups[at].name}」のアプリ（6 個までが見やすい・タップで並べ替え）`}</Text>}>
           {apps.map((a, i) => row(a, "ellipsis", () => edit(i)))}
         </Section>
         <Section header={<Text>App Store から探して追加</Text>}>
@@ -201,10 +297,15 @@ function Editor(props: {
 // ---- 全体 ----
 
 function Main() {
-  const [apps, setApps] = useState(loadApps())
+  const [groups, setGroups] = useState(loadGroups())
   const [side, setSide] = useState(loadSide())
   const [open, setOpen] = useState(false)
+  const [slot, setSlot] = useState(0) // 正面に来ている位置。回した分だけ増減し続ける
+  const [shown, setShown] = useState(0) // 扇形に出しているのがどの分類か
+  const [fan, setFan] = useState(false)
   const [editing, setEditing] = useState(false)
+  const n = groups.length
+  const current = ((slot % n) + n) % n
 
   useEffect(() => {
     // 画面が出てから動かす
@@ -213,41 +314,66 @@ function Main() {
   }, [])
 
   useEffect(() => {
+    if (!open || editing) return
+    // 前のアプリが引っ込んでから中身を入れ替え、広げる
+    const a = setTimeout(() => setShown(current), 180)
+    const b = setTimeout(() => setFan(true), 230)
+    return () => { clearTimeout(a); clearTimeout(b) }
+  }, [open, slot, editing])
+
+  useEffect(() => {
     let stale = false
-    fetchIcons(apps)
+    fetchIcons(groups)
       .then((next) => {
         if (!next || stale) return
-        saveApps(next)
-        setApps(next)
+        saveGroups(next)
+        setGroups(next)
       })
       .catch(() => {}) // 通信できないときは記号のアイコンのまま使う
     return () => { stale = true }
-  }, [apps])
+  }, [groups])
+
+  const select = (next: number) => {
+    if (next === slot) return
+    try { G.HapticFeedback?.lightImpact?.() } catch {}
+    setFan(false)
+    setSlot(next)
+  }
 
   const close = () => {
+    setFan(false)
     setOpen(false)
-    setTimeout(() => Navigation.dismiss(), 250)
+    setTimeout(() => Navigation.dismiss(), 350)
   }
 
   if (editing) {
     return (
       <Editor
-        apps={apps}
+        groups={groups}
+        first={current}
         side={side}
-        onApps={(a) => { saveApps(a); setApps(a) }}
+        onGroups={(g) => { saveGroups(g); setGroups(g) }}
         onSide={(s) => { saveSide(s); setSide(s) }}
         onDone={() => setEditing(false)}
       />
     )
   }
 
-  const panel = <Panel apps={apps} side={side} open={open} onEdit={() => setEditing(true)} />
   return (
     <ZStack>
-      <Rectangle fill="#0E0E11" ignoresSafeArea onTapGesture={close} />
-      <HStack padding={{ horizontal: 8, vertical: 24 }}>
+      <Rectangle fill={C.back} ignoresSafeArea onTapGesture={close} />
+      <HStack>
         {side === "right" ? <Spacer /> : null}
-        {panel}
+        <Wheel
+          groups={groups}
+          side={side}
+          open={open}
+          slot={slot}
+          shown={shown}
+          fan={fan}
+          onSlot={select}
+          onEdit={() => { setFan(false); setEditing(true) }}
+        />
         {side === "left" ? <Spacer /> : null}
       </HStack>
     </ZStack>
