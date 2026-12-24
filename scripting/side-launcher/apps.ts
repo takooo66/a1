@@ -1,5 +1,7 @@
 // ランチャーに出すアプリの一覧と、アイコンの取得・保存
 
+import * as S from "scripting"
+
 const G: any = globalThis
 
 export type App = {
@@ -151,6 +153,46 @@ export function loadFont(): HubFont {
 
 export function saveFont(font: HubFont) {
   G.Storage.set(FONT_KEY, font)
+}
+
+// 分類が切り替わるときの振動。命令名は Scripting の版で違うかもしれないので、実際にあるものだけを使う
+const HAPTIC_KEY = "side_launcher_haptic"
+export const HAPTICS: { name: string; label: string }[] = [
+  { name: "mediumImpact", label: "ふつう" },
+  { name: "lightImpact", label: "軽い" },
+  { name: "heavyImpact", label: "強い" },
+  { name: "rigidImpact", label: "かたい" },
+  { name: "softImpact", label: "やわらかい" },
+  { name: "selection", label: "かすか" },
+  { name: "vibrate", label: "ブルッと長め" },
+]
+
+const hapticApi = (): any => G.HapticFeedback ?? (S as any).HapticFeedback
+
+export function availableHaptics() {
+  return HAPTICS.filter((h) => {
+    try { return typeof hapticApi()?.[h.name] === "function" } catch { return false }
+  })
+}
+
+// "" は振動なし
+export function loadHaptic(): string {
+  return G.Storage.get(HAPTIC_KEY) ?? availableHaptics()[0]?.name ?? ""
+}
+
+export function saveHaptic(name: string) {
+  G.Storage.set(HAPTIC_KEY, name)
+}
+
+// 失敗したら、その理由を返す
+export function playHaptic(name: string): string | null {
+  if (!name) return null
+  try {
+    hapticApi()[name]()
+    return null
+  } catch (e: any) {
+    return String(e?.message ?? e)
+  }
 }
 
 export type ThemeName = "silver" | "gold"

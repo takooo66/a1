@@ -4,7 +4,7 @@
 // 終わり方は signal.ts で、裏で待っている intent.tsx に伝える
 
 import * as S from "scripting"
-import { App, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, loadFont, loadGroups, loadHomeMode, loadSide, loadTheme, saveFont, saveGroups, saveHomeMode, saveSide, saveTheme, searchStore } from "./apps"
+import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore } from "./apps"
 import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke, thorns } from "./art"
 import { sendEnding } from "./signal"
 import { SKY } from "./sky"
@@ -470,6 +470,14 @@ function Editor(props: {
   const setGroup = (change: Partial<Group>) =>
     onGroups(groups.map((g, i) => (i === at ? { ...g, ...change } : g)))
 
+  const [haptic, setHaptic] = useState(loadHaptic())
+  const pickHaptic = async (name: string) => {
+    saveHaptic(name)
+    setHaptic(name)
+    const error = playHaptic(name)
+    if (error) await G.Dialog.alert({ title: "振動できませんでした", message: error })
+  }
+
   const pickFont = async () => {
     try {
       const name = await G.FontPicker.pickFont()
@@ -612,6 +620,16 @@ function Editor(props: {
           ))}
           <Button title="iPhone のフォントから選ぶ" action={pickFont} />
         </Section>
+        <Section header={<Text>回したときの振動（タップで試せます）</Text>}>
+          {availableHaptics().length === 0 ? <Text>この Scripting では、振動の機能が見つかりませんでした</Text> : null}
+          {[...availableHaptics(), { name: "", label: "なし" }].map((h) => (
+            <Button
+              key={`haptic-${h.name}`}
+              title={`${h.name === haptic ? "● " : ""}${h.label}`}
+              action={() => pickHaptic(h.name)}
+            />
+          ))}
+        </Section>
         <Section header={<Text>変更する分類</Text>}>
           {groups.map((g, i) => (
             <Button key={`g-${i}`} title={`${i === at ? "● " : ""}${g.name}（${g.apps.length}）`} action={() => setAt(i)} />
@@ -708,13 +726,7 @@ function Main() {
     return () => { stale = true }
   }, [groups])
 
-  const tick = () => {
-    try {
-      const h = G.HapticFeedback
-      if (h?.selection) h.selection()
-      else h?.lightImpact?.()
-    } catch {}
-  }
+  const tick = () => { playHaptic(loadHaptic()) }
 
   // なぞった指を離したときに、下にあったボタンや背景が反応しないようにする
   const justDragged = () => drag.current.active || Date.now() - drag.current.endedAt < 250
