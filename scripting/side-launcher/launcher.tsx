@@ -43,6 +43,8 @@ const ROLL = 220 // 出てくるときに転がる角度
 // なぞったときの動き。iPhone の標準スクロールに合わせている
 const GRAB = 10 // 指がこの長さ動いたら回し始める
 const GLIDE = 0.499 // 離したあとに進む長さ = 速さ × これ（UIScrollView の標準の減速率 0.998 から 0.998 / (1 - 0.998) / 1000）
+const MAGNET = 2.2 // 分類の位置に吸い付く強さ。1 で吸い付きなし、大きいほど強い
+const CATCH = 0.45 // 滑っていて、止まる分類まであとこれだけ（分類いくつ分か）になったら吸い寄せる
 const BEAT = 3000 // 星のまたたきと、輪がひとりでに回る間隔（ミリ秒）
 
 // 磨いた金属のようなグラデーション（左上から右下へ）
@@ -365,17 +367,17 @@ function NameText({ name, hubFont, width, color }: { name: string; hubFont: HubF
 
 function Wheel(props: {
   groups: Group[]; side: Side; hubFont: HubFont; open: boolean; slot: number; shown: number; fan: boolean
-  rest: number; dragging: boolean // なぞっている途中の、slot からの角度のずれ
+  rest: number; dragging: boolean; snap: boolean // なぞっている途中の、slot からの角度のずれ
   onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App) => void
 }) {
-  const { groups, side, hubFont, open, slot, shown, fan, rest, dragging, onSlot, onEdit, onOpen } = props
+  const { groups, side, hubFont, open, slot, shown, fan, rest, dragging, snap, onSlot, onEdit, onOpen } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
   const front = side === "right" ? 180 : 0 // 画面の内側の向き。選んだ分類がここに来る
   const dir = side === "right" ? 1 : -1
   const turn = -slot * step + rest - (open ? 0 : ROLL * dir)
-  const rolling = dragging ? spring(0.08, 0, turn) : spring(0.7, 0.22, turn)
+  const rolling = dragging ? spring(0.08, 0, turn) : snap ? spring(0.32, 0.35, turn) : spring(0.7, 0.22, turn)
   const picked = ((slot % slots) + slots) % slots
   const apps = groups[shown]?.apps ?? []
 
@@ -671,6 +673,7 @@ function Main() {
   const [editing, setEditing] = useState(false)
   const [rest, setRest] = useState(0)
   const [dragging, setDragging] = useState(false)
+  const [snap, setSnap] = useState(false) // 吸い付いて止まるときは、きびきび動かす
   const drag = useRef({
     active: false, base: 0, from: 0, pos: 0, near: 0, drawnAt: 0, endedAt: 0,
     timer: null as any, trail: [] as { at: number; y: number }[],
@@ -727,7 +730,10 @@ function Main() {
     g.pos = pos
     g.near = near
     setSlot(near)
-    setRest((near - pos) * (360 / slotsFor(n)))
+    // 分類の近くでは動きにくく、間は一気に抜けるようにずらして見せる
+    const off = pos - near
+    const pulled = Math.sign(off) * 0.5 * Math.pow(Math.abs(off) * 2, MAGNET)
+    setRest(-pulled * (360 / slotsFor(n)))
   }
 
   // 一番近い分類にぴったり合わせて、アプリを出す
@@ -736,7 +742,9 @@ function Main() {
     clearTimeout(g.timer)
     g.timer = null
     turnTo(Math.round(g.pos))
+    setSnap(true)
     setDragging(false)
+    try { G.HapticFeedback?.lightImpact?.() } catch {} // カチッとはまる手応え
   }
 
   // すべっている途中のタップは、標準のスクロールと同じく「止める」だけにする
@@ -798,7 +806,7 @@ function Main() {
     const began = Date.now()
     const frame = () => {
       const left = far * Math.exp(-(Date.now() - began) / 1000 / tau)
-      if (Math.abs(left) < 0.12) {
+      if (Math.abs(left) < CATCH) {
         g.pos = goal
         settle()
         return
@@ -816,6 +824,7 @@ function Main() {
   const select = (next: number) => {
     if (justDragged() || caught() || next === slot) return
     tick()
+    setSnap(false)
     setFan(false)
     setSlot(next)
   }
@@ -871,6 +880,7 @@ function Main() {
           fan={fan}
           rest={rest}
           dragging={dragging}
+          snap={snap}
           onSlot={select}
           onOpen={(app: App) => { if (!justDragged()) openApp(app) }}
           onEdit={() => {
