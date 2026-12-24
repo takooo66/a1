@@ -88,13 +88,20 @@ export function saveSide(side: Side) {
   G.Storage.set(SIDE_KEY, side)
 }
 
-// 何もない所をタップしたときに、ホーム画面へ戻るか
-export function loadGoHome(): boolean {
-  return G.Storage.get(HOME_KEY) !== false
+// 何もない所をタップしたときの動き
+//   result: 「home」という結果を返して閉じる。呼び出したショートカットがホーム画面に戻す
+//   url: GoHome というショートカットを開いて戻る（ショートカットの画面が一瞬見える）
+//   none: 閉じるだけ
+export type HomeMode = "result" | "url" | "none"
+
+export function loadHomeMode(): HomeMode {
+  const v = G.Storage.get(HOME_KEY)
+  if (v === false) return "none" // 前の版の「閉じるだけ」
+  return v === "url" || v === "none" ? v : "result"
 }
 
-export function saveGoHome(on: boolean) {
-  G.Storage.set(HOME_KEY, on)
+export function saveHomeMode(mode: HomeMode) {
+  G.Storage.set(HOME_KEY, mode)
 }
 
 // まだアイコンの URL がないアプリの分を、App Store からまとめて取る。

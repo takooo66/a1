@@ -1,4 +1,4 @@
-// 金の線の図形（座標の計算だけ。描くのは index.tsx）
+// 金の線の図形（座標の計算だけ。描くのは launcher.tsx）
 // どの関数も (0,0)〜(size,size) の中に描き、中心は size / 2
 
 export type Cmd =
