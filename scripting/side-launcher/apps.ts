@@ -38,6 +38,7 @@ export const PRESETS: App[] = [
   { name: "Spotify", url: "spotify://", storeId: 324684580 },
   { name: "Google マップ", url: "comgooglemaps://", storeId: 585027354 },
   { name: "Google ドライブ", url: "googledrive://", storeId: 507874739 },
+  { name: "Google カレンダー", url: "googlecalendar://", storeId: 909319292 },
   { name: "Gmail", url: "googlegmail://", storeId: 422689480 },
   { name: "Chrome", url: "googlechrome://", storeId: 535886823 },
   { name: "マップ", url: "maps://", symbol: "map.fill", color: "#3FA65A" },
