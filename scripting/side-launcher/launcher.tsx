@@ -254,7 +254,7 @@ function Sky({ onTap }: { onTap: () => void }) {
 
 // ---- ホーム画面のスクリーンショット ----
 
-function HomeBack({ image, dim, blur, onTap }: { image: any; dim: number; blur: number; onTap: () => void }) {
+function HomeBack({ image, dim, blur, shade, onTap }: { image: any; dim: number; blur: number; shade: boolean; onTap: () => void }) {
   return (
     <ZStack>
       <Rectangle fill={C.back} ignoresSafeArea />
@@ -262,21 +262,23 @@ function HomeBack({ image, dim, blur, onTap }: { image: any; dim: number; blur: 
       {/* ぼかすと端が薄くなるので、下に元の画像を残しておく */}
       {blur ? <Image image={image} resizable blur={blur} ignoresSafeArea /> : null}
       {/* 写っている古い時計や電池を隠す。上には本物が表示される */}
-      <VStack spacing={0} ignoresSafeArea>
-        <Rectangle
-          fill={{
-            gradient: [
-              { color: "rgba(5, 6, 9, 1)", location: 0 },
-              { color: "rgba(5, 6, 9, 1)", location: 0.72 },
-              { color: "rgba(5, 6, 9, 0)", location: 1 },
-            ],
-            startPoint: { x: 0.5, y: 0 },
-            endPoint: { x: 0.5, y: 1 },
-          }}
-          frame={{ height: 78 }}
-        />
-        <Spacer />
-      </VStack>
+      {shade ? (
+        <VStack spacing={0} ignoresSafeArea>
+          <Rectangle
+            fill={{
+              gradient: [
+                { color: "rgba(5, 6, 9, 1)", location: 0 },
+                { color: "rgba(5, 6, 9, 1)", location: 0.72 },
+                { color: "rgba(5, 6, 9, 0)", location: 1 },
+              ],
+              startPoint: { x: 0.5, y: 0 },
+              endPoint: { x: 0.5, y: 1 },
+            }}
+            frame={{ height: 78 }}
+          />
+          <Spacer />
+        </VStack>
+      ) : null}
       <Rectangle fill={`rgba(4, 5, 9, ${dim})`} ignoresSafeArea onTapGesture={onTap} />
     </ZStack>
   )
@@ -285,7 +287,7 @@ function HomeBack({ image, dim, blur, onTap }: { image: any; dim: number; blur: 
 function Background({ backdrop, onTap }: { backdrop: Backdrop; onTap: () => void }) {
   const image = backdrop.mode === "home" ? homeImage() : null
   if (!image) return <Sky onTap={onTap} />
-  return <HomeBack image={image} dim={backdrop.dim} blur={backdrop.blur} onTap={onTap} />
+  return <HomeBack image={image} dim={backdrop.dim} blur={backdrop.blur} shade={backdrop.shade} onTap={onTap} />
 }
 
 // ---- ホイール ----
@@ -667,6 +669,12 @@ function Editor(props: {
           {homeImage() ? <Button title="スクリーンショットを選び直す" action={chooseHome} /> : null}
           {homeOn ? <Button title={`暗さ：${dim.label}（タップで変更）`} action={() => onBackdrop({ ...backdrop, dim: dim.next })} /> : null}
           {homeOn ? <Button title={`ぼかし：${blur.label}（タップで変更）`} action={() => onBackdrop({ ...backdrop, blur: blur.next })} /> : null}
+          {homeOn ? (
+            <Button
+              title={`上を暗くして古い時計を隠す：${backdrop.shade ? "する" : "しない"}（タップで変更）`}
+              action={() => onBackdrop({ ...backdrop, shade: !backdrop.shade })}
+            />
+          ) : null}
         </Section>
         <Section header={<Text>中央の文字のフォント</Text>}>
           {[...FONTS, ...(FONTS.some((f) => f.label === hubFont.label) ? [] : [hubFont])].map((f) => (
