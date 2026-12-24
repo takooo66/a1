@@ -5,30 +5,33 @@
 
 import * as S from "scripting"
 import { App, Group, PRESETS, Side, fetchIcons, loadGroups, loadSide, saveGroups, saveSide, searchStore } from "./apps"
+import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke } from "./art"
+import { SKY } from "./sky"
 
 const {
-  Button, Circle, HStack, Image, List, Navigation, NavigationStack, RoundedRectangle, Script,
+  Button, Circle, HStack, Image, List, Navigation, NavigationStack, PathShape, RoundedRectangle, Script,
   Section, Spacer, Text, TextField, VStack, ZStack, Rectangle, useEffect, useState,
 } = S as any
 const G: any = globalThis
 const Animation: any = (S as any).Animation ?? G.Animation
+const Path2D: any = (S as any).Path2D ?? G.Path2D
 
 // ---- 見た目の調整 ----
 
 const WHEEL = 290 // ホイールの直径
-const HUB = 112 // 中央の丸の直径
-const RING = 101 // 中心から分類の記号までの距離
-const PICK = 56 // 選択中の青い丸の直径
-const FAN = 187 // 中心からアプリの丸までの距離
-const APP = 60 // アプリの丸の直径
-const FAN_STEP = 21 // アプリの丸の間隔（度）
-const EDGE = 64 // 画面の端からホイールの中心までの距離
+const HUB = 104 // 中央の丸の直径
+const RING = 100 // 中心から分類の記号までの距離
+const PICK = 56 // 分類の記号を押せる範囲
+const FAN = 201 // 中心からアプリの丸までの距離
+const APP = 62 // アプリの輪の直径
+const ICON = 48 // その中のアイコンの直径
+const FAN_STEP = 19.5 // アプリの丸の間隔（度）
+const EDGE = 66 // 画面の端からホイールの中心までの距離
 const ROLL = 220 // 出てくるときに転がる角度
+const BEAT = 3000 // 星のまたたきと、輪がひとりでに回る間隔（ミリ秒）
 
-const C = {
-  back: "#17181C", wheel: "#3A3D45", rim: "#4A4E58", hub: "#5C606C", hubRim: "#8A8F92",
-  pick: "#5082AE", mark: "#E3E7F3",
-}
+const gold = (a: number) => `rgba(224, 184, 98, ${a})`
+const C = { back: "#090A0F", disc: "rgba(7, 9, 18, 0.7)", hub: "rgba(9, 11, 22, 0.94)", bright: "#F5E6B8" }
 
 function spring(duration: number, bounce: number, value: any, delay = 0): any {
   try {
@@ -91,29 +94,195 @@ function AppIcon({ app, size }: { app: App; size: number }) {
   )
 }
 
+// ---- 金の線 ----
+
+function toPath(cmds: Cmd[]): any {
+  const p = new Path2D()
+  for (const c of cmds) {
+    if (c.t === "M") p.move({ x: c.x, y: c.y })
+    else if (c.t === "L") p.addLine({ x: c.x, y: c.y })
+    else if (c.t === "A") p.addRelativeArc({ center: { x: c.cx, y: c.cy }, radius: c.r, startAngle: c.a0, delta: c.da })
+    else if (c.t === "Z") p.closeSubpath()
+    else p.addEllipse({ x: c.cx - c.r, y: c.cy - c.r, width: c.r * 2, height: c.r * 2 })
+  }
+  return p
+}
+
+// 同じ図形のパスは 1 回だけ作る
+const paths = new Map<Cmd[], any>()
+function pathOf(cmds: Cmd[]): any {
+  if (!paths.has(cmds)) paths.set(cmds, toPath(cmds))
+  return paths.get(cmds)
+}
+
+function stroke(color: string, lineWidth: number) {
+  return { shapeStyle: color, strokeStyle: { lineWidth, lineCap: "round", lineJoin: "miter" } }
+}
+
+function Lines({ art, color, width = 0.9, glow = false }: { art: Art; color: string; width?: number; glow?: boolean }) {
+  const f = { width: art.size, height: art.size }
+  return (
+    <ZStack frame={f}>
+      {glow ? <PathShape path={pathOf(art.line)} stroke={stroke(gold(0.1), 8)} frame={f} /> : null}
+      {glow ? <PathShape path={pathOf(art.line)} stroke={stroke(gold(0.2), 4)} frame={f} /> : null}
+      {art.line.length ? <PathShape path={pathOf(art.line)} stroke={stroke(color, width)} frame={f} /> : null}
+      {art.dot.length ? <PathShape path={pathOf(art.dot)} fill={color} frame={f} /> : null}
+    </ZStack>
+  )
+}
+
+const ART = {
+  outer: outerRing(WHEEL),
+  bold: boldArcs(WHEEL),
+  geometry: geometry(WHEEL),
+  hub: hubRing(HUB + 26),
+  emblem: emblem(HUB),
+  pick: pickRing(PICK + 12),
+  app: appRing(APP),
+  orbits: orbits(620),
+  spoke: spoke(FAN * 2, WHEEL / 2 + 3, FAN - APP / 2),
+}
+const iconRings = new Map<number, Art>()
+function iconRingOf(slots: number): Art {
+  if (!iconRings.has(slots)) iconRings.set(slots, iconRing(WHEEL, RING, slots, 17.5))
+  return iconRings.get(slots)!
+}
+
+// BEAT ごとに 1 ずつ増える数
+function useBeat(): number {
+  const [beat, setBeat] = useState(0)
+  useEffect(() => {
+    const t = setTimeout(() => setBeat(beat + 1), beat ? BEAT : 900)
+    return () => clearTimeout(t)
+  }, [beat])
+  return beat
+}
+
+// ---- 星空 ----
+
+const STAR_BOX = { width: 390, height: 800 }
+const CROSSES = crosses(390, 800, 78)
+const STARS = [sparkles(390, 800, 71, 16), sparkles(390, 800, 902, 16), sparkles(390, 800, 4406, 16)]
+let skyImage: any
+function sky(): any {
+  if (skyImage === undefined) {
+    try { skyImage = G.UIImage.fromBase64String(SKY) ?? null } catch { skyImage = null }
+  }
+  return skyImage
+}
+
+function Sky({ onTap }: { onTap: () => void }) {
+  const beat = useBeat()
+  const image = sky()
+  return (
+    <ZStack>
+      <Rectangle fill={C.back} ignoresSafeArea onTapGesture={onTap} />
+      {image ? <Image image={image} resizable ignoresSafeArea onTapGesture={onTap} /> : null}
+      <PathShape path={pathOf(CROSSES)} stroke={stroke("rgba(111, 136, 181, 0.32)", 0.7)} frame={STAR_BOX} />
+      {STARS.map((s, i) => {
+        const o = [0.95, 0.3, 0.6][(beat + i) % 3]
+        return (
+          <PathShape
+            key={`star-${i}`}
+            path={pathOf(s)}
+            fill={C.bright}
+            frame={STAR_BOX}
+            opacity={o}
+            animation={spring(2.6, 0, o)}
+          />
+        )
+      })}
+    </ZStack>
+  )
+}
+
 // ---- ホイール ----
 
 function Disc({ size, color }: { size: number; color: string }) {
   return <Circle fill={color} frame={{ width: size, height: size }} />
 }
 
-function FanApp({ app, angle, out, index }: { app: App; angle: number; out: boolean; index: number }) {
+// 回る輪。ホイールの回転に rate を掛けて回り、何もしなくても beat ごとに少しずつ進む
+function Turning({ art, color, width, turn, rate, drift, beat }: {
+  art: Art; color: string; width?: number; turn: number; rate: number; drift: number; beat: number
+}) {
+  const angle = turn * rate + beat * drift
   return (
     <ZStack
-      frame={{ width: APP, height: APP }}
-      scaleEffect={out ? 1 : 0.2}
-      opacity={out ? 1 : 0}
-      offset={polar(angle, out ? FAN : RING)}
-      animation={spring(0.42, 0.4, out, out ? index * 0.04 : 0)}
+      frame={{ width: art.size, height: art.size }}
+      rotationEffect={angle}
+      animation={spring(1.6, 0.12, angle)}
     >
-      <Button buttonStyle="plain" action={() => openApp(app)}>
-        <ZStack frame={{ width: APP, height: APP }}>
-          <Disc size={APP} color={C.rim} />
-          <ZStack frame={{ width: APP - 5, height: APP - 5 }} clipShape="circle">
-            <AppIcon app={app} size={APP - 5} />
-          </ZStack>
+      <Lines art={art} color={color} width={width} />
+    </ZStack>
+  )
+}
+
+function Rings({ turn }: { turn: number }) {
+  const beat = useBeat()
+  return (
+    <ZStack frame={{ width: WHEEL, height: WHEEL }}>
+      <Turning art={ART.orbits} color={gold(0.28)} turn={turn} rate={0.15} drift={2} beat={beat} />
+      <ZStack frame={{ width: WHEEL, height: WHEEL }} onTapGesture={() => {}}>
+        <Disc size={WHEEL} color={C.disc} />
+      </ZStack>
+      <Turning art={ART.geometry} color={gold(0.2)} turn={turn} rate={0.5} drift={-3} beat={beat} />
+      <Turning art={ART.outer} color={gold(0.85)} turn={turn} rate={-0.6} drift={5} beat={beat} />
+      <Turning art={ART.bold} color={gold(0.95)} width={3} turn={turn} rate={0.8} drift={-6} beat={beat} />
+      <Turning art={ART.hub} color={gold(0.75)} turn={turn} rate={-1} drift={-8} beat={beat} />
+    </ZStack>
+  )
+}
+
+function Glyph({ symbol, on }: { symbol: string; on: boolean }) {
+  const color = on ? C.bright : gold(0.78)
+  const art = GLYPHS[symbol]
+  if (!art) return <Image systemName={symbol} font={22} foregroundStyle={color} />
+  return <Lines art={art} color={color} width={on ? 1.4 : 1} glow={on} />
+}
+
+// 金の単色で描いたアプリの記号。用意がないアプリは本物のアイコンを丸く切り抜く
+function GoldIcon({ app }: { app: App }) {
+  const art = APP_GLYPHS[app.url]
+  if (art) return <Lines art={art} color={gold(1)} width={1.5} />
+  if (app.symbol) return <Image systemName={app.symbol} font={23} foregroundStyle={gold(1)} />
+  if (!app.icon) return <Text font={22} fontWeight="light" foregroundStyle={gold(1)}>{app.name.slice(0, 1)}</Text>
+  return (
+    <ZStack frame={{ width: ICON, height: ICON }} clipShape="circle" opacity={0.9}>
+      <AppIcon app={app} size={ICON} />
+    </ZStack>
+  )
+}
+
+function FanApp({ app, angle, out, index }: { app: App; angle: number; out: boolean; index: number }) {
+  const delay = out ? index * 0.05 : 0
+  return (
+    <ZStack frame={{ width: APP, height: APP }}>
+      <ZStack frame={{ width: FAN * 2, height: FAN * 2 }} rotationEffect={angle}>
+        <ZStack
+          frame={{ width: FAN * 2, height: FAN * 2 }}
+          scaleEffect={out ? 1 : 0.8}
+          opacity={out ? 1 : 0}
+          animation={spring(0.35, 0, out, delay)}
+        >
+          <Lines art={ART.spoke} color={gold(0.9)} />
         </ZStack>
-      </Button>
+      </ZStack>
+      <ZStack
+        frame={{ width: APP, height: APP }}
+        scaleEffect={out ? 1 : 0.2}
+        opacity={out ? 1 : 0}
+        offset={polar(angle, out ? FAN : RING)}
+        animation={spring(0.42, 0.4, out, delay)}
+      >
+        <Button buttonStyle="plain" action={() => openApp(app)}>
+          <ZStack frame={{ width: APP, height: APP }}>
+            <Disc size={APP - 8} color={C.hub} />
+            <GoldIcon app={app} />
+            <Lines art={ART.app} color={gold(1)} width={1.1} />
+          </ZStack>
+        </Button>
+      </ZStack>
     </ZStack>
   )
 }
@@ -140,6 +309,7 @@ function Wheel(props: {
       offset={{ x: dir * (open ? WHEEL / 2 - EDGE : WHEEL + 20), y: 0 }}
       animation={spring(0.7, 0.22, open)}
     >
+      <Rings turn={turn} />
       {apps.map((app, i) => (
         <FanApp
           key={`fan-${i}`}
@@ -150,11 +320,19 @@ function Wheel(props: {
           angle={front + dir * ((apps.length - 1) / 2 - i) * FAN_STEP}
         />
       ))}
-      <ZStack frame={{ width: WHEEL, height: WHEEL }} onTapGesture={() => {}}>
-        <Disc size={WHEEL} color={C.rim} />
-        <Disc size={WHEEL - 3} color={C.wheel} />
+      <ZStack
+        frame={{ width: PICK, height: PICK }}
+        offset={polar(front, RING)}
+        scaleEffect={fan ? 1 : 0.75}
+        opacity={fan ? 1 : 0}
+        animation={spring(0.45, 0.35, fan)}
+      >
+        <Lines art={ART.pick} color={C.bright} width={1.2} glow />
       </ZStack>
       <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={turn} animation={rolling}>
+        <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front}>
+          <Lines art={iconRingOf(slots)} color={gold(0.55)} />
+        </ZStack>
         {Array.from({ length: slots }, (_, k) => (
           <ZStack
             key={`slot-${k}`}
@@ -171,9 +349,8 @@ function Wheel(props: {
               }}
             >
               <ZStack frame={{ width: PICK, height: PICK }} rotationEffect={-turn} animation={rolling}>
-                <Disc size={PICK} color={k === picked ? "#FFFFFF" : C.wheel} />
-                <Disc size={PICK - 3} color={k === picked ? C.pick : C.wheel} />
-                <Image systemName={groups[k % n].symbol} font={24} foregroundStyle={C.mark} />
+                <Disc size={PICK - 8} color="rgba(7, 9, 18, 0.5)" />
+                <Glyph symbol={groups[k % n].symbol} on={k === picked} />
               </ZStack>
             </Button>
           </ZStack>
@@ -181,14 +358,12 @@ function Wheel(props: {
       </ZStack>
       <Button buttonStyle="plain" action={onEdit}>
         <ZStack frame={{ width: HUB, height: HUB }}>
-          <Disc size={HUB} color={C.hubRim} />
-          <Disc size={HUB - 5} color={C.hub} />
-          <VStack spacing={5}>
-            <Text font={18} fontWeight="bold" lineLimit={1} foregroundStyle="white" frame={{ width: HUB - 20 }}>
-              {groups[((slot % n) + n) % n].name}
-            </Text>
-            <Image systemName="gearshape.fill" font={12} foregroundStyle={C.mark} />
-          </VStack>
+          <Disc size={HUB} color={C.hub} />
+          <Lines art={ART.emblem} color={gold(0.3)} />
+          <Text font={19} fontWeight="light" lineLimit={1} foregroundStyle={C.bright} frame={{ width: HUB - 16 }}>
+            {groups[((slot % n) + n) % n].name}
+          </Text>
+          <Image systemName="gearshape" font={10} foregroundStyle={gold(0.7)} offset={{ x: 0, y: 19 }} />
         </ZStack>
       </Button>
     </ZStack>
@@ -361,7 +536,7 @@ function Main() {
 
   return (
     <ZStack>
-      <Rectangle fill={C.back} ignoresSafeArea onTapGesture={close} />
+      <Sky onTap={close} />
       <HStack>
         {side === "right" ? <Spacer /> : null}
         <Wheel
