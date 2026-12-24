@@ -299,14 +299,24 @@ function FanApp({ app, angle, out, index }: { app: App; angle: number; out: bool
   )
 }
 
+// 分類が少なくても輪が埋まるように、くり返し並べる（6 個からはそのまま）
+function slotsFor(n: number): number {
+  return n >= 6 ? n : n * Math.ceil(8 / n)
+}
+
+// 中央の丸に収まる文字の大きさ
+function hubFont(name: string): number {
+  const w = [...name].reduce((sum, c) => sum + (c.charCodeAt(0) < 256 ? 0.62 : 1), 0)
+  return Math.max(9, Math.min(19, (HUB - 20) / Math.max(w, 1)))
+}
+
 function Wheel(props: {
   groups: Group[]; side: Side; open: boolean; slot: number; shown: number; fan: boolean
   onSlot: (slot: number) => void; onEdit: () => void
 }) {
   const { groups, side, open, slot, shown, fan, onSlot, onEdit } = props
   const n = groups.length
-  // 分類が少なくても輪が埋まるように、8 個以上になるまでくり返し並べる
-  const slots = n * Math.ceil(8 / n)
+  const slots = slotsFor(n)
   const step = 360 / slots
   const front = side === "right" ? 180 : 0 // 画面の内側の向き。選んだ分類がここに来る
   const dir = side === "right" ? 1 : -1
@@ -372,7 +382,7 @@ function Wheel(props: {
         <ZStack frame={{ width: HUB, height: HUB }}>
           <Disc size={HUB} color={C.hub} />
           <Lines art={ART.emblem} color={gold(0.3)} />
-          <Text font={19} fontWeight="light" lineLimit={1} foregroundStyle={C.bright} frame={{ width: HUB - 16 }}>
+          <Text font={hubFont(groups[((slot % n) + n) % n].name)} fontWeight="light" lineLimit={1} foregroundStyle={C.bright} frame={{ width: HUB - 16 }}>
             {groups[((slot % n) + n) % n].name}
           </Text>
           <Image systemName="gearshape" font={10} foregroundStyle={gold(0.7)} offset={{ x: 0, y: 19 }} />
@@ -384,11 +394,15 @@ function Wheel(props: {
 
 // ---- 設定 ----
 
+const MAX_GROUPS = 10 // これより多いと、輪の上で記号どうしが重なる
+const SYMBOL_ROWS = [0, 6, 12].map((i) => Object.keys(GLYPHS).slice(i, i + 6))
+
 function Editor(props: {
-  groups: Group[]; first: number; side: Side; onGroups: (g: Group[]) => void; onSide: (s: Side) => void; onDone: () => void
+  groups: Group[]; first: number; side: Side; onGroups: (g: Group[]) => void; onSide: (s: Side) => void; onDone: (at: number) => void
 }) {
   const { groups, first, side, onGroups, onSide, onDone } = props
-  const [at, setAt] = useState(first)
+  const [chosen, setAt] = useState(first)
+  const at = Math.min(chosen, groups.length - 1) // 分類を消した直後でもはみ出さないように
   const [home, setHome] = useState(loadHomeMode())
   const apps = groups[at].apps
   const onApps = (next: App[]) => onGroups(groups.map((g, i) => (i === at ? { ...g, apps: next } : g)))
@@ -396,6 +410,45 @@ function Editor(props: {
   const [found, setFound] = useState([] as App[])
   const [note, setNote] = useState("")
   const rest = PRESETS.filter((p) => !apps.some((a) => a.name === p.name))
+
+  const setGroup = (change: Partial<Group>) =>
+    onGroups(groups.map((g, i) => (i === at ? { ...g, ...change } : g)))
+
+  const rename = async () => {
+    const name = await G.Dialog.prompt({ title: "分類の名前", message: "4 文字くらいまでが見やすいです", defaultValue: groups[at].name })
+    if (name?.trim()) setGroup({ name: name.trim() })
+  }
+
+  const addGroup = async () => {
+    const name = await G.Dialog.prompt({ title: "新しい分類の名前", message: "4 文字くらいまでが見やすいです" })
+    if (!name?.trim()) return
+    // まだ使っていない記号を選んでおく
+    const symbols = Object.keys(GLYPHS)
+    const symbol = symbols.find((k) => !groups.some((g) => g.symbol === k)) ?? symbols[0]
+    onGroups([...groups, { name: name.trim(), symbol, apps: [] }])
+    setAt(groups.length)
+  }
+
+  const move = (d: number) => {
+    const to = at + d
+    if (to < 0 || to >= groups.length) return
+    const next = [...groups]
+    ;[next[at], next[to]] = [next[to], next[at]]
+    onGroups(next)
+    setAt(to)
+  }
+
+  const removeGroup = async () => {
+    const g = groups[at]
+    const pick = await G.Dialog.actionSheet({
+      title: `「${g.name}」を削除しますか？`,
+      message: g.apps.length ? `中の ${g.apps.length} 個のアプリも一覧から外れます（アプリ自体は消えません）` : "中身は空です",
+      actions: [{ label: "削除する", destructive: true }],
+    })
+    if (pick !== 0) return
+    onGroups(groups.filter((_, i) => i !== at))
+    setAt(Math.max(0, at - 1))
+  }
 
   const edit = async (i: number) => {
     const app = apps[i]
@@ -454,7 +507,7 @@ function Editor(props: {
     <NavigationStack>
       <List navigationTitle="ランチャーの設定">
         <Section>
-          <Button title="完了" action={onDone} />
+          <Button title="完了" action={() => onDone(at)} />
           <Button
             title={side === "right" ? "出てくる側：右（タップで左に）" : "出てくる側：左（タップで右に）"}
             action={() => onSide(side === "right" ? "left" : "right")}
@@ -472,6 +525,31 @@ function Editor(props: {
           {groups.map((g, i) => (
             <Button key={`g-${i}`} title={`${i === at ? "● " : ""}${g.name}（${g.apps.length}）`} action={() => setAt(i)} />
           ))}
+          {groups.length < MAX_GROUPS ? <Button title="＋ 新しい分類" action={addGroup} /> : null}
+        </Section>
+        <Section header={<Text>{`「${groups[at].name}」の設定`}</Text>}>
+          <Button title="名前を変える" action={rename} />
+          {SYMBOL_ROWS.map((symbols, i) => (
+            <HStack key={`sym-${i}`} spacing={8}>
+              {symbols.map((symbol) => {
+                const on = groups[at].symbol === symbol
+                return (
+                  <Button key={symbol} buttonStyle="plain" action={() => setGroup({ symbol })}>
+                    <ZStack frame={{ width: 44, height: 44 }}>
+                      <Disc size={44} color={on ? gold(1) : C.back} />
+                      <Disc size={40} color={C.back} />
+                      <ZStack frame={{ width: 40, height: 40 }} scaleEffect={0.8}>
+                        <Glyph symbol={symbol} on={on} />
+                      </ZStack>
+                    </ZStack>
+                  </Button>
+                )
+              })}
+            </HStack>
+          ))}
+          {at > 0 ? <Button title="1 つ前へ" action={() => move(-1)} /> : null}
+          {at < groups.length - 1 ? <Button title="1 つ後ろへ" action={() => move(1)} /> : null}
+          {groups.length > 1 ? <Button title="この分類を削除" role="destructive" action={removeGroup} /> : null}
         </Section>
         <Section header={<Text>{`「${groups[at].name}」のアプリ（6 個までが見やすい・タップで並べ替え）`}</Text>}>
           {apps.map((a, i) => row(a, "ellipsis", () => edit(i)))}
@@ -557,7 +635,12 @@ function Main() {
         side={side}
         onGroups={(g) => { saveGroups(g); setGroups(g) }}
         onSide={(s) => { saveSide(s); setSide(s) }}
-        onDone={() => setEditing(false)}
+        onDone={(at: number) => {
+          // 編集していた分類を正面にして戻る
+          setSlot(at)
+          setShown(at)
+          setEditing(false)
+        }}
       />
     )
   }
