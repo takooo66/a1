@@ -371,9 +371,11 @@ function GoldIcon({ app }: { app: App }) {
   )
 }
 
-function FanApp({ app, angle, out, index, onOpen }: {
-  app: App; angle: number; out: boolean; index: number; onOpen: (app: App) => void
+// app がない席は、閉じたまま置いておく
+function FanApp({ app, angle, out: open, index, onOpen }: {
+  app?: App; angle: number; out: boolean; index: number; onOpen: (app: App) => void
 }) {
+  const out = open && !!app
   const delay = out ? index * 0.05 : 0
   return (
     <ZStack frame={{ width: APP, height: APP }}>
@@ -394,13 +396,15 @@ function FanApp({ app, angle, out, index, onOpen }: {
         offset={polar(angle, out ? FAN : RING)}
         animation={spring(0.42, 0.4, out, delay)}
       >
-        <Button buttonStyle="plain" action={() => onOpen(app)}>
-          <ZStack frame={{ width: APP, height: APP }}>
-            <Disc size={APP - 8} color={C.hub} />
-            <GoldIcon app={app} />
-            <Lines art={ART.app} color={C.shine} width={1.1} />
-          </ZStack>
-        </Button>
+        {app ? (
+          <Button buttonStyle="plain" action={() => onOpen(app)}>
+            <ZStack frame={{ width: APP, height: APP }}>
+              <Disc size={APP - 8} color={C.hub} />
+              <GoldIcon app={app} />
+              <Lines art={ART.app} color={C.shine} width={1.1} />
+            </ZStack>
+          </Button>
+        ) : null}
       </ZStack>
     </ZStack>
   )
@@ -800,15 +804,16 @@ function Wheel(props: {
     >
       <Rings turn={turn} />
       {weatherFan}
-      {apps.map((app, i) => (
+      {/* 席はいつも PAGE 個。あとから増やすと、増えた分だけ動かずに急に出てしまう */}
+      {Array.from({ length: PAGE }, (_, i) => (
         <FanApp
           key={`fan-${i}`}
-          app={app}
+          app={apps[i]}
           index={i}
           out={fan}
           onOpen={onOpen}
           // どちら側でも上から順に並べる
-          angle={front + dir * ((apps.length - 1) / 2 - i) * FAN_STEP}
+          angle={apps[i] ? front + dir * ((apps.length - 1) / 2 - i) * FAN_STEP : front}
         />
       ))}
       <ZStack
