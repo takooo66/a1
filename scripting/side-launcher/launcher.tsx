@@ -223,7 +223,7 @@ function iconRingOf(slots: number): Art {
 function useBeat(): number {
   const [beat, setBeat] = useState(0)
   useEffect(() => {
-    const t = setTimeout(() => setBeat(beat + 1), beat ? BEAT : 900)
+    const t = setTimeout(() => setBeat(beat + 1), beat ? BEAT : 2200) // 最初は、出てくる動きが済んでから
     return () => clearTimeout(t)
   }, [beat])
   return beat
@@ -649,7 +649,7 @@ function Wheel(props: {
   groups: Group[]; side: Side; hubFont: HubFont; open: boolean; slot: number; shown: number; page: number; fan: boolean
   rest: number; dragging: boolean; snap: boolean // なぞっている途中の、slot からの角度のずれ
   onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App) => void
-  settled: boolean // 出てくる動きが済んだ。天気の部品を先に用意してよい
+  settled: boolean // 動きが止まっている。天気の部品を先に用意してよい
   onTouch: () => boolean // 天気のパネルをタップした。なぞった直後なら false
 }) {
   const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, onSlot, onEdit, onOpen, onTouch } = props
@@ -1207,9 +1207,15 @@ function Main({ group }: { group?: string }) {
   useEffect(() => {
     // 画面が出てから動かす
     const t = setTimeout(() => setOpen(true), 60)
-    const u = setTimeout(() => setSettled(true), 700)
-    return () => { clearTimeout(t); clearTimeout(u) }
+    return () => clearTimeout(t)
   }, [])
+
+  // 出てくる動きや回転が止まって、しばらく触られていないときに、天気の部品を用意し始める
+  useEffect(() => {
+    if (settled || !open || dragging || editing) return
+    const t = setTimeout(() => setSettled(true), 1200)
+    return () => clearTimeout(t)
+  }, [settled, open, slot, page, dragging, editing])
 
   useEffect(() => {
     if (!open || editing || dragging) return
