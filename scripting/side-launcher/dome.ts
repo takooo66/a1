@@ -67,6 +67,24 @@ export function panelArt(side: number): PanelArt {
   return { size: BOX, shape, mesh, rain, dust }
 }
 
+// ---- 動く雨・雪・星 ----
+
+// 流す模様 1 枚。同じものを進む向きと逆（dx, dy 分ずつ）につなぐと、切れ目なく流れる
+export type Strip = { size: number; cmds: Cmd[]; dx: number; dy: number }
+const SPARE = 60 // 斜めに流れても端が空かないよう、左右に余分に描く幅
+
+function strip(count: number, dx: number, mark: (x: number, y: number, i: number) => Cmd[]): Strip {
+  const cmds: Cmd[] = []
+  for (let i = 0; i < count; i++) {
+    // かたよらずに散らばる並べ方
+    const x = ((i * 0.618034) % 1) * (BOX + SPARE * 2) - SPARE
+    cmds.push(...mark(x, ((i + 0.5) / count) * BOX, i))
+  }
+  return { size: BOX, cmds, dx, dy: BOX }
+}
+export const RAIN_STRIP = strip(64, -57, (x, y, i) => line([x, y], [x - 3, y + 7 + (i % 2)]))
+export const SNOW_STRIP = strip(58, -24, (x, y, i) => [{ t: "C", cx: x, cy: y, r: 0.7 + (i % 3) * 0.5 }])
+
 // ---- 数字 ----
 
 const DIGITS: Record<string, Point[][]> = {
