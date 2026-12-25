@@ -40,6 +40,7 @@ const FAN = 201 // 中心からアプリの丸までの距離
 const APP = 62 // アプリの輪の直径
 const ICON = 48 // その中のアイコンの直径
 const FAN_STEP = 19.5 // アプリの丸の間隔（度）
+const PAGE = 7 // 扇形に一度に出すアプリの数。これより多いときはページに分ける
 const EDGE = 66 // 画面の端からホイールの中心までの距離
 const ROLL = 220 // 出てくるときに転がる角度
 // なぞったときの動き。ページめくりと同じで、1 回はらうと強さに関係なく 1 つ進む
@@ -392,6 +393,11 @@ function slotsFor(n: number): number {
   return n >= 6 ? n : n * Math.ceil(8 / n)
 }
 
+// アプリが多い分類は、PAGE 個ずつに分けて出す
+function pagesOf(group?: Group): number {
+  return Math.max(1, Math.ceil((group?.apps.length ?? 0) / PAGE))
+}
+
 // 分類の名前。幅 width に収まる大きさで、選んだフォントで表示する
 function NameText({ name, hubFont, width, color }: { name: string; hubFont: HubFont; width: number; color: string }) {
   const chars = [...name]
@@ -407,11 +413,11 @@ function NameText({ name, hubFont, width, color }: { name: string; hubFont: HubF
 }
 
 function Wheel(props: {
-  groups: Group[]; side: Side; hubFont: HubFont; open: boolean; slot: number; shown: number; fan: boolean
+  groups: Group[]; side: Side; hubFont: HubFont; open: boolean; slot: number; shown: number; page: number; fan: boolean
   rest: number; dragging: boolean; snap: boolean // なぞっている途中の、slot からの角度のずれ
   onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App) => void
 }) {
-  const { groups, side, hubFont, open, slot, shown, fan, rest, dragging, snap, onSlot, onEdit, onOpen } = props
+  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, onSlot, onEdit, onOpen } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
@@ -420,7 +426,10 @@ function Wheel(props: {
   const turn = -slot * step + rest - (open ? 0 : ROLL * dir)
   const rolling = dragging ? spring(0.08, 0, turn) : snap ? spring(0.35, 0.15, turn) : spring(0.7, 0.22, turn)
   const picked = ((slot % slots) + slots) % slots
-  const apps = groups[shown]?.apps ?? []
+  const pages = pagesOf(groups[shown])
+  const at = page % pages
+  const apps = (groups[shown]?.apps ?? []).slice(at * PAGE, (at + 1) * PAGE)
+  const spot = polar(front, RING)
 
   return (
     <ZStack
@@ -449,6 +458,17 @@ function Wheel(props: {
       >
         <Lines art={ART.pick} color={C.bright} width={1.2} glow />
       </ZStack>
+      {pages > 1 ? Array.from({ length: pages }, (_, i) => (
+        <ZStack
+          key={`page-${i}`}
+          frame={{ width: 5, height: 5 }}
+          offset={{ x: spot.x + (i - (pages - 1) / 2) * 9, y: spot.y + PICK / 2 + 8 }}
+          opacity={fan ? 1 : 0}
+          animation={spring(0.35, 0, fan)}
+        >
+          <Disc size={i === at ? 5 : 4} color={i === at ? C.bright : ink(0.4)} />
+        </ZStack>
+      )) : null}
       <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={turn} animation={rolling}>
         <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front}>
           <Lines art={iconRingOf(slots)} color={ink(0.55)} />
@@ -851,8 +871,11 @@ function Editor(props: {
           {at < groups.length - 1 ? <Button title="1 つ後ろへ" action={() => move(1)} /> : null}
           {groups.length > 1 ? <Button title="この分類を削除" role="destructive" action={removeGroup} /> : null}
         </Section>
-        <Section header={<Text>{`「${groups[at].name}」の中身（6 個までが見やすい・タップで並べ替えや変更）`}</Text>}>
-          {apps.map((a, i) => row(a, "ellipsis", () => edit(i)))}
+        <Section header={<Text>{`「${groups[at].name}」の中身（${PAGE} 個ごとに 1 ページ・タップで並べ替えや変更）`}</Text>}>
+          {apps.flatMap((a, i) => [
+            ...(i > 0 && i % PAGE === 0 ? [<Text key={`page-${i}`} font="footnote">{`ここから ${i / PAGE + 1} ページ目`}</Text>] : []),
+            row(a, "ellipsis", () => edit(i)),
+          ])}
           {apps[marking] ? <Text font="footnote">{`「${apps[marking].name}」の記号を選んでください`}</Text> : null}
           {apps[marking]
             ? symbolRows(apps[marking].glyph ?? "", (symbol) => {
@@ -902,6 +925,8 @@ function Main({ group }: { group?: string }) {
   const [open, setOpen] = useState(false)
   const [slot, setSlot] = useState(first) // 正面に来ている位置。回した分だけ増減し続ける
   const [shown, setShown] = useState(first) // 扇形に出しているのがどの分類か
+  const [page, setPage] = useState(0) // 正面の分類の何ページ目か
+  const [shownPage, setShownPage] = useState(0) // 扇形に出しているページ
   const [fan, setFan] = useState(false)
   const [editing, setEditing] = useState(false)
   const [rest, setRest] = useState(0)
@@ -923,10 +948,10 @@ function Main({ group }: { group?: string }) {
   useEffect(() => {
     if (!open || editing || dragging) return
     // 前のアプリが引っ込んでから中身を入れ替え、広げる
-    const a = setTimeout(() => setShown(current), 180)
+    const a = setTimeout(() => { setShown(current); setShownPage(page) }, 180)
     const b = setTimeout(() => setFan(true), 230)
     return () => { clearTimeout(a); clearTimeout(b) }
-  }, [open, slot, editing, dragging])
+  }, [open, slot, page, editing, dragging])
 
   useEffect(() => {
     let stale = false
@@ -951,7 +976,10 @@ function Main({ group }: { group?: string }) {
   const turnTo = (pos: number) => {
     const g = drag.current
     const near = Math.round(pos)
-    if (near !== g.near) tick()
+    if (near !== g.near) {
+      tick()
+      setPage(0)
+    }
     g.pos = pos
     g.near = near
     setSlot(near)
@@ -1023,10 +1051,14 @@ function Main({ group }: { group?: string }) {
     : { onDragGesture: { minDistance: GRAB, coordinateSpace: "global", onChanged: onDrag, onEnded: onDragEnd } }
 
   const select = (next: number) => {
-    if (justDragged() || next === slot) return
+    if (justDragged()) return
+    // 正面の記号をもう一度タップしたら、次のページへ
+    const pages = pagesOf(groups[current])
+    if (next === slot && pages === 1) return
     tick()
     setSnap(false)
     setFan(false)
+    setPage(next === slot ? (page + 1) % pages : 0)
     setSlot(next)
   }
 
@@ -1069,6 +1101,8 @@ function Main({ group }: { group?: string }) {
           // 編集していた分類を正面にして戻る
           setSlot(at)
           setShown(at)
+          setPage(0)
+          setShownPage(0)
           setEditing(false)
         }}
       />
@@ -1087,6 +1121,7 @@ function Main({ group }: { group?: string }) {
           open={open}
           slot={slot}
           shown={shown}
+          page={shownPage}
           fan={fan}
           rest={rest}
           dragging={dragging}
