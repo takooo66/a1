@@ -425,54 +425,69 @@ function skyFill(name: Panel["sky"]): any {
   }
 }
 
-function WeatherPanel({ panel, side, angle, tilt, out, on, index, onTap }: {
-  panel: Panel; side: Side; angle: number; tilt: number; out: boolean; on: boolean; index: number; onTap: () => void
+// 出し方: 重なったまま正面に出て（out）、扇子のように開き、中身が順に入って（full）、最後に色が灯る（on）
+function WeatherPanel({ panel, side, front, tilt, out, full, on, index, far, onTap }: {
+  panel: Panel; side: Side; front: number; tilt: number; out: boolean; full: boolean; on: boolean
+  index: number; far: number; onTap: () => void // far = 真ん中から何枚目か
 }) {
   const art = PANEL_ART[side]
   const f = { width: art.size, height: art.size }
-  const delay = out ? index * 0.05 : 0
+  const turn = front + (out ? tilt : 0)
   const way = side === "left" ? 1 : -1
   const white = on ? "rgba(255, 255, 255, 1)" : "rgba(255, 255, 255, 0.82)"
   const wet = panel.sky === "rain" || panel.sky === "storm"
   const dusty = panel.sky === "snow" || panel.sky === "moon"
   return (
     <ZStack
-      frame={f}
-      scaleEffect={out ? 1 : 0.6}
-      opacity={out ? 1 : 0}
-      offset={polar(angle, out ? DOME_MID : RING + 40)}
-      animation={spring(0.5, 0.25, out, delay)}
+      frame={{ width: WHEEL, height: WHEEL }}
+      rotationEffect={turn}
+      animation={out ? spring(0.6, 0.28, turn, 0.12 + far * 0.03) : spring(0.22, 0, turn)}
     >
-      <Button buttonStyle="plain" action={onTap}>
-        <ZStack frame={f} rotationEffect={tilt}>
-          <PathShape path={pathOf(art.shape)} fill={GLASS} frame={f} />
-          <PathShape
-            path={pathOf(art.shape)}
-            fill={skyFill(panel.sky)}
-            frame={f}
-            opacity={on ? 1 : 0.26}
-            animation={spring(0.5, 0, on)}
-          />
-          <PathShape path={pathOf(art.mesh)} stroke={stroke("rgba(220, 230, 250, 0.1)", 0.5)} frame={f} />
-          {wet ? <PathShape path={pathOf(art.rain)} stroke={stroke("rgba(255, 255, 255, 0.28)", 0.7)} frame={f} /> : null}
-          {dusty ? <PathShape path={pathOf(art.dust)} fill="rgba(255, 255, 255, 0.5)" frame={f} /> : null}
-          <PathShape
-            path={pathOf(art.shape)}
-            stroke={stroke(on ? "rgba(238, 243, 255, 0.95)" : "rgba(238, 243, 255, 0.45)", on ? 1.4 : 0.8)}
-            frame={f}
-          />
-          {panel.icon ? (
-            <ZStack frame={{ width: 40, height: 40 }} offset={{ x: way * -40, y: 0 }}>
-              <Lines art={ICONS[panel.icon]} color={white} width={1.6} />
+      <ZStack
+        frame={f}
+        scaleEffect={out ? 1 : 0.6}
+        opacity={out ? 1 : 0}
+        offset={{ x: out ? DOME_MID + (on ? 3 : 0) : RING + 40, y: 0 }}
+        animation={spring(out ? 0.4 : 0.22, out ? 0.2 : 0, `${out}${on}`)}
+      >
+        <Button buttonStyle="plain" action={onTap}>
+          <ZStack frame={f} rotationEffect={-front}>
+            <PathShape path={pathOf(art.shape)} fill={GLASS} frame={f} />
+            <PathShape
+              path={pathOf(art.shape)}
+              fill={skyFill(panel.sky)}
+              frame={f}
+              opacity={on ? 1 : 0.26}
+              animation={spring(0.6, 0, on)}
+            />
+            <PathShape path={pathOf(art.mesh)} stroke={stroke("rgba(220, 230, 250, 0.1)", 0.5)} frame={f} />
+            <PathShape
+              path={pathOf(art.shape)}
+              stroke={stroke(on ? "rgba(238, 243, 255, 0.95)" : "rgba(238, 243, 255, 0.45)", on ? 1.4 : 0.8)}
+              frame={f}
+            />
+            <ZStack
+              frame={f}
+              opacity={full ? 1 : 0}
+              offset={{ x: full ? 0 : way * -16, y: 0 }}
+              animation={full ? spring(0.45, 0.2, full, index * 0.05) : spring(0.12, 0, full)}
+            >
+              {wet ? <PathShape path={pathOf(art.rain)} stroke={stroke("rgba(255, 255, 255, 0.28)", 0.7)} frame={f} /> : null}
+              {dusty ? <PathShape path={pathOf(art.dust)} fill="rgba(255, 255, 255, 0.5)" frame={f} /> : null}
+              {panel.icon ? (
+                <ZStack frame={{ width: 40, height: 40 }} offset={{ x: way * -40, y: 0 }}>
+                  <Lines art={ICONS[panel.icon]} color={white} width={1.6} />
+                </ZStack>
+              ) : null}
+              <ZStack frame={{ width: 90, height: 90 }} offset={{ x: way * 22, y: 2 }}>
+                <Lines art={numberArt(panel.temp)} color={white} width={2.6} />
+              </ZStack>
+              <Text font={11.5} lineLimit={1} foregroundStyle={white} offset={{ x: way * 24, y: -26 }}>{panel.label}</Text>
+              <Text font={10} lineLimit={1} foregroundStyle={white} offset={{ x: way * 22, y: 29 }}>{panel.sub}</Text>
             </ZStack>
-          ) : null}
-          <ZStack frame={{ width: 90, height: 90 }} offset={{ x: way * 22, y: 2 }}>
-            <Lines art={numberArt(panel.temp)} color={white} width={2.6} />
           </ZStack>
-          <Text font={11.5} lineLimit={1} foregroundStyle={white} offset={{ x: way * 24, y: -26 }}>{panel.label}</Text>
-          <Text font={10} lineLimit={1} foregroundStyle={white} offset={{ x: way * 22, y: 29 }}>{panel.sub}</Text>
-        </ZStack>
-      </Button>
+        </Button>
+      </ZStack>
     </ZStack>
   )
 }
@@ -486,17 +501,32 @@ function WeatherFan({ side, front, dir, daily, out, onTouch }: {
   const [data, setData] = useState(savedForecast() as Forecast | null)
   const [error, setError] = useState("")
   const [tries, setTries] = useState(0)
+  const [phase, setPhase] = useState(0) // 1 = 中身を出す / 2 = 色を灯す
   const [picked, setPicked] = useState(-1) // タップしたパネル。-1 は今・今日
 
   useEffect(() => {
     if (isFresh(data)) return
     let stale = false
     loadForecast()
-      .then((f) => { if (!stale) { setData(f); setError("") } })
+      .then((f) => {
+        if (stale) return
+        if (!data) setPhase(0) // 初めて読めたときは、中身を出すところからやり直す
+        setData(f)
+        setError("")
+      })
       .catch((e: any) => { if (!stale) setError(String(e?.message ?? e)) })
     return () => { stale = true }
   }, [tries])
   useEffect(() => { setPicked(-1) }, [daily])
+
+  const ready = !!data
+  useEffect(() => {
+    setPhase(0)
+    if (!out) return
+    const a = setTimeout(() => setPhase(1), 320)
+    const b = setTimeout(() => setPhase(2), 780)
+    return () => { clearTimeout(a); clearTimeout(b) }
+  }, [out, ready, daily])
 
   const { panels, main } = data
     ? (daily ? dayPanels(data) : hourPanels(data))
@@ -511,7 +541,13 @@ function WeatherFan({ side, front, dir, daily, out, onTouch }: {
 
   return (
     <ZStack frame={{ width: WHEEL, height: WHEEL }}>
-      <ZStack frame={{ width: DOME_RING.size, height: DOME_RING.size }} opacity={out ? 1 : 0} animation={spring(0.4, 0, out)}>
+      <ZStack
+        frame={{ width: DOME_RING.size, height: DOME_RING.size }}
+        opacity={out ? 1 : 0}
+        scaleEffect={out ? 1 : 0.88}
+        rotationEffect={out ? 0 : dir * 50}
+        animation={out ? spring(0.9, 0.15, out) : spring(0.22, 0, out)}
+      >
         <Lines art={DOME_RING} color="rgba(238, 243, 255, 0.7)" width={1} />
         {[-36, 36].map((middle) =>
           DOME_WORD.map((c, i) => {
@@ -532,10 +568,12 @@ function WeatherFan({ side, front, dir, daily, out, onTouch }: {
             panel={p}
             side={side}
             index={i}
-            angle={front + a}
+            front={front}
             tilt={a}
+            far={Math.abs((panels.length - 1) / 2 - i)}
             out={out}
-            on={!!data && i === lit}
+            full={out && phase >= 1}
+            on={ready && phase >= 2 && i === lit}
             onTap={() => {
               if (!onTouch()) return
               if (data) setPicked(i)
