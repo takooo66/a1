@@ -709,6 +709,13 @@ export const APP_GLYPHS: Record<string, Art> = {
     p.poly([[-13, 10], [-7, 10]])
     p.poly([[7, 10], [13, 10]])
   }),
+  // Safari（方位磁針）
+  "x-safari-https://www.google.com/": glyph((p) => {
+    p.circle(0, 0, 13)
+    p.poly([[7, -7], [2.4, 2.4], [-7, 7], [-2.4, -2.4]], true)
+    p.poly([[2.4, 2.4], [-7, 7], [-2.4, -2.4]], true, true)
+    for (const [x, y] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) p.poly([[x * 10.6, y * 10.6], [x * 13, y * 13]])
+  }),
   "googlechrome://": glyph((p) => {
     p.circle(0, 0, 13)
     p.circle(0, 0, 5)

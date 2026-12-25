@@ -55,6 +55,8 @@ export const PRESETS: App[] = [
   { name: "Google ドライブ", url: "googledrive://", storeId: 507874739 },
   { name: "Google カレンダー", url: "googlecalendar://", storeId: 909319292 },
   { name: "Gmail", url: "googlegmail://", storeId: 422689480 },
+  // Safari だけを前に出す URL はないので、Google のページを Safari で開く
+  { name: "Safari", url: "x-safari-https://www.google.com/", alt: ["https://www.google.com/"] },
   { name: "Chrome", url: "googlechrome://", storeId: 535886823 },
   { name: "マップ", url: "maps://", symbol: "map.fill", color: "#3FA65A" },
   { name: "ミュージック", url: "music://", symbol: "music.note", color: "#E8405A" },
