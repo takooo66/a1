@@ -495,9 +495,16 @@ function WeatherPanel({ panel, side, front, tilt, out, full, on, index, far, onT
 const NO_PANEL: Panel = { label: "", sub: "", temp: "", icon: null, sky: "none" }
 
 // 扇形に並ぶ予報のパネル。daily = 曜日ごと
-function WeatherFan({ side, front, dir, daily, out, onTouch }: {
-  side: Side; front: number; dir: number; daily: boolean; out: boolean; onTouch: () => boolean
+function WeatherFan({ side, front, dir, daily, open, onTouch }: {
+  side: Side; front: number; dir: number; daily: boolean; open: boolean; onTouch: () => boolean
 }) {
+  // 初めて置くときは重く、すぐ開くと「開いたあと」の姿でいきなり出てしまう。閉じた姿で画面に出てから開く
+  const [placed, setPlaced] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setPlaced(true), 700) // onAppear が来ないときの備え
+    return () => clearTimeout(t)
+  }, [])
+  const out = open && placed
   const [data, setData] = useState(savedForecast() as Forecast | null)
   const [error, setError] = useState("")
   const [tries, setTries] = useState(0)
@@ -540,7 +547,7 @@ function WeatherFan({ side, front, dir, daily, out, onTouch }: {
   const lit = panels[picked] ? picked : main
 
   return (
-    <ZStack frame={{ width: WHEEL, height: WHEEL }}>
+    <ZStack frame={{ width: WHEEL, height: WHEEL }} onAppear={() => { setTimeout(() => setPlaced(true), 40) }}>
       <ZStack
         frame={{ width: DOME_RING.size, height: DOME_RING.size }}
         opacity={out ? 1 : 0}
@@ -628,6 +635,7 @@ function Wheel(props: {
   const at = page % pages
   const apps = (groups[shown]?.apps ?? []).slice(at * PAGE, (at + 1) * PAGE)
   const spot = polar(front, RING)
+  const weather = groups[shown]?.kind === "weather"
 
   return (
     <ZStack
@@ -636,8 +644,9 @@ function Wheel(props: {
       animation={spring(0.7, 0.22, open)}
     >
       <Rings turn={turn} />
-      {groups[shown]?.kind === "weather" ? (
-        <WeatherFan side={side} front={front} dir={dir} daily={at === 1} out={fan} onTouch={onTouch} />
+      {weather || (!dragging && groups[picked % n].kind === "weather") ? (
+        // 天気に回したら、前の分類がしまわれるのを待たずに、閉じた姿で置いておく
+        <WeatherFan side={side} front={front} dir={dir} daily={weather && at === 1} open={fan && weather} onTouch={onTouch} />
       ) : null}
       {apps.map((app, i) => (
         <FanApp
