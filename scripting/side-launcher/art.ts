@@ -204,6 +204,28 @@ export function appRing(size: number): Art {
   return p.art
 }
 
+// 起動のときにアプリまで通る光の筋（右向き）と、広がる輪
+export function beam(size: number, r0: number, r1: number): Art {
+  const p = pen(size)
+  p.poly([[r0, 0], [r1, 0]])
+  return p.art
+}
+export function waveRing(size: number): Art {
+  const p = pen(size)
+  p.arc(size / 2 - 1, 0, 359.9)
+  return p.art
+}
+
+// 起動の鍵。右（0 度）にだけ切れ目がある輪で、切れ目の両側に歯が付く
+export function lockRing(size: number, r: number, gap: number, tooth: number): Art {
+  const p = pen(size)
+  p.arc(r, gap, 360 - gap)
+  p.ticks(r - tooth, r + tooth, gap, gap, 1)
+  p.ticks(r - tooth, r + tooth, 360 - gap, 360 - gap, 1)
+  for (const a of [90, 180, 270]) p.diamondAt(a, r, 2.6, true)
+  return p.art
+}
+
 // ホイールからアプリへ伸びる線。右向きに、中心から r0〜r1
 export function spoke(size: number, r0: number, r1: number): Art {
   const p = pen(size)
