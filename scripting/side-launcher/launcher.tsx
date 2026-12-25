@@ -11,6 +11,7 @@ import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { sendEnding } from "./signal"
 import { SKY } from "./sky"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
+import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast } from "./weather"
 
 const {
@@ -114,7 +115,7 @@ function leave() {
   Navigation.dismiss()
 }
 
-async function openApp(app: App) {
+async function openApp(app: App, finish: () => void) {
   let ok: any = false
   await sendEnding("app") // アプリが切り替わる前に、待っている側を終わらせる
   for (const url of urlsOf(app)) {
@@ -132,7 +133,7 @@ async function openApp(app: App) {
     })
     return
   }
-  leave()
+  finish()
 }
 
 // ---- アイコン ----
@@ -890,6 +891,7 @@ function Editor(props: {
   const [chosen, setAt] = useState(first)
   const at = Math.min(chosen, groups.length - 1) // 分類を消した直後でもはみ出さないように
   const [home, setHome] = useState(loadHomeMode())
+  const [staying, setStaying] = useState(loadStay())
   const apps = groups[at].apps
   const onApps = (next: App[]) => onGroups(groups.map((g, i) => (i === at ? { ...g, apps: next } : g)))
   const [term, setTerm] = useState("")
@@ -976,10 +978,18 @@ function Editor(props: {
     if (name?.trim()) setGroup({ name: name.trim() })
   }
 
+  const copyStayURL = async () => {
+    try {
+      await G.Pasteboard.setString(STAY_URL)
+      await G.Dialog.alert({ title: "コピーしました", message: `いつものショートカットの「URL を開く」に貼り付けてください\n${STAY_URL}` })
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "コピーできませんでした", message: String(e?.message ?? e) })
+    }
+  }
   const copyURL = async () => {
     const name = groups[at].name
     try {
-      await G.Pasteboard.setString(groupURL(name))
+      await G.Pasteboard.setString(groupURL(name, staying))
       await G.Dialog.alert({
         title: `「${name}」を開く URL をコピーしました`,
         message: "ショートカットの「URL を開く」に貼り付けてください。分類の名前を変えたら、コピーし直してください",
@@ -1177,6 +1187,18 @@ function Editor(props: {
             }}
           />
         </Section>
+        {canStay() ? (
+          <Section
+            header={<Text>すばやく出す（試作）</Text>}
+            footer={<Text>使い終わったランチャーを裏で待たせておき、2 回目から Scripting の画面を挟まずに出します。ショートカットの「URL を開く」を、コピーした URL に変えてください。</Text>}
+          >
+            <Button
+              title={`裏で待たせておく：${staying ? "する" : "しない"}（タップで変更）`}
+              action={() => { saveStay(!staying); setStaying(!staying) }}
+            />
+            {staying ? <Button title="呼び出し用の URL をコピー" action={copyStayURL} /> : null}
+          </Section>
+        ) : null}
         <Section
           header={<Text>背景</Text>}
           footer={<Text>「ホーム画面」は、ホーム画面のスクリーンショットを敷いて、透けているように見せます。</Text>}
@@ -1357,6 +1379,47 @@ function Main({ group }: { group?: string }) {
     return () => { stale = true }
   }, [groups])
 
+  // 裏で待たせておく（試作）。呼ばれるのはあとなので、いつも最新の中身を使う
+  const [calls, setCalls] = useState(0)
+  const stay = useRef(null as Stay | null)
+  const now = useRef({ groups, editing })
+  now.current = { groups, editing }
+  const fold = () => {
+    setFan(false)
+    setOpen(false)
+    drag.current.active = false
+    setDragging(false)
+    setRest(0)
+    setPage(0)
+    setShownPage(0)
+  }
+  useEffect(() => {
+    stay.current = startStay({
+      busy: () => now.current.editing,
+      hide: fold,
+      show: (wanted) => {
+        const at = groupIndex(now.current.groups, wanted)
+        fold()
+        setEditing(false)
+        setSlot(at)
+        setShown(at)
+        setCalls(Date.now())
+      },
+      turn: (wanted) => {
+        setFan(false)
+        setPage(0)
+        setSlot(groupIndex(now.current.groups, wanted))
+      },
+      quit: leave,
+    })
+  }, [])
+  useEffect(() => {
+    if (!calls) return
+    const t = setTimeout(() => setOpen(true), 150) // アプリが切り替わる動きに隠れないように
+    return () => clearTimeout(t)
+  }, [calls])
+  const finish = () => { if (!stay.current?.hold()) leave() }
+
   const tick = () => { playHaptic(loadHaptic()) }
 
   // なぞった指を離したときに、下にあったボタンや背景が反応しないようにする
@@ -1456,15 +1519,20 @@ function Main({ group }: { group?: string }) {
 
   const close = () => {
     if (justDragged()) return
+    if (!open && loadStay()) return setOpen(true) // 空の画面が残っていたら、タップで出し直す
     setFan(false)
     setOpen(false)
+    // 自分で Scripting を開いて出てきたときは、ホームに戻すショートカットが待っていないので、すぐ終える
+    const alone = stay.current?.called() === false
     setTimeout(async () => {
+      if (alone) return leave()
       const mode = loadHomeMode()
       await sendEnding(mode === "result" ? "home" : "close")
       if (mode === "url") {
         try { await G.Safari.openURL(`shortcuts://run-shortcut?name=${encodeURIComponent(HOME_SHORTCUT)}`) } catch {}
       }
-      leave()
+      if (mode === "none") leave()
+      else finish()
     }, 300)
   }
 
@@ -1520,7 +1588,7 @@ function Main({ group }: { group?: string }) {
           snap={snap}
           settled={settled}
           onSlot={select}
-          onOpen={(app: App) => { if (!justDragged()) openApp(app) }}
+          onOpen={(app: App) => { if (!justDragged()) openApp(app, finish) }}
           onTouch={() => {
             if (justDragged()) return false
             tick()
