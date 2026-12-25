@@ -97,6 +97,21 @@ function polar(angle: number, r: number) {
   return { x: r * Math.cos(t), y: r * Math.sin(t) }
 }
 
+// 画面を閉じて終わる。ホームやほかのアプリへの切り替えと重なると、閉じる指示が効かずに画面が残ることがあるので、
+// アプリに戻ってきたときと、少したったあとに、まだ残っていれば閉じ直す（ふつうに閉じたら、その前にスクリプトが終わる）
+function leave() {
+  const again = () => {
+    try { Navigation.dismiss() } catch {}
+    setTimeout(() => (S as any).Script.exit(), 400)
+  }
+  try {
+    const events = (S as any).AppEvents ?? G.AppEvents
+    events?.scenePhase?.addListener?.((phase: string) => { if (phase === "active") again() })
+  } catch {}
+  setTimeout(again, 1500)
+  Navigation.dismiss()
+}
+
 async function openApp(app: App) {
   let ok: any = false
   await sendEnding("app") // アプリが切り替わる前に、待っている側を終わらせる
@@ -115,7 +130,7 @@ async function openApp(app: App) {
     })
     return
   }
-  Navigation.dismiss()
+  leave()
 }
 
 // ---- アイコン ----
@@ -1072,7 +1087,7 @@ function Main({ group }: { group?: string }) {
       if (mode === "url") {
         try { await G.Safari.openURL(`shortcuts://run-shortcut?name=${encodeURIComponent(HOME_SHORTCUT)}`) } catch {}
       }
-      Navigation.dismiss()
+      leave()
     }, 300)
   }
 
