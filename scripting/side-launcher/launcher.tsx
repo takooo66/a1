@@ -15,7 +15,7 @@ import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedFor
 
 const {
   Button, Circle, HStack, Image, List, Navigation, NavigationStack, PathShape, RoundedRectangle,
-  Section, Spacer, Text, TextField, VStack, ZStack, Rectangle, useEffect, useRef, useState,
+  Section, Spacer, Text, TextField, VStack, ZStack, Rectangle, useEffect, useMemo, useRef, useState,
 } = S as any
 const G: any = globalThis
 const Animation: any = (S as any).Animation ?? G.Animation
@@ -426,9 +426,9 @@ function skyFill(name: Panel["sky"]): any {
 }
 
 // 出し方: 重なったまま正面に出て（out）、扇子のように開き、中身が順に入って（full）、最後に色が灯る（on）
-function WeatherPanel({ panel, side, front, tilt, out, full, on, index, far, onTap }: {
+function WeatherPanel({ panel, side, front, tilt, out, full, on, index, far, onAppear, onTap }: {
   panel: Panel; side: Side; front: number; tilt: number; out: boolean; full: boolean; on: boolean
-  index: number; far: number; onTap: () => void // far = 真ん中から何枚目か
+  index: number; far: number; onAppear: () => void; onTap: () => void // far = 真ん中から何枚目か
 }) {
   const art = PANEL_ART[side]
   const f = { width: art.size, height: art.size }
@@ -440,6 +440,7 @@ function WeatherPanel({ panel, side, front, tilt, out, full, on, index, far, onT
   return (
     <ZStack
       frame={{ width: WHEEL, height: WHEEL }}
+      onAppear={onAppear}
       rotationEffect={turn}
       animation={out ? spring(0.6, 0.28, turn, 0.12 + far * 0.03) : spring(0.22, 0, turn)}
     >
@@ -495,16 +496,39 @@ function WeatherPanel({ panel, side, front, tilt, out, full, on, index, far, onT
 const NO_PANEL: Panel = { label: "", sub: "", temp: "", icon: null, sky: "none" }
 
 // 扇形に並ぶ予報のパネル。daily = 曜日ごと
-function WeatherFan({ side, front, dir, daily, open, onTouch }: {
-  side: Side; front: number; dir: number; daily: boolean; open: boolean; onTouch: () => boolean
-}) {
-  // 初めて置くときは重く、すぐ開くと「開いたあと」の姿でいきなり出てしまう。閉じた姿で画面に出てから開く
-  const [placed, setPlaced] = useState(false)
+const WORD_AT = [-36, 36] // 正面から何度のところに文字を置くか
+const PIECES = 1 + WORD_AT.length + 7 // 点線の輪・文字・パネル
+
+// 一度に全部置くと、その間ダイヤルの回転が引っかかる。見えないうちに 1 つずつ置いて、そろってから開く
+function usePieces() {
+  const [count, setCount] = useState(1)
+  const reached = useRef(1)
+  const reach = (n: number) => {
+    if (n <= reached.current) return
+    reached.current = n
+    setCount(n)
+  }
   useEffect(() => {
-    const t = setTimeout(() => setPlaced(true), 700) // onAppear が来ないときの備え
+    if (count > PIECES) return
+    const t = setTimeout(() => reach(count + 1), 150) // onAppear が来ないときの備え
     return () => clearTimeout(t)
-  }, [])
-  const out = open && placed
+  }, [count])
+  // i 番目が画面に出たら、少し間をあけて次を置く
+  return { count, onAppear: (i: number) => { setTimeout(() => reach(i + 2), 16) } }
+}
+
+// active = 天気が正面に出ている。それまでは閉じて隠したまま、予報も読まない
+function WeatherFan({ side, front, dir, daily: wanted, open, active, onTouch }: {
+  side: Side; front: number; dir: number; daily: boolean; open: boolean; active: boolean; onTouch: () => boolean
+}) {
+  const { count, onAppear } = usePieces()
+  const out = open && active && count > PIECES
+  const [daily, setDaily] = useState(wanted)
+  useEffect(() => {
+    if (active) return setDaily(wanted)
+    const t = setTimeout(() => setDaily(false), 900) // ほかの分類へ回っている間は書き換えない
+    return () => clearTimeout(t)
+  }, [active, wanted])
   const [data, setData] = useState(savedForecast() as Forecast | null)
   const [error, setError] = useState("")
   const [tries, setTries] = useState(0)
@@ -512,7 +536,7 @@ function WeatherFan({ side, front, dir, daily, open, onTouch }: {
   const [picked, setPicked] = useState(-1) // タップしたパネル。-1 は今・今日
 
   useEffect(() => {
-    if (isFresh(data)) return
+    if (!active || isFresh(data)) return
     let stale = false
     loadForecast()
       .then((f) => {
@@ -523,8 +547,8 @@ function WeatherFan({ side, front, dir, daily, open, onTouch }: {
       })
       .catch((e: any) => { if (!stale) setError(String(e?.message ?? e)) })
     return () => { stale = true }
-  }, [tries])
-  useEffect(() => { setPicked(-1) }, [daily])
+  }, [tries, active])
+  useEffect(() => { setPicked(-1) }, [daily, active])
 
   const ready = !!data
   useEffect(() => {
@@ -547,7 +571,7 @@ function WeatherFan({ side, front, dir, daily, open, onTouch }: {
   const lit = panels[picked] ? picked : main
 
   return (
-    <ZStack frame={{ width: WHEEL, height: WHEEL }} onAppear={() => { setTimeout(() => setPlaced(true), 40) }}>
+    <ZStack frame={{ width: WHEEL, height: WHEEL }}>
       <ZStack
         frame={{ width: DOME_RING.size, height: DOME_RING.size }}
         opacity={out ? 1 : 0}
@@ -555,19 +579,23 @@ function WeatherFan({ side, front, dir, daily, open, onTouch }: {
         rotationEffect={out ? 0 : dir * 50}
         animation={out ? spring(0.9, 0.15, out) : spring(0.22, 0, out)}
       >
-        <Lines art={DOME_RING} color="rgba(238, 243, 255, 0.7)" width={1} />
-        {[-36, 36].map((middle) =>
-          DOME_WORD.map((c, i) => {
+        <ZStack onAppear={() => onAppear(0)}>
+          <Lines art={DOME_RING} color="rgba(238, 243, 255, 0.7)" width={1} />
+        </ZStack>
+        {WORD_AT.slice(0, count - 1).map((middle, w) => (
+          <ZStack key={`word-${middle}`} frame={{ width: DOME_RING.size, height: DOME_RING.size }} onAppear={() => onAppear(1 + w)}>
+          {DOME_WORD.map((c, i) => {
             const a = middle + (i - (DOME_WORD.length - 1) / 2) * 4.6 * -dir
             return (
               <ZStack key={`word-${middle}-${i}`} offset={polar(front + a, 161)}>
                 <Text font={9.5} foregroundStyle="rgba(238, 243, 255, 0.85)" rotationEffect={front + a - dir * 90}>{c}</Text>
               </ZStack>
             )
-          }),
-        )}
+          })}
+          </ZStack>
+        ))}
       </ZStack>
-      {panels.map((p, i) => {
+      {panels.slice(0, Math.max(0, count - 1 - WORD_AT.length)).map((p, i) => {
         const a = dir * ((panels.length - 1) / 2 - i) * DOME_STEP
         return (
           <WeatherPanel
@@ -575,6 +603,7 @@ function WeatherFan({ side, front, dir, daily, open, onTouch }: {
             panel={p}
             side={side}
             index={i}
+            onAppear={() => onAppear(1 + WORD_AT.length + i)}
             front={front}
             tilt={a}
             far={Math.abs((panels.length - 1) / 2 - i)}
@@ -582,7 +611,7 @@ function WeatherFan({ side, front, dir, daily, open, onTouch }: {
             full={out && phase >= 1}
             on={ready && phase >= 2 && i === lit}
             onTap={() => {
-              if (!onTouch()) return
+              if (!out || !onTouch()) return
               if (data) setPicked(i)
               else if (error) {
                 setError("")
@@ -620,9 +649,10 @@ function Wheel(props: {
   groups: Group[]; side: Side; hubFont: HubFont; open: boolean; slot: number; shown: number; page: number; fan: boolean
   rest: number; dragging: boolean; snap: boolean // なぞっている途中の、slot からの角度のずれ
   onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App) => void
+  settled: boolean // 出てくる動きが済んだ。天気の部品を先に用意してよい
   onTouch: () => boolean // 天気のパネルをタップした。なぞった直後なら false
 }) {
-  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, onSlot, onEdit, onOpen, onTouch } = props
+  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, onSlot, onEdit, onOpen, onTouch } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
@@ -636,6 +666,16 @@ function Wheel(props: {
   const apps = (groups[shown]?.apps ?? []).slice(at * PAGE, (at + 1) * PAGE)
   const spot = polar(front, RING)
   const weather = groups[shown]?.kind === "weather"
+  const daily = weather && at === 1
+  // ダイヤルが動くたびに作り直さないよう、天気に関わるものが変わったときだけ作る
+  const early = groups[picked % n].kind === "weather" || (settled && groups.some((g) => g.kind === "weather"))
+  const spread = fan && weather
+  const weatherFan = useMemo(
+    () => weather || early
+      ? <WeatherFan side={side} front={front} dir={dir} daily={daily} open={spread} active={weather} onTouch={onTouch} />
+      : null,
+    [side, weather, early, daily, spread],
+  )
 
   return (
     <ZStack
@@ -644,10 +684,7 @@ function Wheel(props: {
       animation={spring(0.7, 0.22, open)}
     >
       <Rings turn={turn} />
-      {weather || (!dragging && groups[picked % n].kind === "weather") ? (
-        // 天気に回したら、前の分類がしまわれるのを待たずに、閉じた姿で置いておく
-        <WeatherFan side={side} front={front} dir={dir} daily={weather && at === 1} open={fan && weather} onTouch={onTouch} />
-      ) : null}
+      {weatherFan}
       {apps.map((app, i) => (
         <FanApp
           key={`fan-${i}`}
@@ -1155,6 +1192,7 @@ function Main({ group }: { group?: string }) {
   const [page, setPage] = useState(0) // 正面の分類の何ページ目か
   const [shownPage, setShownPage] = useState(0) // 扇形に出しているページ
   const [fan, setFan] = useState(false)
+  const [settled, setSettled] = useState(false)
   const [editing, setEditing] = useState(false)
   const [rest, setRest] = useState(0)
   const [dragging, setDragging] = useState(false)
@@ -1169,7 +1207,8 @@ function Main({ group }: { group?: string }) {
   useEffect(() => {
     // 画面が出てから動かす
     const t = setTimeout(() => setOpen(true), 60)
-    return () => clearTimeout(t)
+    const u = setTimeout(() => setSettled(true), 700)
+    return () => { clearTimeout(t); clearTimeout(u) }
   }, [])
 
   useEffect(() => {
@@ -1353,6 +1392,7 @@ function Main({ group }: { group?: string }) {
           rest={rest}
           dragging={dragging}
           snap={snap}
+          settled={settled}
           onSlot={select}
           onOpen={(app: App) => { if (!justDragged()) openApp(app) }}
           onTouch={() => {
