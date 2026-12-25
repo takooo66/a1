@@ -1405,6 +1405,11 @@ function Main({ group }: { group?: string }) {
         setShown(at)
         setCalls(Date.now())
       },
+      turn: (wanted) => {
+        setFan(false)
+        setPage(0)
+        setSlot(groupIndex(now.current.groups, wanted))
+      },
       quit: leave,
     })
   }, [])
@@ -1514,9 +1519,13 @@ function Main({ group }: { group?: string }) {
 
   const close = () => {
     if (justDragged()) return
+    if (!open && loadStay()) return setOpen(true) // 空の画面が残っていたら、タップで出し直す
     setFan(false)
     setOpen(false)
+    // 自分で Scripting を開いて出てきたときは、ホームに戻すショートカットが待っていないので、すぐ終える
+    const alone = stay.current?.called() === false
     setTimeout(async () => {
+      if (alone) return leave()
       const mode = loadHomeMode()
       await sendEnding(mode === "result" ? "home" : "close")
       if (mode === "url") {
