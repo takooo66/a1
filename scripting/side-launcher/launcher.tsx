@@ -7,7 +7,7 @@ import * as S from "scripting"
 import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke, thorns } from "./art"
 import { BLURS, Backdrop, DIMS, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
-import { applyBackup, exportBackup, readBackup } from "./backup"
+import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { sendEnding } from "./signal"
 import { SKY } from "./sky"
 
@@ -491,7 +491,7 @@ function Wheel(props: {
 // ---- 設定 ----
 
 const SAME_NAME = "ショートカットアプリに表示されている名前と、まったく同じにしてください"
-const SYMBOL_ROWS = [0, 6, 12, 18].map((i) => Object.keys(GLYPHS).slice(i, i + 6))
+const SYMBOL_ROWS = Array.from({ length: Math.ceil(Object.keys(GLYPHS).length / 6) }, (_, i) => Object.keys(GLYPHS).slice(i * 6, i * 6 + 6))
 
 function Editor(props: {
   groups: Group[]; first: number; side: Side; theme: ThemeName; onTheme: (t: ThemeName) => void
@@ -548,9 +548,15 @@ function Editor(props: {
     try {
       const b = await readBackup()
       if (!b) return
-      const i = await G.Dialog.actionSheet({
+      const names = b.groups.map((g: Group) => g.name).join("、")
+      const sort = isSort(b)
+      const i = await G.Dialog.actionSheet(sort ? {
+        title: "アプリを追加して整理しますか？",
+        message: `分類：${names}。今のアプリは消えず、見た目や背景も変わりません`,
+        actions: [{ label: "整理する" }],
+      } : {
         title: `${b.savedAt ?? ""} のバックアップに戻しますか？`,
-        message: `今の設定は消えます。戻す分類：${b.groups.map((g: Group) => g.name).join("、")}`,
+        message: `今の設定は消えます。戻す分類：${names}`,
         actions: [{ label: "戻す", destructive: true }],
       })
       if (i !== 0) return
@@ -560,7 +566,7 @@ function Editor(props: {
       setMarking(-1)
       setHaptic(loadHaptic())
       setHome(loadHomeMode())
-      await G.Dialog.alert({ title: "設定を戻しました", message: "「完了」を押すとホイールに反映されます" })
+      await G.Dialog.alert({ title: sort ? "整理しました" : "設定を戻しました", message: "「完了」を押すとホイールに反映されます" })
     } catch (e: any) {
       await G.Dialog.alert({ title: "戻せませんでした", message: String(e?.message ?? e) })
     }

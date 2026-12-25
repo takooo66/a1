@@ -406,6 +406,30 @@ export const GLYPHS: Record<string, Art> = {
     p.poly([[-13, 5.5], [0, 13], [13, 5.5]])
     p.poly([[0, -8], [2.6, -5.5], [0, -3], [-2.6, -5.5]], true, true)
   }),
+  // カード
+  "creditcard.fill": glyph((p) => {
+    p.round(-14, -9, 28, 18, 3)
+    p.poly([[-14, -3], [14, -3]])
+    p.poly([[-9, 4], [-3, 4]])
+  }),
+  // 銀行
+  "building.columns.fill": glyph((p) => {
+    p.poly([[-13, -5], [0, -13], [13, -5]], true)
+    for (const x of [-8, 0, 8]) p.poly([[x, -1], [x, 8]])
+    p.poly([[-13, 12], [13, 12]])
+  }),
+  // 株
+  "chart.line.uptrend.xyaxis": glyph((p) => {
+    p.poly([[-12, -13], [-12, 12], [13, 12]])
+    p.poly([[-7, 6], [-1, -1], [3, 3], [11, -8]])
+    p.poly([[5.5, -8], [11, -8], [11, -2.5]])
+  }),
+  // 鍵
+  "key.fill": glyph((p) => {
+    p.circle(-6, 0, 6)
+    p.poly([[0, 0], [14, 0], [14, 5]])
+    p.poly([[9, 0], [9, 4]])
+  }),
 }
 
 // ---- アプリの記号（40×40） ----
