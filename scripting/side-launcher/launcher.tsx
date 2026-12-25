@@ -4,7 +4,7 @@
 // 終わり方は signal.ts で、裏で待っている intent.tsx に伝える
 
 import * as S from "scripting"
-import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore, shortcutItem, shortcutName, siteItem, siteName, toURL } from "./apps"
+import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke, thorns } from "./art"
 import { BLURS, Backdrop, DIMS, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, readBackup } from "./backup"
@@ -99,7 +99,7 @@ function polar(angle: number, r: number) {
 async function openApp(app: App) {
   let ok: any = false
   await sendEnding("app") // アプリが切り替わる前に、待っている側を終わらせる
-  for (const url of [app.url, ...(app.alt ?? [])]) {
+  for (const url of urlsOf(app)) {
     try {
       ok = await G.Safari.openURL(url)
     } catch {
@@ -709,11 +709,22 @@ function Editor(props: {
   }
 
   const addFound = async (app: App) => {
-    const url = app.url || (await G.Dialog.prompt({
-      title: `${app.name} を開く URL`,
-      message: "例: line://（「アプリ名 URLスキーム」で調べると出てきます）",
-    }))
-    if (!url) return
+    let url = app.url
+    if (!url) {
+      const pick = await G.Dialog.actionSheet({
+        title: `${app.name} の開き方`,
+        message: "このアプリを直接開く URL は、一覧にありません。あとから「URL を変える」で直せます",
+        actions: [{ label: "App Store のページから開く（調べなくてよい）" }, { label: "URL を入力する" }],
+      })
+      if (pick === 0) url = storePage(app.storeId!)
+      else if (pick === 1) {
+        const text = await G.Dialog.prompt({ title: `${app.name} を開く URL`, message: "例: line://（「アプリ名 URLスキーム」で調べると出てきます）" })
+        if (!text?.trim()) return
+        const checked = toURL(text)
+        if (!checked) return badURL()
+        url = checked
+      } else return
+    }
     onApps([...apps, { ...app, url }])
     setFound([])
     setTerm("")

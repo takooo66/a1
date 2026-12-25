@@ -48,7 +48,7 @@ export const PRESETS: App[] = [
   { name: "Netflix", url: "nflx://", alt: ["https://www.netflix.com/browse"], storeId: 363590051 },
   { name: "BeReal", url: "bereal://", alt: ["https://bere.al/"], storeId: 1459645446 },
   // setlog.kr がこのリンクをアプリで開くように登録している（招待コードは付けない）
-  { name: "Setlog", url: "https://setlog.kr/invite", alt: ["https://apps.apple.com/jp/app/id6587576438"], storeId: 6587576438 },
+  { name: "Setlog", url: "https://setlog.kr/invite", storeId: 6587576438 },
   { name: "写真", url: "photos-redirect://", symbol: "photo.on.rectangle.angled", color: "#F2A33A" },
   { name: "Spotify", url: "spotify://", storeId: 324684580 },
   { name: "Google マップ", url: "comgooglemaps://", storeId: 585027354 },
@@ -63,6 +63,38 @@ export const PRESETS: App[] = [
   { name: "メッセージ", url: "sms://", symbol: "message.fill", color: "#34B759" },
   { name: "メモ", url: "mobilenotes://", symbol: "note.text", color: "#D9A514" },
   { name: "ショートカット", url: "shortcuts://", symbol: "square.stack.3d.up.fill", color: "#5B5BD6" },
+  // ここから storeId のある行は、URL が外れても App Store のページ（「開く」ボタンがある）にたどり着く
+  { name: "TikTok", url: "snssdk1233://", alt: ["snssdk1180://", "tiktok://"], storeId: 1235601864 },
+  { name: "Threads", url: "barcelona://", storeId: 6446901002 },
+  { name: "Facebook", url: "fb://", storeId: 284882215 },
+  { name: "Discord", url: "discord://", storeId: 985746746 },
+  { name: "Pinterest", url: "pinterest://", storeId: 429047995 },
+  { name: "Prime Video", url: "aiv://", storeId: 545519333 },
+  { name: "TVer", url: "tver://", alt: ["tvercorp://"], storeId: 830340223 },
+  { name: "ABEMA", url: "abematv://", alt: ["abema://"], storeId: 1074866833 },
+  { name: "Disney+", url: "disneyplus://", storeId: 1446075923 },
+  { name: "Twitch", url: "twitch://", storeId: 460177396 },
+  { name: "ニコニコ動画", url: "nicovideo://", alt: ["niconico://"], storeId: 307764057 },
+  { name: "YouTube Music", url: "youtubemusic://", storeId: 1017492454 },
+  { name: "PayPay", url: "paypay://", storeId: 1435783608 },
+  { name: "Amazon", url: "com.amazon.mobile.shopping://", alt: ["amznjp://", "amazonjp://"], storeId: 374254473 },
+  { name: "メルカリ", url: "mercari://", storeId: 667861049 },
+  { name: "楽天市場", url: "rakutenichiba://", storeId: 419267350 },
+  { name: "Uber Eats", url: "ubereats://", storeId: 1058959277 },
+  { name: "Yahoo!乗換案内", url: "yjtransit://", storeId: 291676451 },
+  { name: "Zoom", url: "zoomus://", storeId: 546505307 },
+  { name: "Duolingo", url: "duolingo://", storeId: 570060128 },
+  { name: "pixiv", url: "pixiv://", storeId: 337248563 },
+  { name: "Kindle", url: "kindle://", storeId: 302584613 },
+  { name: "設定", url: "App-prefs://", symbol: "gearshape.fill", color: "#7A7F87" },
+  { name: "カメラ", url: "camera://", symbol: "camera.fill", color: "#4B5058" },
+  { name: "時計", url: "clock-alarm://", symbol: "alarm.fill", color: "#2B2E35" },
+  { name: "リマインダー", url: "x-apple-reminderkit://", symbol: "checklist", color: "#E08A2E" },
+  { name: "ファイル", url: "shareddocuments://", symbol: "folder.fill", color: "#3E8EE0" },
+  { name: "ウォレット", url: "shoebox://", symbol: "wallet.pass.fill", color: "#3A3D44" },
+  { name: "ヘルスケア", url: "x-apple-health://", symbol: "heart.fill", color: "#E8506A" },
+  { name: "天気", url: "weather://", symbol: "cloud.sun.fill", color: "#3D8FD6" },
+  { name: "App Store", url: "itms-apps://", symbol: "bag.fill", color: "#2F80ED" },
 ]
 // 1 列だった版で最初に入っていたアプリ
 const OLD_DEFAULTS = ["LINE", "YouTube", "X", "Instagram", "Notion", "Claude", "GitHub", "写真"]
@@ -287,6 +319,17 @@ export function siteItem(url: string, name: string): App {
 
 export function siteName(url: string): string {
   return url.replace(/^[a-z][a-z0-9+.-]*:(\/\/)?/i, "").replace(/^www\./i, "").split(/[/?#:]/)[0] || "サイト"
+}
+
+// App Store のページ。アプリが入っていれば「開く」ボタンが出る
+export function storePage(id: number): string {
+  return `https://apps.apple.com/jp/app/id${id}`
+}
+
+// 開くときに順に試す URL
+export function urlsOf(app: App): string[] {
+  const urls = [app.url, ...(app.alt ?? []), ...(app.storeId ? [storePage(app.storeId)] : [])]
+  return urls.filter((u, k) => u && urls.indexOf(u) === k)
 }
 
 // App Store をアプリ名で検索する（URL スキームは App Store からは分からない）
