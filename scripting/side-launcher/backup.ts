@@ -1,7 +1,7 @@
 // 設定のバックアップ。分類・アプリ・見た目・背景の画像を 1 つのファイルにまとめ、「ファイル」アプリに保存する
 
 import {
-  App, Group, HubFont, MAX_GROUPS, PRESETS, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme,
+  App, Group, HubFont, MAX_GROUPS, PRESETS, appGroups, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme,
   saveFont, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme,
 } from "./apps"
 import { homeImageBase64, loadBackdrop, restoreHomeImage, saveBackdrop } from "./backdrop"
@@ -90,7 +90,8 @@ const same = (a: Partial<App>, b: Partial<App>) =>
   a.name === b.name || (!!a.storeId && a.storeId === b.storeId) || (!!a.url && a.url === b.url)
 
 // 今のアプリを 1 つも消さずに、並べ方のとおりに分け直す
-export function sortGroups(now: Group[], plan: Plan): Group[] {
+export function sortGroups(all: Group[], plan: Plan): Group[] {
+  const now = appGroups(all)
   const used = new Set<App>()
   const next: Group[] = plan.map((g) => ({
     name: g.name,
@@ -111,14 +112,14 @@ export function sortGroups(now: Group[], plan: Plan): Group[] {
     else if (rest.length && next.length < MAX_GROUPS) next.push({ ...g, apps: rest })
     else next[next.length - 1].apps.push(...rest)
   }
-  return next.filter((g) => g.apps.length)
+  return [...next.filter((g) => g.apps.length), ...all.filter((g) => g.kind)]
 }
 
 export async function applyBackup(b: Backup) {
   if (isSort(b)) return saveGroups(sortGroups(loadGroups(), b.groups))
   // 失敗するかもしれない画像を先に戻し、だめなら設定も変えない
   if (isText(b.image)) await restoreHomeImage(b.image as string)
-  saveGroups(b.groups.slice(0, MAX_GROUPS))
+  saveGroups(b.groups.slice(0, MAX_GROUPS + 1)) // 1 は天気の分
   saveSide(b.side === "left" ? "left" : "right")
   saveTheme(b.theme === "gold" ? "gold" : "silver")
   if (isFont(b.font)) saveFont(b.font)

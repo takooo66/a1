@@ -4,16 +4,18 @@
 // 終わり方は signal.ts で、裏で待っている intent.tsx に伝える
 
 import * as S from "scripting"
-import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
+import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke, thorns } from "./art"
-import { BLURS, Backdrop, DIMS, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
+import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { sendEnding } from "./signal"
 import { SKY } from "./sky"
+import { DOME_MID, DOME_STEP, ICONS, SKIES, domeRing, numberArt, panelArt } from "./dome"
+import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast } from "./weather"
 
 const {
   Button, Circle, HStack, Image, List, Navigation, NavigationStack, PathShape, RoundedRectangle,
-  Section, Spacer, Text, TextField, VStack, ZStack, Rectangle, useEffect, useRef, useState,
+  Section, Spacer, Text, TextField, VStack, ZStack, Rectangle, useEffect, useMemo, useRef, useState,
 } = S as any
 const G: any = globalThis
 const Animation: any = (S as any).Animation ?? G.Animation
@@ -221,7 +223,7 @@ function iconRingOf(slots: number): Art {
 function useBeat(): number {
   const [beat, setBeat] = useState(0)
   useEffect(() => {
-    const t = setTimeout(() => setBeat(beat + 1), beat ? BEAT : 900)
+    const t = setTimeout(() => setBeat(beat + 1), beat ? BEAT : 2200) // 最初は、出てくる動きが済んでから
     return () => clearTimeout(t)
   }, [beat])
   return beat
@@ -272,12 +274,13 @@ function Sky({ onTap }: { onTap: () => void }) {
 // ---- ホーム画面のスクリーンショット ----
 
 function HomeBack({ image, dim, blur, shade, onTap }: { image: any; dim: number; blur: number; shade: boolean; onTap: () => void }) {
+  const soft = blur ? blurredHome(blur) : null
   return (
     <ZStack>
       <Rectangle fill={C.back} ignoresSafeArea />
-      <Image image={image} resizable ignoresSafeArea />
-      {/* ぼかすと端が薄くなるので、下に元の画像を残しておく */}
-      {blur ? <Image image={image} resizable blur={blur} ignoresSafeArea /> : null}
+      <Image image={soft ?? image} resizable ignoresSafeArea />
+      {/* ぼかした画像を作れない版では、その場でぼかす。端が薄くなるので、下に元の画像を残しておく */}
+      {blur && !soft ? <Image image={image} resizable blur={blur} ignoresSafeArea /> : null}
       {/* 写っている古い時計や電池を隠す。上には本物が表示される */}
       {shade ? (
         <VStack spacing={0} ignoresSafeArea>
@@ -408,8 +411,224 @@ function slotsFor(n: number): number {
   return n >= 6 ? n : n * Math.ceil(8 / n)
 }
 
+// ---- 天気 ----
+
+const DOME_RING = domeRing()
+const PANEL_ART = { left: panelArt(1), right: panelArt(-1) }
+const DOME_WORD = [..."WEATHER CONTROL"]
+const GLASS = "rgba(10, 14, 24, 0.78)"
+
+function skyFill(name: Panel["sky"]): any {
+  return {
+    gradient: SKIES[name].map((color, i) => ({ color, location: i / 2 })),
+    startPoint: { x: 0.5, y: 0.08 },
+    endPoint: { x: 0.5, y: 0.92 },
+  }
+}
+
+// 出し方: 重なったまま正面に出て（out）、扇子のように開き、中身が順に入って（full）、最後に色が灯る（on）
+function WeatherPanel({ panel, side, front, tilt, out, full, on, index, far, onAppear, onTap }: {
+  panel: Panel; side: Side; front: number; tilt: number; out: boolean; full: boolean; on: boolean
+  index: number; far: number; onAppear: () => void; onTap: () => void // far = 真ん中から何枚目か
+}) {
+  const art = PANEL_ART[side]
+  const f = { width: art.size, height: art.size }
+  const turn = front + (out ? tilt : 0)
+  const way = side === "left" ? 1 : -1
+  const white = on ? "rgba(255, 255, 255, 1)" : "rgba(255, 255, 255, 0.82)"
+  const wet = panel.sky === "rain" || panel.sky === "storm"
+  const dusty = panel.sky === "snow" || panel.sky === "moon"
+  return (
+    <ZStack
+      frame={{ width: WHEEL, height: WHEEL }}
+      onAppear={onAppear}
+      rotationEffect={turn}
+      animation={out ? spring(0.6, 0.28, turn, 0.12 + far * 0.03) : spring(0.22, 0, turn)}
+    >
+      <ZStack
+        frame={f}
+        scaleEffect={out ? 1 : 0.6}
+        opacity={out ? 1 : 0}
+        offset={{ x: out ? DOME_MID + (on ? 3 : 0) : RING + 40, y: 0 }}
+        animation={spring(out ? 0.4 : 0.22, out ? 0.2 : 0, `${out}${on}`)}
+      >
+        <Button buttonStyle="plain" action={onTap}>
+          <ZStack frame={f} rotationEffect={-front}>
+            <PathShape path={pathOf(art.shape)} fill={GLASS} frame={f} />
+            <PathShape
+              path={pathOf(art.shape)}
+              fill={skyFill(panel.sky)}
+              frame={f}
+              opacity={on ? 1 : 0.26}
+              animation={spring(0.6, 0, on)}
+            />
+            <PathShape path={pathOf(art.mesh)} stroke={stroke("rgba(220, 230, 250, 0.1)", 0.5)} frame={f} />
+            <PathShape
+              path={pathOf(art.shape)}
+              stroke={stroke(on ? "rgba(238, 243, 255, 0.95)" : "rgba(238, 243, 255, 0.45)", on ? 1.4 : 0.8)}
+              frame={f}
+            />
+            <ZStack
+              frame={f}
+              opacity={full ? 1 : 0}
+              offset={{ x: full ? 0 : way * -16, y: 0 }}
+              animation={full ? spring(0.45, 0.2, full, index * 0.05) : spring(0.12, 0, full)}
+            >
+              {wet ? <PathShape path={pathOf(art.rain)} stroke={stroke("rgba(255, 255, 255, 0.28)", 0.7)} frame={f} /> : null}
+              {dusty ? <PathShape path={pathOf(art.dust)} fill="rgba(255, 255, 255, 0.5)" frame={f} /> : null}
+              {panel.icon ? (
+                <ZStack frame={{ width: 40, height: 40 }} offset={{ x: way * -40, y: 0 }}>
+                  <Lines art={ICONS[panel.icon]} color={white} width={1.6} />
+                </ZStack>
+              ) : null}
+              <ZStack frame={{ width: 90, height: 90 }} offset={{ x: way * 22, y: 2 }}>
+                <Lines art={numberArt(panel.temp)} color={white} width={2.6} />
+              </ZStack>
+              <Text font={11.5} lineLimit={1} foregroundStyle={white} offset={{ x: way * 24, y: -26 }}>{panel.label}</Text>
+              <Text font={10} lineLimit={1} foregroundStyle={white} offset={{ x: way * 22, y: 29 }}>{panel.sub}</Text>
+            </ZStack>
+          </ZStack>
+        </Button>
+      </ZStack>
+    </ZStack>
+  )
+}
+
+const NO_PANEL: Panel = { label: "", sub: "", temp: "", icon: null, sky: "none" }
+
+// 扇形に並ぶ予報のパネル。daily = 曜日ごと
+const WORD_AT = [-36, 36] // 正面から何度のところに文字を置くか
+const PIECES = 1 + WORD_AT.length + 7 // 点線の輪・文字・パネル
+
+// 一度に全部置くと、その間ダイヤルの回転が引っかかる。見えないうちに 1 つずつ置いて、そろってから開く
+function usePieces() {
+  const [count, setCount] = useState(1)
+  const reached = useRef(1)
+  const reach = (n: number) => {
+    if (n <= reached.current) return
+    reached.current = n
+    setCount(n)
+  }
+  useEffect(() => {
+    if (count > PIECES) return
+    const t = setTimeout(() => reach(count + 1), 150) // onAppear が来ないときの備え
+    return () => clearTimeout(t)
+  }, [count])
+  // i 番目が画面に出たら、少し間をあけて次を置く
+  return { count, onAppear: (i: number) => { setTimeout(() => reach(i + 2), 16) } }
+}
+
+// active = 天気が正面に出ている。それまでは閉じて隠したまま、予報も読まない
+function WeatherFan({ side, front, dir, daily: wanted, open, active, onTouch }: {
+  side: Side; front: number; dir: number; daily: boolean; open: boolean; active: boolean; onTouch: () => boolean
+}) {
+  const { count, onAppear } = usePieces()
+  const out = open && active && count > PIECES
+  const [daily, setDaily] = useState(wanted)
+  useEffect(() => {
+    if (active) return setDaily(wanted)
+    const t = setTimeout(() => setDaily(false), 900) // ほかの分類へ回っている間は書き換えない
+    return () => clearTimeout(t)
+  }, [active, wanted])
+  const [data, setData] = useState(savedForecast() as Forecast | null)
+  const [error, setError] = useState("")
+  const [tries, setTries] = useState(0)
+  const [phase, setPhase] = useState(0) // 1 = 中身を出す / 2 = 色を灯す
+  const [picked, setPicked] = useState(-1) // タップしたパネル。-1 は今・今日
+
+  useEffect(() => {
+    if (!active || isFresh(data)) return
+    let stale = false
+    loadForecast()
+      .then((f) => {
+        if (stale) return
+        if (!data) setPhase(0) // 初めて読めたときは、中身を出すところからやり直す
+        setData(f)
+        setError("")
+      })
+      .catch((e: any) => { if (!stale) setError(String(e?.message ?? e)) })
+    return () => { stale = true }
+  }, [tries, active])
+  useEffect(() => { setPicked(-1) }, [daily, active])
+
+  const ready = !!data
+  useEffect(() => {
+    setPhase(0)
+    if (!out) return
+    const a = setTimeout(() => setPhase(1), 320)
+    const b = setTimeout(() => setPhase(2), 780)
+    return () => { clearTimeout(a); clearTimeout(b) }
+  }, [out, ready, daily])
+
+  const { panels, main } = data
+    ? (daily ? dayPanels(data) : hourPanels(data))
+    : {
+        main: 3,
+        panels: Array.from({ length: 7 }, (_, i): Panel =>
+          i !== 3 ? NO_PANEL : error
+            ? { ...NO_PANEL, label: "天気を読めません", sub: "タップでもう一度" }
+            : { ...NO_PANEL, label: "読み込み中…" }),
+      }
+  const lit = panels[picked] ? picked : main
+
+  return (
+    <ZStack frame={{ width: WHEEL, height: WHEEL }}>
+      <ZStack
+        frame={{ width: DOME_RING.size, height: DOME_RING.size }}
+        opacity={out ? 1 : 0}
+        scaleEffect={out ? 1 : 0.88}
+        rotationEffect={out ? 0 : dir * 50}
+        animation={out ? spring(0.9, 0.15, out) : spring(0.22, 0, out)}
+      >
+        <ZStack onAppear={() => onAppear(0)}>
+          <Lines art={DOME_RING} color="rgba(238, 243, 255, 0.7)" width={1} />
+        </ZStack>
+        {WORD_AT.slice(0, count - 1).map((middle, w) => (
+          <ZStack key={`word-${middle}`} frame={{ width: DOME_RING.size, height: DOME_RING.size }} onAppear={() => onAppear(1 + w)}>
+          {DOME_WORD.map((c, i) => {
+            const a = middle + (i - (DOME_WORD.length - 1) / 2) * 4.6 * -dir
+            return (
+              <ZStack key={`word-${middle}-${i}`} offset={polar(front + a, 161)}>
+                <Text font={9.5} foregroundStyle="rgba(238, 243, 255, 0.85)" rotationEffect={front + a - dir * 90}>{c}</Text>
+              </ZStack>
+            )
+          })}
+          </ZStack>
+        ))}
+      </ZStack>
+      {panels.slice(0, Math.max(0, count - 1 - WORD_AT.length)).map((p, i) => {
+        const a = dir * ((panels.length - 1) / 2 - i) * DOME_STEP
+        return (
+          <WeatherPanel
+            key={`panel-${i}`}
+            panel={p}
+            side={side}
+            index={i}
+            onAppear={() => onAppear(1 + WORD_AT.length + i)}
+            front={front}
+            tilt={a}
+            far={Math.abs((panels.length - 1) / 2 - i)}
+            out={out}
+            full={out && phase >= 1}
+            on={ready && phase >= 2 && i === lit}
+            onTap={() => {
+              if (!out || !onTouch()) return
+              if (data) setPicked(i)
+              else if (error) {
+                setError("")
+                setTries(tries + 1)
+              }
+            }}
+          />
+        )
+      })}
+    </ZStack>
+  )
+}
+
 // アプリが多い分類は、PAGE 個ずつに分けて出す
 function pagesOf(group?: Group): number {
+  if (group?.kind === "weather") return 2 // 時間ごとと曜日ごと
   return Math.max(1, Math.ceil((group?.apps.length ?? 0) / PAGE))
 }
 
@@ -431,8 +650,10 @@ function Wheel(props: {
   groups: Group[]; side: Side; hubFont: HubFont; open: boolean; slot: number; shown: number; page: number; fan: boolean
   rest: number; dragging: boolean; snap: boolean // なぞっている途中の、slot からの角度のずれ
   onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App) => void
+  settled: boolean // 動きが止まっている。天気の部品を先に用意してよい
+  onTouch: () => boolean // 天気のパネルをタップした。なぞった直後なら false
 }) {
-  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, onSlot, onEdit, onOpen } = props
+  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, onSlot, onEdit, onOpen, onTouch } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
@@ -445,6 +666,17 @@ function Wheel(props: {
   const at = page % pages
   const apps = (groups[shown]?.apps ?? []).slice(at * PAGE, (at + 1) * PAGE)
   const spot = polar(front, RING)
+  const weather = groups[shown]?.kind === "weather"
+  const daily = weather && at === 1
+  // ダイヤルが動くたびに作り直さないよう、天気に関わるものが変わったときだけ作る
+  const early = groups[picked % n].kind === "weather" || (settled && groups.some((g) => g.kind === "weather"))
+  const spread = fan && weather
+  const weatherFan = useMemo(
+    () => weather || early
+      ? <WeatherFan side={side} front={front} dir={dir} daily={daily} open={spread} active={weather} onTouch={onTouch} />
+      : null,
+    [side, weather, early, daily, spread],
+  )
 
   return (
     <ZStack
@@ -453,6 +685,7 @@ function Wheel(props: {
       animation={spring(0.7, 0.22, open)}
     >
       <Rings turn={turn} />
+      {weatherFan}
       {apps.map((app, i) => (
         <FanApp
           key={`fan-${i}`}
@@ -656,11 +889,12 @@ function Editor(props: {
     setAt(to)
   }
 
+  const weather = groups[at].kind === "weather"
   const removeGroup = async () => {
     const g = groups[at]
     const pick = await G.Dialog.actionSheet({
       title: `「${g.name}」を削除しますか？`,
-      message: g.apps.length ? `中の ${g.apps.length} 個のアプリも一覧から外れます（アプリ自体は消えません）` : "中身は空です",
+      message: g.kind ? "「＋ 天気」でまた追加できます" : g.apps.length ? `中の ${g.apps.length} 個のアプリも一覧から外れます（アプリ自体は消えません）` : "中身は空です",
       actions: [{ label: "削除する", destructive: true }],
     })
     if (pick !== 0) return
@@ -874,9 +1108,12 @@ function Editor(props: {
         </Section>
         <Section header={<Text>変更する分類</Text>}>
           {groups.map((g, i) => (
-            <Button key={`g-${i}`} title={`${i === at ? "● " : ""}${g.name}（${g.apps.length}）`} action={() => { setAt(i); setMarking(-1) }} />
+            <Button key={`g-${i}`} title={`${i === at ? "● " : ""}${g.name}${g.kind ? "" : `（${g.apps.length}）`}`} action={() => { setAt(i); setMarking(-1) }} />
           ))}
-          {groups.length < MAX_GROUPS ? <Button title="＋ 新しい分類" action={addGroup} /> : null}
+          {appGroups(groups).length < MAX_GROUPS ? <Button title="＋ 新しい分類" action={addGroup} /> : null}
+          {groups.some((g) => g.kind === "weather") ? null : (
+            <Button title="＋ 天気" action={() => { onGroups([...groups, WEATHER_GROUP]); setAt(groups.length); setMarking(-1) }} />
+          )}
         </Section>
         <Section header={<Text>{`「${groups[at].name}」の設定`}</Text>}>
           <Button title="名前を変える" action={rename} />
@@ -886,35 +1123,48 @@ function Editor(props: {
           {at < groups.length - 1 ? <Button title="1 つ後ろへ" action={() => move(1)} /> : null}
           {groups.length > 1 ? <Button title="この分類を削除" role="destructive" action={removeGroup} /> : null}
         </Section>
-        <Section header={<Text>{`「${groups[at].name}」の中身（${PAGE} 個ごとに 1 ページ・タップで並べ替えや変更）`}</Text>}>
-          {apps.flatMap((a, i) => [
-            ...(i > 0 && i % PAGE === 0 ? [<Text key={`page-${i}`} font="footnote">{`ここから ${i / PAGE + 1} ページ目`}</Text>] : []),
-            row(a, "ellipsis", () => edit(i)),
-          ])}
-          {apps[marking] ? <Text font="footnote">{`「${apps[marking].name}」の記号を選んでください`}</Text> : null}
-          {apps[marking]
-            ? symbolRows(apps[marking].glyph ?? "", (symbol) => {
-                onApps(apps.map((a, k) => (k === marking ? { ...a, glyph: symbol, symbol } : a)))
-                setMarking(-1)
-              })
-            : null}
-        </Section>
-        <Section
-          header={<Text>アプリ以外を追加</Text>}
-          footer={<Text>追加したあと、上の一覧でタップすると、名前や記号を変えられます。</Text>}
-        >
-          <Button title="＋ ショートカット" action={addShortcut} />
-          <Button title="＋ サイト" action={addSite} />
-        </Section>
-        <Section header={<Text>App Store から探して追加</Text>}>
-          <TextField title="アプリ名" value={term} onChanged={setTerm} />
-          <Button title="検索" action={search} />
-          {note ? <Text font="footnote">{note}</Text> : null}
-          {found.map((a) => row(a, "plus.circle", () => addFound(a)))}
-        </Section>
-        <Section header={<Text>すぐ追加できるアプリ</Text>}>
-          {rest.map((a) => row(a, "plus.circle", () => onApps([...apps, a])))}
-        </Section>
+        {weather ? (
+          <Section header={<Text>天気の見方</Text>}>
+            <Text font="footnote">正面の記号をもう一度タップすると、時間ごとと曜日ごとが切り替わります。位置情報の許可が必要です。</Text>
+          </Section>
+        ) : null}
+        {weather ? null : (
+          <Section header={<Text>{`「${groups[at].name}」の中身（${PAGE} 個ごとに 1 ページ・タップで並べ替えや変更）`}</Text>}>
+            {apps.flatMap((a, i) => [
+              ...(i > 0 && i % PAGE === 0 ? [<Text key={`page-${i}`} font="footnote">{`ここから ${i / PAGE + 1} ページ目`}</Text>] : []),
+              row(a, "ellipsis", () => edit(i)),
+            ])}
+            {apps[marking] ? <Text font="footnote">{`「${apps[marking].name}」の記号を選んでください`}</Text> : null}
+            {apps[marking]
+              ? symbolRows(apps[marking].glyph ?? "", (symbol) => {
+                  onApps(apps.map((a, k) => (k === marking ? { ...a, glyph: symbol, symbol } : a)))
+                  setMarking(-1)
+                })
+              : null}
+          </Section>
+        )}
+        {weather ? null : (
+          <Section
+            header={<Text>アプリ以外を追加</Text>}
+            footer={<Text>追加したあと、上の一覧でタップすると、名前や記号を変えられます。</Text>}
+          >
+            <Button title="＋ ショートカット" action={addShortcut} />
+            <Button title="＋ サイト" action={addSite} />
+          </Section>
+        )}
+        {weather ? null : (
+          <Section header={<Text>App Store から探して追加</Text>}>
+            <TextField title="アプリ名" value={term} onChanged={setTerm} />
+            <Button title="検索" action={search} />
+            {note ? <Text font="footnote">{note}</Text> : null}
+            {found.map((a) => row(a, "plus.circle", () => addFound(a)))}
+          </Section>
+        )}
+        {weather ? null : (
+          <Section header={<Text>すぐ追加できるアプリ</Text>}>
+            {rest.map((a) => row(a, "plus.circle", () => onApps([...apps, a])))}
+          </Section>
+        )}
         <Section
           header={<Text>バックアップ</Text>}
           footer={<Text>分類・アプリ・見た目・背景の画像をまとめて保存します。iCloud Drive に置くと、機種変更しても残ります。</Text>}
@@ -943,6 +1193,7 @@ function Main({ group }: { group?: string }) {
   const [page, setPage] = useState(0) // 正面の分類の何ページ目か
   const [shownPage, setShownPage] = useState(0) // 扇形に出しているページ
   const [fan, setFan] = useState(false)
+  const [settled, setSettled] = useState(false)
   const [editing, setEditing] = useState(false)
   const [rest, setRest] = useState(0)
   const [dragging, setDragging] = useState(false)
@@ -959,6 +1210,13 @@ function Main({ group }: { group?: string }) {
     const t = setTimeout(() => setOpen(true), 60)
     return () => clearTimeout(t)
   }, [])
+
+  // 出てくる動きや回転が止まって、しばらく触られていないときに、天気の部品を用意し始める
+  useEffect(() => {
+    if (settled || !open || dragging || editing) return
+    const t = setTimeout(() => setSettled(true), 1200)
+    return () => clearTimeout(t)
+  }, [settled, open, slot, page, dragging, editing])
 
   useEffect(() => {
     if (!open || editing || dragging) return
@@ -1141,8 +1399,14 @@ function Main({ group }: { group?: string }) {
           rest={rest}
           dragging={dragging}
           snap={snap}
+          settled={settled}
           onSlot={select}
           onOpen={(app: App) => { if (!justDragged()) openApp(app) }}
+          onTouch={() => {
+            if (justDragged()) return false
+            tick()
+            return true
+          }}
           onEdit={() => {
             if (justDragged()) return
             setFan(false)

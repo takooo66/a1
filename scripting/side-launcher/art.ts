@@ -430,6 +430,18 @@ export const GLYPHS: Record<string, Art> = {
     p.poly([[0, 0], [14, 0], [14, 5]])
     p.poly([[9, 0], [9, 4]])
   }),
+  // 天気: 雲からのぞく太陽
+  "cloud.sun.fill": glyph((p) => {
+    p.arc(5, 165, 330, 4, -5)
+    for (const a of [-160, -115, -70, -25]) {
+      const c = Math.cos((a * Math.PI) / 180), s = Math.sin((a * Math.PI) / 180)
+      p.poly([[4 + 7.5 * c, -5 + 7.5 * s], [4 + 10.5 * c, -5 + 10.5 * s]])
+    }
+    p.arc(4.5, 90, 250, -7, 6)
+    p.arc(6, 200, 335, -2, 2.5)
+    p.arc(4.5, -80, 90, 6, 6)
+    p.poly([[-7, 10.5], [6, 10.5]])
+  }),
 }
 
 // ---- アプリの記号（40×40） ----

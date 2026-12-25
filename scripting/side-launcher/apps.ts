@@ -20,6 +20,7 @@ export type Group = {
   name: string
   symbol: string // SF Symbols
   apps: App[]
+  kind?: "weather" // 天気。アプリの代わりに予報のパネルを出す
 }
 
 export type Side = "right" | "left"
@@ -140,9 +141,24 @@ const ADD: { group: string; symbol?: string; apps: string[] }[] = [
   { group: "見る", apps: ["Netflix"] },
   { group: "SNS", apps: ["BeReal"] },
 ]
-export const MAX_GROUPS = 10 // これより多いと、輪の上で記号どうしが重なる
+export const MAX_GROUPS = 10 // アプリの分類の数。これより多いと、輪の上で記号どうしが重なる（天気だけは 11 個目に置ける）
 
+const WEATHER_KEY = "side_launcher_weather_added"
+export const WEATHER_GROUP: Group = { name: "天気", symbol: "cloud.sun.fill", apps: [], kind: "weather" }
+export const appGroups = (groups: Group[]) => groups.filter((g) => !g.kind)
+
+// 天気の分類は 1 回だけ足す。消したら戻さない
 export function loadGroups(): Group[] {
+  const groups = loadAppGroups()
+  if (G.Storage.get(WEATHER_KEY)) return groups
+  G.Storage.set(WEATHER_KEY, true)
+  if (groups.some((g) => g.kind === "weather")) return groups
+  const next = [...groups, WEATHER_GROUP]
+  saveGroups(next)
+  return next
+}
+
+function loadAppGroups(): Group[] {
   let groups = readGroups()
   if (G.Storage.get(ADD_KEY)) return groups
   for (const { group, symbol, apps } of ADD) {
