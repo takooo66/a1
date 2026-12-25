@@ -318,8 +318,9 @@ export async function fetchIcons(groups: Group[]): Promise<Group[] | null> {
 }
 
 // ある分類を正面にしてランチャーを開く URL。ショートカットやオートメーションで使う
-export function groupURL(name: string): string {
-  return `scripting://run_single/SideLauncher?group=${encodeURIComponent(name)}`
+// stay = 裏で待っているランチャーを使う（stay.ts）。run_single は、待っているものを終わらせて作り直す
+export function groupURL(name: string, stay = false): string {
+  return `scripting://${stay ? "run" : "run_single"}/SideLauncher?group=${encodeURIComponent(name)}`
 }
 
 // URL で指定された分類の位置。指定がない・見つからないときは最初の分類
