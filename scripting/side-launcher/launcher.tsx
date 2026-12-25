@@ -6,7 +6,7 @@
 import * as S from "scripting"
 import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke, thorns } from "./art"
-import { BLURS, Backdrop, DIMS, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
+import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { sendEnding } from "./signal"
 import { SKY } from "./sky"
@@ -274,12 +274,13 @@ function Sky({ onTap }: { onTap: () => void }) {
 // ---- ホーム画面のスクリーンショット ----
 
 function HomeBack({ image, dim, blur, shade, onTap }: { image: any; dim: number; blur: number; shade: boolean; onTap: () => void }) {
+  const soft = blur ? blurredHome(blur) : null
   return (
     <ZStack>
       <Rectangle fill={C.back} ignoresSafeArea />
-      <Image image={image} resizable ignoresSafeArea />
-      {/* ぼかすと端が薄くなるので、下に元の画像を残しておく */}
-      {blur ? <Image image={image} resizable blur={blur} ignoresSafeArea /> : null}
+      <Image image={soft ?? image} resizable ignoresSafeArea />
+      {/* ぼかした画像を作れない版では、その場でぼかす。端が薄くなるので、下に元の画像を残しておく */}
+      {blur && !soft ? <Image image={image} resizable blur={blur} ignoresSafeArea /> : null}
       {/* 写っている古い時計や電池を隠す。上には本物が表示される */}
       {shade ? (
         <VStack spacing={0} ignoresSafeArea>
