@@ -10,7 +10,7 @@ import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeIm
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { sendEnding } from "./signal"
 import { SKY } from "./sky"
-import { DOME_MID, DOME_STEP, ICONS, SKIES, domeRing, numberArt, panelArt } from "./dome"
+import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast } from "./weather"
 
 const {
@@ -426,6 +426,107 @@ function skyFill(name: Panel["sky"]): any {
   }
 }
 
+// ---- 色の付いたパネルの中の動き ----
+// 数秒に 1 回だけ次の行き先を伝え、間の動きは iPhone に任せる
+
+function linear(seconds: number, value: any): any {
+  try {
+    return { animation: Animation.linear(seconds), value }
+  } catch {
+    return undefined
+  }
+}
+
+// on の間、seconds ごとに 1 ずつ増える数
+function usePulse(on: boolean, seconds: number): number {
+  const [beat, setBeat] = useState(0)
+  useEffect(() => {
+    if (!on) return
+    const t = setTimeout(() => setBeat(beat + 1), beat ? seconds * 1000 : 60)
+    return () => clearTimeout(t)
+  }, [on, beat])
+  return beat
+}
+
+// 雨や雪が流れ続ける
+function Falling({ strip, seconds, fill, line }: { strip: Strip; seconds: number; fill?: string; line?: any }) {
+  const beat = usePulse(true, seconds)
+  const f = { width: strip.size, height: strip.size }
+  return (
+    <ZStack frame={f} opacity={beat ? 1 : 0} animation={spring(0.8, 0, beat > 0)}>
+      <ZStack
+        frame={f}
+        offset={{ x: strip.dx * beat, y: strip.dy * beat }}
+        animation={linear(seconds, beat)}
+      >
+        {[beat - 2, beat - 1, beat].filter((k) => k >= 0).map((k) => (
+          <ZStack key={`strip-${k}`} frame={f} offset={{ x: -strip.dx * k, y: -strip.dy * k }}>
+            <PathShape path={pathOf(strip.cmds)} {...(line ? { stroke: line } : { fill })} frame={f} />
+          </ZStack>
+        ))}
+      </ZStack>
+    </ZStack>
+  )
+}
+
+// 夜の星が、2 組に分かれて交互にまたたく
+const starSets = new Map<Cmd[], Cmd[][]>()
+function Twinkle({ dust, size }: { dust: Cmd[]; size: number }) {
+  const beat = usePulse(true, 1.8)
+  if (!starSets.has(dust)) starSets.set(dust, [0, 1].map((k) => dust.filter((_, i) => i % 2 === k)))
+  const f = { width: size, height: size }
+  return (
+    <ZStack frame={f}>
+      {starSets.get(dust)!.map((stars, k) => {
+        const o = beat ? ((beat + k) % 2 ? 1 : 0.2) : 0.5
+        return (
+          <PathShape key={`stars-${k}`} path={pathOf(stars)} fill="rgba(255, 255, 255, 0.95)" frame={f} opacity={o} animation={spring(1.8, 0, o)} />
+        )
+      })}
+    </ZStack>
+  )
+}
+
+// ときどき、雲の奥がやわらかく光る
+function Lightning({ shape, size }: { shape: Cmd[]; size: number }) {
+  const beat = usePulse(true, 5)
+  const [flash, setFlash] = useState(false)
+  useEffect(() => {
+    if (!beat) return
+    const a = setTimeout(() => setFlash(true), 900)
+    const b = setTimeout(() => setFlash(false), 1020)
+    return () => { clearTimeout(a); clearTimeout(b) }
+  }, [beat])
+  return (
+    <PathShape
+      path={pathOf(shape)}
+      fill="rgba(226, 224, 255, 1)"
+      frame={{ width: size, height: size }}
+      opacity={flash ? 0.4 : 0}
+      animation={spring(flash ? 0.1 : 0.9, 0, flash)}
+    />
+  )
+}
+
+// 天気の記号。太陽は光が回り、雲は横にゆれ、月と雪は少し傾く
+function WeatherIcon({ icon, on, color }: { icon: NonNullable<Panel["icon"]>; on: boolean; color: string }) {
+  const sun = icon === "sun"
+  const beat = usePulse(on, sun ? 6 : 3)
+  const swing = on && beat ? (beat % 2 ? 1 : -1) : 0
+  const angle = sun ? beat * 45 : icon === "snow" ? swing * 14 : icon === "moon" ? swing * 7 : 0
+  const x = sun || icon === "snow" || icon === "moon" ? 0 : swing * 2
+  return (
+    <ZStack
+      frame={{ width: 40, height: 40 }}
+      rotationEffect={angle}
+      offset={{ x, y: 0 }}
+      animation={sun ? linear(6, angle) : spring(3, 0, swing)}
+    >
+      <Lines art={ICONS[icon]} color={color} width={1.6} />
+    </ZStack>
+  )
+}
+
 // 出し方: 重なったまま正面に出て（out）、扇子のように開き、中身が順に入って（full）、最後に色が灯る（on）
 function WeatherPanel({ panel, side, front, tilt, out, full, on, index, far, onAppear, onTap }: {
   panel: Panel; side: Side; front: number; tilt: number; out: boolean; full: boolean; on: boolean
@@ -474,11 +575,24 @@ function WeatherPanel({ panel, side, front, tilt, out, full, on, index, far, onA
               offset={{ x: full ? 0 : way * -16, y: 0 }}
               animation={full ? spring(0.45, 0.2, full, index * 0.05) : spring(0.12, 0, full)}
             >
-              {wet ? <PathShape path={pathOf(art.rain)} stroke={stroke("rgba(255, 255, 255, 0.28)", 0.7)} frame={f} /> : null}
-              {dusty ? <PathShape path={pathOf(art.dust)} fill="rgba(255, 255, 255, 0.5)" frame={f} /> : null}
+              {/* ふだんは止まった模様。色が灯ると、動く模様に入れ替わる */}
+              {wet || dusty ? (
+                <ZStack frame={f} opacity={on ? 0 : 1} animation={spring(0.6, 0, on)}>
+                  {wet ? <PathShape path={pathOf(art.rain)} stroke={stroke("rgba(255, 255, 255, 0.28)", 0.7)} frame={f} /> : null}
+                  {dusty ? <PathShape path={pathOf(art.dust)} fill="rgba(255, 255, 255, 0.5)" frame={f} /> : null}
+                </ZStack>
+              ) : null}
+              {on && (wet || dusty) ? (
+                <ZStack frame={f} clipShape={pathOf(art.shape)}>
+                  {panel.sky === "storm" ? <Lightning shape={art.shape} size={art.size} /> : null}
+                  {wet ? <Falling strip={RAIN_STRIP} seconds={1.8} line={stroke("rgba(255, 255, 255, 0.36)", 0.8)} /> : null}
+                  {panel.sky === "snow" ? <Falling strip={SNOW_STRIP} seconds={9} fill="rgba(255, 255, 255, 0.75)" /> : null}
+                  {panel.sky === "moon" ? <Twinkle dust={art.dust} size={art.size} /> : null}
+                </ZStack>
+              ) : null}
               {panel.icon ? (
                 <ZStack frame={{ width: 40, height: 40 }} offset={{ x: way * -40, y: 0 }}>
-                  <Lines art={ICONS[panel.icon]} color={white} width={1.6} />
+                  <WeatherIcon icon={panel.icon} on={on} color={white} />
                 </ZStack>
               ) : null}
               <ZStack frame={{ width: 90, height: 90 }} offset={{ x: way * 22, y: 2 }}>
