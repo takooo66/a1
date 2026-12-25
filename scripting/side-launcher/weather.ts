@@ -1,6 +1,7 @@
 // 天気のパネルに出すデータ。iPhone の天気データ（WeatherKit）から、時間ごとと曜日ごとの予報を読む
 
 import * as S from "scripting"
+import { savePlace } from "./clock"
 
 const G: any = globalThis
 const Location: any = (S as any).Location ?? G.Location
@@ -70,6 +71,7 @@ export async function loadForecast(): Promise<Forecast> {
   // 初めてのときは許可を聞く画面が出るので、長めに待つ
   const here: any = await within(Location.requestCurrent(), 30000, "現在地")
   if (!here) throw new Error("現在地を読めませんでした")
+  savePlace(here) // 天文時計の日の出と日の入りに使う
   const now = Date.now()
   const hourly = async () => {
     try {

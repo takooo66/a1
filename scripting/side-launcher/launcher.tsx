@@ -12,6 +12,7 @@ import { sendEnding } from "./signal"
 import { SKY } from "./sky"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
+import { CLOCK, Face, HALO, HEAD, Label, REACH, TAG, TAIL, battery, clockBody, clockFace, loadClock, loadPlace, saveClock, tagArt } from "./clock"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast } from "./weather"
 
 const {
@@ -180,7 +181,7 @@ function toPath(cmds: Cmd[]): any {
 }
 
 // 同じ図形のパスは 1 回だけ作る
-const paths = new Map<Cmd[], any>()
+const paths = new WeakMap<Cmd[], any>()
 function pathOf(cmds: Cmd[]): any {
   if (!paths.has(cmds)) paths.set(cmds, toPath(cmds))
   return paths.get(cmds)
@@ -333,11 +334,11 @@ function Turning({ art, color, width, turn, rate, drift, beat }: {
   )
 }
 
-function Rings({ turn }: { turn: number }) {
+function Rings({ turn, plain }: { turn: number; plain: boolean }) {
   const beat = useBeat()
   return (
     <ZStack frame={{ width: WHEEL, height: WHEEL }}>
-      <Turning art={ART.orbits} color={ink(0.28)} turn={turn} rate={0.15} drift={2} beat={beat} />
+      {plain ? <Turning art={ART.orbits} color={ink(0.28)} turn={turn} rate={0.15} drift={2} beat={beat} /> : null}
       <ZStack frame={{ width: WHEEL, height: WHEEL }} onTapGesture={() => {}}>
         <Disc size={WHEEL} color={C.disc} />
       </ZStack>
@@ -745,6 +746,165 @@ function WeatherFan({ side, front, dir, daily: wanted, open, active, onTouch }: 
   )
 }
 
+// ---- 天文時計 ----
+
+const Device: any = (S as any).Device ?? G.Device
+const MOON = 24
+const CLOCK_BOX = { width: CLOCK, height: CLOCK }
+const BODIES = { left: clockBody(1), right: clockBody(-1) }
+const TAGS = { left: tagArt(1), right: tagArt(-1) }
+const PLATE: any = {
+  gradient: [{ color: "rgba(30, 34, 46, 0.82)", location: 0 }, { color: "rgba(6, 7, 11, 0.88)", location: 1 }],
+  startPoint: { x: 0.2, y: 0.1 },
+  endPoint: { x: 0.9, y: 0.8 },
+}
+// 狭い画面では、右の出っ張りがはみ出さないように少し縮める
+const CLOCK_SCALE = (() => {
+  const w = Device?.screen?.width
+  return typeof w === "number" && w > 0 ? Math.max(0.93, Math.min(1, (w - EDGE - 3) / REACH)) : 1
+})()
+
+function Draw({ cmds, line, fill, width = 0.8, box = CLOCK_BOX }: { cmds: Cmd[]; line?: any; fill?: any; width?: number; box?: any }) {
+  if (!cmds.length) return <ZStack frame={box} />
+  return <PathShape path={pathOf(cmds)} {...(line ? { stroke: stroke(line, width) } : { fill })} frame={box} />
+}
+
+// 60 秒で 1 周する光。10 秒ごとに行き先を伝え、間の動きは iPhone に任せる
+function Comet() {
+  const start = useRef(Date.now()).current
+  const beat = usePulse(true, 10)
+  const angle = ((start / 1000) % 60) * 6 - 90 + beat * 60
+  return (
+    <ZStack frame={CLOCK_BOX} opacity={beat ? 1 : 0} animation={spring(0.8, 0, beat > 0)}>
+      <ZStack frame={CLOCK_BOX} rotationEffect={angle} animation={linear(10, beat)}>
+        {TAIL.map((t, i) => <Draw key={`tail-${i}`} cmds={t} line={ink(0.85 * (1 - i / 6) ** 1.6)} width={1.8} />)}
+        <Draw cmds={HALO} fill={ink(0.28)} />
+        <Draw cmds={HEAD} fill="#FFFFFF" />
+      </ZStack>
+    </ZStack>
+  )
+}
+
+function ClockTag({ side, face, out }: { side: Side; face: Face; out: boolean }) {
+  const art = TAGS[side]
+  const way = side === "right" ? -1 : 1
+  const box = { width: TAG.width, height: TAG.height }
+  const word = (text: string, x: number, y: number, width: number, size: number, color: string, left: boolean) => (
+    <HStack spacing={0} frame={{ width, height: size + 4 }} offset={{ x: x + width / 2 - TAG.width / 2, y: y - TAG.height / 2 }}>
+      {left ? null : <Spacer />}
+      <Text font={size} fontWeight="light" lineLimit={1} foregroundStyle={color}>{text}</Text>
+      {left ? <Spacer /> : null}
+    </HStack>
+  )
+  const shift = side === "right" ? 6 : 0 // 右側では、札の斜めの端が右に来る
+  return (
+    <ZStack frame={CLOCK_BOX} opacity={out ? 1 : 0} animation={spring(0.35, 0, out, out ? 0.5 : 0)}>
+      <Draw cmds={art.lead} line={C.bright} width={0.9} />
+      <Draw cmds={art.knot} fill={C.bright} />
+      <ZStack
+        frame={box}
+        offset={{ x: way * (TAG.x - (out ? 0 : 24)), y: TAG.y }}
+        animation={spring(0.5, 0.25, out, out ? 0.5 : 0)}
+      >
+        <Draw cmds={art.card} fill="rgba(9, 11, 17, 0.94)" box={box} />
+        <Draw cmds={art.card} line={ink(0.9)} width={1} box={box} />
+        <Draw cmds={art.bars} fill={ink(0.8)} box={box} />
+        {word(face.month, 8, 14.5, 66, 7, ink(0.75), true)}
+        {word(face.week, 8, 25.5, 52, 12.5, C.bright, true)}
+        {word(face.day, 35, 19, 52, 26, C.bright, false)}
+        {face.next ? <Draw cmds={art.strip} fill="rgba(9, 11, 17, 0.82)" box={box} /> : null}
+        {face.next ? <Draw cmds={art.strip} line={ink(0.4)} width={0.7} box={box} /> : null}
+        {face.next ? word(face.next.name, 17 - shift * 1.5, 45, 58, 7.5, ink(0.8), true) : null}
+        {face.next ? word(face.next.time, 44 - shift, 45, 44, 7.5, C.bright, false) : null}
+      </ZStack>
+    </ZStack>
+  )
+}
+
+// 止まった板の上で、目盛りだけが 1 時間に 15 度ずつ回る。右（左側に出すときは左）の針が今
+function Clock({ side, open, onTap }: { side: Side; open: boolean; onTap: () => void }) {
+  const [, setBeat] = useState(0)
+  const [lively, setLively] = useState(false)
+  const minute = Math.floor(Date.now() / 60000)
+  const place = loadPlace()
+  const face = useMemo(
+    () => clockFace(side === "right" ? -1 : 1, Date.now(), place, battery(Device)),
+    [side, minute, open, `${place?.lat},${place?.lon}`],
+  )
+  useEffect(() => {
+    if (!open) return
+    const t = setTimeout(() => setBeat(minute), 60000 - (Date.now() % 60000) + 50)
+    return () => clearTimeout(t)
+  }, [open, minute])
+  // 出てくる動きが済んでから、秒の光を流す
+  useEffect(() => {
+    if (!open) return setLively(false)
+    const t = setTimeout(() => setLively(true), 1000)
+    return () => clearTimeout(t)
+  }, [open])
+
+  const body = BODIES[side]
+  const way = side === "right" ? -1 : 1
+  const wait = open ? 0.18 : 0
+  const number = (l: Label, i: number) => (
+    <ZStack key={`label-${i}`} frame={{ width: 26, height: 16 }} offset={{ x: l.x, y: l.y }}>
+      <ZStack frame={{ width: 26, height: 16 }} rotationEffect={l.turn}>
+        <Text font={l.small ? 9.5 : 11} fontWeight="light" lineLimit={1} foregroundStyle={C.bright}>{l.text}</Text>
+      </ZStack>
+    </ZStack>
+  )
+  const moon = { x: face.moon.x - CLOCK / 2, y: face.moon.y - CLOCK / 2 }
+  return (
+    <ZStack frame={CLOCK_BOX} scaleEffect={CLOCK_SCALE} onTapGesture={onTap}>
+      <ZStack
+        frame={CLOCK_BOX}
+        scaleEffect={open ? 1 : 0.84}
+        rotationEffect={open ? 0 : -34 * way}
+        opacity={open ? 1 : 0}
+        animation={spring(0.75, 0.18, open, wait)}
+      >
+        <Draw cmds={body.shape} fill={PLATE} />
+        <Draw cmds={body.outer} line={ink(0.9)} width={1.1} />
+        <Draw cmds={body.inner} line={ink(0.55)} width={0.9} />
+        <Draw cmds={body.fine} line={ink(0.5)} />
+        <Draw cmds={body.dim} fill={ink(0.35)} />
+        <Draw cmds={body.lit} fill={ink(0.78)} />
+        <Draw cmds={body.track} line={ink(0.18)} width={0.7} />
+        <Draw cmds={face.age.track} fill={ink(0.35)} />
+        <Draw cmds={face.age.on} fill={C.bright} />
+        {[34, 29].map((d) => (
+          <ZStack key={`moon-${d}`} frame={{ width: d, height: d }} offset={moon}><Disc size={d} color={ink(0.09)} /></ZStack>
+        ))}
+        <ZStack frame={{ width: MOON, height: MOON }} offset={moon}><Disc size={MOON} color="#10131C" /></ZStack>
+        <Draw cmds={face.moon.lit} fill={C.shine} />
+        <Draw cmds={face.moon.seas} fill="rgba(50, 56, 74, 0.28)" />
+        <Draw cmds={face.cells.off} fill={ink(0.2)} />
+        <Draw cmds={face.cells.on} fill={C.bright} />
+        {face.gauge ? number(face.gauge, 0) : null}
+        {/* 目盛りは、板より遅れて回り込んでくる */}
+        <ZStack
+          frame={CLOCK_BOX}
+          rotationEffect={open ? 0 : -50 * way}
+          animation={spring(1.1, 0.1, open, wait)}
+        >
+          <Draw cmds={face.quarters} line={ink(0.45)} width={0.7} />
+          <Draw cmds={face.hours} line={ink(0.95)} width={1.2} />
+          <Draw cmds={face.night} line={ink(0.3)} width={0.7} />
+          <Draw cmds={face.rim} fill="#0A0C12" />
+          <Draw cmds={face.rim} line={C.bright} width={1} />
+          <Draw cmds={face.half} fill={C.bright} />
+          {face.labels.map(number)}
+        </ZStack>
+        <Draw cmds={body.needle} line={ink(0.12)} width={8} />
+        <Draw cmds={body.needle} line={ink(0.22)} width={3.5} />
+        <Draw cmds={body.needle} fill="#FFFFFF" />
+      </ZStack>
+      {lively && open ? <Comet /> : null}
+      <ClockTag side={side} face={face} out={open} />
+    </ZStack>
+  )
+}
+
 // アプリが多い分類は、PAGE 個ずつに分けて出す
 function pagesOf(group?: Group): number {
   if (group?.kind === "weather") return 2 // 時間ごとと曜日ごと
@@ -770,9 +930,10 @@ function Wheel(props: {
   rest: number; dragging: boolean; snap: boolean // なぞっている途中の、slot からの角度のずれ
   onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App) => void
   settled: boolean // 動きが止まっている。天気の部品を先に用意してよい
+  onEmpty: () => void // 時計の上をタップした（何もない所と同じ）
   onTouch: () => boolean // 天気のパネルをタップした。なぞった直後なら false
 }) {
-  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, onSlot, onEdit, onOpen, onTouch } = props
+  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, onSlot, onEdit, onOpen, onEmpty, onTouch } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
@@ -796,6 +957,14 @@ function Wheel(props: {
       : null,
     [side, weather, early, daily, spread],
   )
+  // 時計もダイヤルとは別に動く。天気のパネルと重なるので、その間は引っ込める
+  const timed = loadClock()
+  const empty = useRef(onEmpty)
+  empty.current = onEmpty
+  const clock = useMemo(
+    () => (timed ? <Clock side={side} open={open && !weather} onTap={() => empty.current()} /> : null),
+    [timed, side, open, weather, themeName],
+  )
 
   return (
     <ZStack
@@ -803,7 +972,8 @@ function Wheel(props: {
       offset={{ x: dir * (open ? WHEEL / 2 - EDGE : WHEEL + 20), y: 0 }}
       animation={spring(0.7, 0.22, open)}
     >
-      <Rings turn={turn} />
+      {clock}
+      <Rings turn={turn} plain={!timed} />
       {weatherFan}
       {/* 席はいつも PAGE 個。あとから増やすと、増えた分だけ動かずに急に出てしまう */}
       {Array.from({ length: PAGE }, (_, i) => (
@@ -892,6 +1062,7 @@ function Editor(props: {
   const at = Math.min(chosen, groups.length - 1) // 分類を消した直後でもはみ出さないように
   const [home, setHome] = useState(loadHomeMode())
   const [staying, setStaying] = useState(loadStay())
+  const [timed, setTimed] = useState(loadClock())
   const apps = groups[at].apps
   const onApps = (next: App[]) => onGroups(groups.map((g, i) => (i === at ? { ...g, apps: next } : g)))
   const [term, setTerm] = useState("")
@@ -1173,6 +1344,10 @@ function Editor(props: {
           <Button
             title={theme === "silver" ? "色：銀（タップで金に）" : "色：金（タップで銀に）"}
             action={() => onTheme(theme === "silver" ? "gold" : "silver")}
+          />
+          <Button
+            title={`外側の天文時計：${timed ? "出す" : "出さない"}（タップで変更）`}
+            action={() => { saveClock(!timed); setTimed(!timed) }}
           />
           <Button
             title={side === "right" ? "出てくる側：右（タップで左に）" : "出てくる側：左（タップで右に）"}
@@ -1589,6 +1764,7 @@ function Main({ group }: { group?: string }) {
           settled={settled}
           onSlot={select}
           onOpen={(app: App) => { if (!justDragged()) openApp(app, finish) }}
+          onEmpty={close}
           onTouch={() => {
             if (justDragged()) return false
             tick()
