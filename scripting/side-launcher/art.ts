@@ -507,6 +507,17 @@ export const APP_GLYPHS: Record<string, Art> = {
     p.poly([[1, 0], [0, 0]])
     p.circle(12, 11, 1.8, true)
   }),
+  "https://setlog.kr/invite": glyph((p) => {
+    // フィルムの 1 コマと、笑った顔
+    p.round(-13, -11, 26, 22, 4)
+    for (const x of [-7, 0, 7]) {
+      p.poly([[x - 1.5, -8], [x + 1.5, -8]])
+      p.poly([[x - 1.5, 8], [x + 1.5, 8]])
+    }
+    p.circle(-3.6, -2, 1.2, true)
+    p.circle(3.6, -2, 1.2, true)
+    p.arc(5, 25, 155, 0, -0.5)
+  }),
   "spotify://": glyph((p) => {
     p.circle(0, 0, 13)
     p.arc(15, 238, 302, 0, 10)

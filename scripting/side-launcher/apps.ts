@@ -47,6 +47,8 @@ export const PRESETS: App[] = [
   { name: "Teams", url: "msteams://", storeId: 1113153706 },
   { name: "Netflix", url: "nflx://", alt: ["https://www.netflix.com/browse"], storeId: 363590051 },
   { name: "BeReal", url: "bereal://", alt: ["https://bere.al/"], storeId: 1459645446 },
+  // setlog.kr がこのリンクをアプリで開くように登録している（招待コードは付けない）
+  { name: "Setlog", url: "https://setlog.kr/invite", alt: ["https://apps.apple.com/jp/app/id6587576438"], storeId: 6587576438 },
   { name: "写真", url: "photos-redirect://", symbol: "photo.on.rectangle.angled", color: "#F2A33A" },
   { name: "Spotify", url: "spotify://", storeId: 324684580 },
   { name: "Google マップ", url: "comgooglemaps://", storeId: 585027354 },
