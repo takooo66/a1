@@ -673,6 +673,132 @@ export const APP_GLYPHS: Record<string, Art> = {
     p.poly([[-5, -1], [5, -1]])
     p.poly([[-5, 4], [1, 4]])
   }),
+  // Google
+  "googleapp://": glyph((p) => {
+    p.arc(12, -45, -360, 0, 0)
+    p.poly([[12, 0], [1, 0]])
+  }),
+  // TimeTree
+  "timetree://": glyph((p) => {
+    p.poly([[0, 13], [0, -2]])
+    p.poly([[0, -2], [-5, -8], [0, -14], [5, -8]], true)
+    p.poly([[0, 3], [-6, 3], [-11, -4], [-4, -4]], true)
+    p.poly([[0, 3], [6, 3], [11, -4], [4, -4]], true)
+  }),
+  // SmartNews
+  "smartnews://": glyph((p) => {
+    p.round(-13, -13, 26, 26, 5)
+    p.poly([[-13, -7], [13, -7]])
+    p.poly([[-8, -1], [-1, -1]])
+    p.poly([[-8, 3], [-1, 3]])
+    p.round(3, -2, 6, 6, 1)
+    p.poly([[-8, 8], [9, 8]])
+  }),
+  // TikTok Lite
+  "https://apps.apple.com/jp/app/id6447160980": glyph((p) => {
+    p.poly([[2, -14], [2, 6]])
+    p.arc(6, 0, 290, -4, 6)
+    p.arc(9, 180, 90, 11, -14)
+    p.poly([[-6, -14], [-10, -8], [-6, -8], [-10, -2]])
+  }),
+  // Lichess
+  "org.lichess.mobile://": glyph((p) => {
+    p.poly([[-8, 13], [9, 13]])
+    p.poly([[-6, 13], [-2, 4], [-3, 0], [-9, 3], [-12, -1], [-5, -9], [-3, -14], [1, -10], [6, -7], [9, 0], [7, 13]])
+    p.circle(-3, -5, 1, true)
+  }),
+  // Chess.com
+  "fb2427617054://": glyph((p) => {
+    p.circle(0, -8, 5)
+    p.poly([[-5, -2], [5, -2]])
+    p.poly([[-3, -2], [-6, 9]])
+    p.poly([[3, -2], [6, 9]])
+    p.poly([[-9, 13], [-9, 9], [9, 9], [9, 13]], true)
+  }),
+  // マクドナルド
+  "mcdonaldsjp://": glyph((p) => {
+    p.poly([[-13, 12], [-10, -4], [-7, -11], [-4, -11], [-1, -3], [0, 9], [1, -3], [4, -11], [7, -11], [10, -4], [13, 12]])
+  }),
+  // KFC
+  "https://apps.apple.com/jp/app/id519131315": glyph((p) => {
+    p.poly([[-11, -8], [11, -8], [7, 13], [-7, 13]], true)
+    p.arc(4, 180, 360, -5, -8)
+    p.arc(4, 180, 360, 5, -8)
+    p.poly([[-3, -8], [-2, 13]])
+    p.poly([[3, -8], [2, 13]])
+  }),
+  // ホットペッパービューティー
+  "hotpepperbeauty://": glyph((p) => {
+    p.circle(-6, 9, 4)
+    p.circle(6, 9, 4)
+    p.poly([[-3.8, 5.6], [7, -13]])
+    p.poly([[3.8, 5.6], [-7, -13]])
+  }),
+  // Expedia
+  "expda://": glyph((p) => {
+    p.poly([[-11, 11], [10, -10]])
+    p.poly([[-5, -11], [11, -11], [11, 5]])
+  }),
+  // PASMO
+  "https://apps.apple.com/jp/app/id1489151487": glyph((p) => {
+    p.round(-14, -9, 28, 18, 3)
+    p.poly([[-14, -3], [14, -3]])
+    p.arc(3, -50, 50, 3, 3.5)
+    p.arc(6.5, -50, 50, 3, 3.5)
+  }),
+  // moviLink
+  "https://apps.apple.com/jp/app/id1544411161": glyph((p) => {
+    p.circle(0, 0, 13)
+    p.poly([[0, -8], [6, 7], [0, 3.5], [-6, 7]], true)
+  }),
+  // Simeji
+  "simeji://": glyph((p) => {
+    p.round(-14, -9, 28, 18, 3)
+    for (const x of [-8, 0, 8]) p.circle(x, -3, 1.3, true)
+    p.poly([[-5, 4.5], [5, 4.5]])
+  }),
+  // 雀魂
+  "https://apps.apple.com/jp/app/id1469186379": glyph((p) => {
+    p.round(-9, -13, 18, 26, 3)
+    p.circle(0, -6, 3)
+    p.circle(0, 5, 3)
+  }),
+  // Among Us
+  "https://apps.apple.com/jp/app/id1351168404": glyph((p) => {
+    p.poly([[-7, 13], [-7, -4]])
+    p.arc(8, 180, 360, 1, -4)
+    p.poly([[9, -4], [9, 13], [4, 13], [4, 8], [-2, 8], [-2, 13], [-7, 13]])
+    p.round(1, -7, 11, 6, 3)
+    p.poly([[-7, -2], [-12, -2], [-12, 7], [-7, 7]])
+  }),
+  // リバーシZERO
+  "https://apps.apple.com/jp/app/id1126032958": glyph((p) => {
+    p.round(-13, -13, 26, 26, 3)
+    p.poly([[0, -13], [0, 13]])
+    p.poly([[-13, 0], [13, 0]])
+    p.circle(-6.5, -6.5, 3.6)
+    p.circle(6.5, -6.5, 3.6, true)
+    p.circle(-6.5, 6.5, 3.6, true)
+    p.circle(6.5, 6.5, 3.6)
+  }),
+  // StageCameraHD
+  "https://apps.apple.com/jp/app/id912177018": glyph((p) => {
+    p.round(-14, -8, 28, 19, 3)
+    p.poly([[-6, -8], [-4, -12], [4, -12], [6, -8]])
+    p.circle(0, 1.5, 5.5)
+    p.circle(0, 1.5, 1.8, true)
+  }),
+  // Muse
+  "https://apps.apple.com/jp/app/id6760173601": glyph((p) => {
+    p.poly([[-13, 9], [-8, -8], [-5, -8], [-5, 8], [2, -8], [5, -8], [4, 7], [7, 9], [13, 3]])
+  }),
+  // Claude Duet
+  "https://apps.apple.com/jp/app/id6803276000": glyph((p) => {
+    p.circle(0, 0, 13)
+    p.circle(-3.4, 0, 3.4)
+    p.circle(3.4, 0, 3.4)
+    p.poly([[-10, 3.4], [10, 3.4]])
+  }),
   "spotify://": glyph((p) => {
     p.circle(0, 0, 13)
     p.arc(15, 238, 302, 0, 10)
