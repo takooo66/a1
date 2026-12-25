@@ -76,3 +76,18 @@ export async function pickHomeImage(): Promise<boolean> {
   image = next
   return true
 }
+
+// バックアップ用。画像がなければ null
+export async function homeImageBase64(): Promise<string | null> {
+  if (!homeImage()) return null
+  const data = await G.FileManager.readAsData(file())
+  return data?.toBase64String() ?? null
+}
+
+export async function restoreHomeImage(base64: string) {
+  const data = G.Data.fromBase64String(base64)
+  const next = data && G.UIImage.fromBase64String(base64)
+  if (!next) throw new Error("背景の画像を読み込めませんでした")
+  await G.FileManager.writeAsData(file(), data)
+  image = next
+}

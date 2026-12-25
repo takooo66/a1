@@ -384,6 +384,52 @@ export const GLYPHS: Record<string, Art> = {
     p.poly([[-5, -3], [0, 2], [5, -3]])
     p.poly([[-5.5, 3], [0, 8], [5.5, 3]])
   }),
+  // サイト: 地球儀
+  globe: glyph((p) => {
+    const R = 13.5
+    p.circle(0, 0, R)
+    p.poly([[0, -R], [0, R]])
+    p.poly([[-R, 0], [R, 0]])
+    // 経線: 上下の端を通る弧
+    const c = 8, big = (R * R + c * c) / (2 * c), t = (Math.asin(R / big) * 180) / Math.PI
+    p.arc(big, -t, t, c - big, 0)
+    p.arc(big, 180 - t, 180 + t, big - c, 0)
+    for (const y of [-7, 7]) {
+      const x = Math.sqrt(R * R - y * y)
+      p.poly([[-x, y], [x, y]])
+    }
+  }),
+  // ショートカット: 重なる板
+  "square.stack.3d.up.fill": glyph((p) => {
+    p.poly([[0, -13], [13, -5.5], [0, 2], [-13, -5.5]], true)
+    p.poly([[-13, 0], [0, 7.5], [13, 0]])
+    p.poly([[-13, 5.5], [0, 13], [13, 5.5]])
+    p.poly([[0, -8], [2.6, -5.5], [0, -3], [-2.6, -5.5]], true, true)
+  }),
+  // カード
+  "creditcard.fill": glyph((p) => {
+    p.round(-14, -9, 28, 18, 3)
+    p.poly([[-14, -3], [14, -3]])
+    p.poly([[-9, 4], [-3, 4]])
+  }),
+  // 銀行
+  "building.columns.fill": glyph((p) => {
+    p.poly([[-13, -5], [0, -13], [13, -5]], true)
+    for (const x of [-8, 0, 8]) p.poly([[x, -1], [x, 8]])
+    p.poly([[-13, 12], [13, 12]])
+  }),
+  // 株
+  "chart.line.uptrend.xyaxis": glyph((p) => {
+    p.poly([[-12, -13], [-12, 12], [13, 12]])
+    p.poly([[-7, 6], [-1, -1], [3, 3], [11, -8]])
+    p.poly([[5.5, -8], [11, -8], [11, -2.5]])
+  }),
+  // 鍵
+  "key.fill": glyph((p) => {
+    p.circle(-6, 0, 6)
+    p.poly([[0, 0], [14, 0], [14, 5]])
+    p.poly([[9, 0], [9, 4]])
+  }),
 }
 
 // ---- アプリの記号（40×40） ----
@@ -485,6 +531,298 @@ export const APP_GLYPHS: Record<string, Art> = {
     p.poly([[1, 0], [0, 0]])
     p.circle(12, 11, 1.8, true)
   }),
+  "https://setlog.kr/invite": glyph((p) => {
+    // フィルムの 1 コマと、笑った顔
+    p.round(-13, -11, 26, 22, 4)
+    for (const x of [-7, 0, 7]) {
+      p.poly([[x - 1.5, -8], [x + 1.5, -8]])
+      p.poly([[x - 1.5, 8], [x + 1.5, 8]])
+    }
+    p.circle(-3.6, -2, 1.2, true)
+    p.circle(3.6, -2, 1.2, true)
+    p.arc(5, 25, 155, 0, -0.5)
+  }),
+  // TikTok
+  "snssdk1233://": glyph((p) => {
+    p.poly([[2, -14], [2, 6]])
+    p.arc(6, 0, 290, -4, 6)
+    p.arc(9, 180, 90, 11, -14)
+  }),
+  // Threads
+  "barcelona://": glyph((p) => {
+    p.circle(0, 0, 5)
+    p.poly([[5, -5], [5, 3]])
+    p.arc(4, 180, 0, 9, 3)
+    p.arc(13.3, 13, -300, 0, 0)
+  }),
+  // Facebook
+  "fb://": glyph((p) => {
+    p.circle(0, 0, 13)
+    p.poly([[6, -7], [3, -7]])
+    p.arc(3, 270, 180, 3, -4)
+    p.poly([[0, -4], [0, 13]])
+    p.poly([[-4, 1], [5, 1]])
+  }),
+  // Discord
+  "discord://": glyph((p) => {
+    p.round(-13, -9, 26, 18, 7)
+    p.circle(-5, 0, 2, true)
+    p.circle(5, 0, 2, true)
+    p.poly([[-7, 9], [-9, 12]])
+    p.poly([[7, 9], [9, 12]])
+  }),
+  // Pinterest
+  "pinterest://": glyph((p) => {
+    p.circle(0, 0, 13)
+    p.poly([[-2.5, 12], [1, -3]])
+    p.arc(5.5, 150, 440, 1, -3)
+  }),
+  // Prime Video
+  "aiv://": glyph((p) => {
+    p.poly([[-5, -13], [8, -5.5], [-5, 2]], true)
+    p.arc(15, 48, 132, 0, -3)
+    p.poly([[5, 7.5], [10, 8.1], [9.6, 13]])
+  }),
+  // TVer
+  "tver://": glyph((p) => {
+    p.round(-13, -8, 26, 19, 3)
+    p.poly([[-3, -3], [5, 1.5], [-3, 6]], true, true)
+    p.poly([[-6, -13], [0, -8], [6, -13]])
+  }),
+  // ABEMA
+  "abematv://": glyph((p) => {
+    p.circle(0, 0, 13)
+    p.poly([[-5.5, 6], [0, -7], [5.5, 6]])
+    p.poly([[-3.6, 2], [3.6, 2]])
+  }),
+  // Disney+
+  "disneyplus://": glyph((p) => {
+    p.arc(13.5, 195, 345, 0, 3)
+    p.poly([[0, -2], [0, 10]])
+    p.poly([[-6, 4], [6, 4]])
+    p.circle(13, 3, 1.4, true)
+  }),
+  // Twitch
+  "twitch://": glyph((p) => {
+    p.poly([[-11, -12], [12, -12], [12, 3], [6, 9], [0, 9], [-4, 13], [-4, 9], [-11, 9]], true)
+    p.poly([[0, -6], [0, 1]])
+    p.poly([[6, -6], [6, 1]])
+  }),
+  // ニコニコ動画
+  "nicovideo://": glyph((p) => {
+    p.round(-13, -8, 26, 18, 3)
+    p.poly([[-7, -13.5], [0, -8], [7, -13.5]])
+    p.circle(-5, -1, 1.5, true)
+    p.circle(5, -1, 1.5, true)
+    p.poly([[-3, 5], [3, 5]])
+    p.poly([[-7, 10], [-8.5, 13]])
+    p.poly([[7, 10], [8.5, 13]])
+  }),
+  // YouTube Music
+  "youtubemusic://": glyph((p) => {
+    p.circle(0, 0, 13)
+    p.circle(0, 0, 8)
+    p.poly([[-2.4, -4], [4, 0], [-2.4, 4]], true, true)
+  }),
+  // PayPay
+  "paypay://": glyph((p) => {
+    p.round(-13, -13, 26, 26, 6)
+    p.poly([[-4, 8], [-4, -7.5], [1, -7.5]])
+    p.arc(4.75, -90, 90, 1, -2.75)
+    p.poly([[1, 2], [-4, 2]])
+  }),
+  // Amazon
+  "com.amazon.mobile.shopping://": glyph((p) => {
+    p.round(-9, -13, 18, 15, 2)
+    p.poly([[-3, -13], [-3, -7], [3, -7], [3, -13]])
+    p.arc(15, 48, 132, 0, -3)
+    p.poly([[5, 7.5], [10, 8.1], [9.6, 13]])
+  }),
+  // メルカリ
+  "mercari://": glyph((p) => {
+    p.poly([[0, -14], [12, -7], [12, 7], [0, 14], [-12, 7], [-12, -7]], true)
+    p.poly([[-5.5, 5], [-5.5, -5], [0, 1], [5.5, -5], [5.5, 5]])
+  }),
+  // 楽天市場
+  "rakutenichiba://": glyph((p) => {
+    p.poly([[-6, 7], [-6, -12], [0, -12]])
+    p.arc(5, -90, 90, 0, -7)
+    p.poly([[0, -2], [-6, -2]])
+    p.poly([[0, -2], [6, 7]])
+    p.poly([[-11, 12], [11, 12]])
+  }),
+  // Uber Eats
+  "ubereats://": glyph((p) => {
+    p.poly([[-6, -6], [-6, 13]])
+    p.poly([[-10, -13], [-10, -6], [-2, -6], [-2, -13]])
+    p.poly([[-6, -13], [-6, -6]])
+    p.poly([[5, 13], [5, -13], [10, -8], [10, 2], [5, 2]])
+  }),
+  // Yahoo!乗換案内
+  "yjtransit://": glyph((p) => {
+    p.round(-9, -13, 18, 20, 4)
+    p.poly([[-9, -2], [9, -2]])
+    p.circle(-4.5, 2.6, 1.3, true)
+    p.circle(4.5, 2.6, 1.3, true)
+    p.poly([[-5, 7], [-9, 13]])
+    p.poly([[5, 7], [9, 13]])
+    p.poly([[-7, 10], [7, 10]])
+  }),
+  // Zoom
+  "zoomus://": glyph((p) => {
+    p.round(-14, -8, 18, 16, 4)
+    p.poly([[7, -2.5], [14, -7], [14, 7], [7, 2.5]], true)
+  }),
+  // Duolingo
+  "duolingo://": glyph((p) => {
+    p.circle(-5.5, -3, 5)
+    p.circle(5.5, -3, 5)
+    p.circle(-5, -3, 1.8, true)
+    p.circle(5, -3, 1.8, true)
+    p.poly([[-2.5, 3], [2.5, 3], [0, 7]], true, true)
+    p.poly([[-12, -12], [-6.5, -8]])
+    p.poly([[12, -12], [6.5, -8]])
+    p.arc(12, 5, 175, 0, 1)
+  }),
+  // pixiv
+  "pixiv://": glyph((p) => {
+    p.circle(1.5, -3, 8.5)
+    p.poly([[-7, -11.5], [-7, 13]])
+    p.poly([[-10.5, 13], [-3.5, 13]])
+  }),
+  // Kindle
+  "kindle://": glyph((p) => {
+    p.round(-10, -13, 20, 26, 3)
+    p.poly([[-5, -6], [5, -6]])
+    p.poly([[-5, -1], [5, -1]])
+    p.poly([[-5, 4], [1, 4]])
+  }),
+  // Google
+  "googleapp://": glyph((p) => {
+    p.arc(12, -45, -360, 0, 0)
+    p.poly([[12, 0], [1, 0]])
+  }),
+  // TimeTree
+  "timetree://": glyph((p) => {
+    p.poly([[0, 13], [0, -2]])
+    p.poly([[0, -2], [-5, -8], [0, -14], [5, -8]], true)
+    p.poly([[0, 3], [-6, 3], [-11, -4], [-4, -4]], true)
+    p.poly([[0, 3], [6, 3], [11, -4], [4, -4]], true)
+  }),
+  // SmartNews
+  "smartnews://": glyph((p) => {
+    p.round(-13, -13, 26, 26, 5)
+    p.poly([[-13, -7], [13, -7]])
+    p.poly([[-8, -1], [-1, -1]])
+    p.poly([[-8, 3], [-1, 3]])
+    p.round(3, -2, 6, 6, 1)
+    p.poly([[-8, 8], [9, 8]])
+  }),
+  // TikTok Lite
+  "https://apps.apple.com/jp/app/id6447160980": glyph((p) => {
+    p.poly([[2, -14], [2, 6]])
+    p.arc(6, 0, 290, -4, 6)
+    p.arc(9, 180, 90, 11, -14)
+    p.poly([[-6, -14], [-10, -8], [-6, -8], [-10, -2]])
+  }),
+  // Lichess
+  "org.lichess.mobile://": glyph((p) => {
+    p.poly([[-8, 13], [9, 13]])
+    p.poly([[-6, 13], [-2, 4], [-3, 0], [-9, 3], [-12, -1], [-5, -9], [-3, -14], [1, -10], [6, -7], [9, 0], [7, 13]])
+    p.circle(-3, -5, 1, true)
+  }),
+  // Chess.com
+  "fb2427617054://": glyph((p) => {
+    p.circle(0, -8, 5)
+    p.poly([[-5, -2], [5, -2]])
+    p.poly([[-3, -2], [-6, 9]])
+    p.poly([[3, -2], [6, 9]])
+    p.poly([[-9, 13], [-9, 9], [9, 9], [9, 13]], true)
+  }),
+  // マクドナルド
+  "mcdonaldsjp://": glyph((p) => {
+    p.poly([[-13, 12], [-10, -4], [-7, -11], [-4, -11], [-1, -3], [0, 9], [1, -3], [4, -11], [7, -11], [10, -4], [13, 12]])
+  }),
+  // KFC
+  "https://apps.apple.com/jp/app/id519131315": glyph((p) => {
+    p.poly([[-11, -8], [11, -8], [7, 13], [-7, 13]], true)
+    p.arc(4, 180, 360, -5, -8)
+    p.arc(4, 180, 360, 5, -8)
+    p.poly([[-3, -8], [-2, 13]])
+    p.poly([[3, -8], [2, 13]])
+  }),
+  // ホットペッパービューティー
+  "hotpepperbeauty://": glyph((p) => {
+    p.circle(-6, 9, 4)
+    p.circle(6, 9, 4)
+    p.poly([[-3.8, 5.6], [7, -13]])
+    p.poly([[3.8, 5.6], [-7, -13]])
+  }),
+  // Expedia
+  "expda://": glyph((p) => {
+    p.poly([[-11, 11], [10, -10]])
+    p.poly([[-5, -11], [11, -11], [11, 5]])
+  }),
+  // PASMO
+  "https://apps.apple.com/jp/app/id1489151487": glyph((p) => {
+    p.round(-14, -9, 28, 18, 3)
+    p.poly([[-14, -3], [14, -3]])
+    p.arc(3, -50, 50, 3, 3.5)
+    p.arc(6.5, -50, 50, 3, 3.5)
+  }),
+  // moviLink
+  "https://apps.apple.com/jp/app/id1544411161": glyph((p) => {
+    p.circle(0, 0, 13)
+    p.poly([[0, -8], [6, 7], [0, 3.5], [-6, 7]], true)
+  }),
+  // Simeji
+  "simeji://": glyph((p) => {
+    p.round(-14, -9, 28, 18, 3)
+    for (const x of [-8, 0, 8]) p.circle(x, -3, 1.3, true)
+    p.poly([[-5, 4.5], [5, 4.5]])
+  }),
+  // 雀魂
+  "https://apps.apple.com/jp/app/id1469186379": glyph((p) => {
+    p.round(-9, -13, 18, 26, 3)
+    p.circle(0, -6, 3)
+    p.circle(0, 5, 3)
+  }),
+  // Among Us
+  "https://apps.apple.com/jp/app/id1351168404": glyph((p) => {
+    p.poly([[-7, 13], [-7, -4]])
+    p.arc(8, 180, 360, 1, -4)
+    p.poly([[9, -4], [9, 13], [4, 13], [4, 8], [-2, 8], [-2, 13], [-7, 13]])
+    p.round(1, -7, 11, 6, 3)
+    p.poly([[-7, -2], [-12, -2], [-12, 7], [-7, 7]])
+  }),
+  // リバーシZERO
+  "https://apps.apple.com/jp/app/id1126032958": glyph((p) => {
+    p.round(-13, -13, 26, 26, 3)
+    p.poly([[0, -13], [0, 13]])
+    p.poly([[-13, 0], [13, 0]])
+    p.circle(-6.5, -6.5, 3.6)
+    p.circle(6.5, -6.5, 3.6, true)
+    p.circle(-6.5, 6.5, 3.6, true)
+    p.circle(6.5, 6.5, 3.6)
+  }),
+  // StageCameraHD
+  "https://apps.apple.com/jp/app/id912177018": glyph((p) => {
+    p.round(-14, -8, 28, 19, 3)
+    p.poly([[-6, -8], [-4, -12], [4, -12], [6, -8]])
+    p.circle(0, 1.5, 5.5)
+    p.circle(0, 1.5, 1.8, true)
+  }),
+  // Muse
+  "https://apps.apple.com/jp/app/id6760173601": glyph((p) => {
+    p.poly([[-13, 9], [-8, -8], [-5, -8], [-5, 8], [2, -8], [5, -8], [4, 7], [7, 9], [13, 3]])
+  }),
+  // Claude Duet
+  "https://apps.apple.com/jp/app/id6803276000": glyph((p) => {
+    p.circle(0, 0, 13)
+    p.circle(-3.4, 0, 3.4)
+    p.circle(3.4, 0, 3.4)
+    p.poly([[-10, 3.4], [10, 3.4]])
+  }),
   "spotify://": glyph((p) => {
     p.circle(0, 0, 13)
     p.arc(15, 238, 302, 0, 10)
@@ -520,6 +858,13 @@ export const APP_GLYPHS: Record<string, Art> = {
     p.poly([[7, 10], [7, -3.6]])
     p.poly([[-13, 10], [-7, 10]])
     p.poly([[7, 10], [13, 10]])
+  }),
+  // Safari（方位磁針）
+  "x-safari-https://www.google.com/": glyph((p) => {
+    p.circle(0, 0, 13)
+    p.poly([[7, -7], [2.4, 2.4], [-7, 7], [-2.4, -2.4]], true)
+    p.poly([[2.4, 2.4], [-7, 7], [-2.4, -2.4]], true, true)
+    for (const [x, y] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) p.poly([[x * 10.6, y * 10.6], [x * 13, y * 13]])
   }),
   "googlechrome://": glyph((p) => {
     p.circle(0, 0, 13)

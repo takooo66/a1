@@ -4,9 +4,10 @@
 // 終わり方は signal.ts で、裏で待っている intent.tsx に伝える
 
 import * as S from "scripting"
-import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore } from "./apps"
+import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke, thorns } from "./art"
 import { BLURS, Backdrop, DIMS, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
+import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { sendEnding } from "./signal"
 import { SKY } from "./sky"
 
@@ -39,6 +40,7 @@ const FAN = 201 // 中心からアプリの丸までの距離
 const APP = 62 // アプリの輪の直径
 const ICON = 48 // その中のアイコンの直径
 const FAN_STEP = 19.5 // アプリの丸の間隔（度）
+const PAGE = 7 // 扇形に一度に出すアプリの数。これより多いときはページに分ける
 const EDGE = 66 // 画面の端からホイールの中心までの距離
 const ROLL = 220 // 出てくるときに転がる角度
 // なぞったときの動き。ページめくりと同じで、1 回はらうと強さに関係なく 1 つ進む
@@ -95,10 +97,25 @@ function polar(angle: number, r: number) {
   return { x: r * Math.cos(t), y: r * Math.sin(t) }
 }
 
+// 画面を閉じて終わる。ホームやほかのアプリへの切り替えと重なると、閉じる指示が効かずに画面が残ることがあるので、
+// アプリに戻ってきたときと、少したったあとに、まだ残っていれば閉じ直す（ふつうに閉じたら、その前にスクリプトが終わる）
+function leave() {
+  const again = () => {
+    try { Navigation.dismiss() } catch {}
+    setTimeout(() => (S as any).Script.exit(), 400)
+  }
+  try {
+    const events = (S as any).AppEvents ?? G.AppEvents
+    events?.scenePhase?.addListener?.((phase: string) => { if (phase === "active") again() })
+  } catch {}
+  setTimeout(again, 1500)
+  Navigation.dismiss()
+}
+
 async function openApp(app: App) {
   let ok: any = false
   await sendEnding("app") // アプリが切り替わる前に、待っている側を終わらせる
-  for (const url of [app.url, ...(app.alt ?? [])]) {
+  for (const url of urlsOf(app)) {
     try {
       ok = await G.Safari.openURL(url)
     } catch {
@@ -113,7 +130,7 @@ async function openApp(app: App) {
     })
     return
   }
-  Navigation.dismiss()
+  leave()
 }
 
 // ---- アイコン ----
@@ -340,7 +357,7 @@ function Glyph({ symbol, on }: { symbol: string; on: boolean }) {
 
 // 銀・金の単色で描いたアプリの記号。用意がないアプリは本物のアイコンを丸く切り抜く
 function GoldIcon({ app }: { app: App }) {
-  const art = APP_GLYPHS[app.url]
+  const art = (app.glyph && GLYPHS[app.glyph]) || APP_GLYPHS[app.url]
   if (art) return <Lines art={art} color={C.shine} width={1.5} />
   if (app.symbol) return <Image systemName={app.symbol} font={23} foregroundStyle={ink(1)} />
   if (!app.icon) return <Text font={22} fontWeight="light" foregroundStyle={ink(1)}>{app.name.slice(0, 1)}</Text>
@@ -391,6 +408,11 @@ function slotsFor(n: number): number {
   return n >= 6 ? n : n * Math.ceil(8 / n)
 }
 
+// アプリが多い分類は、PAGE 個ずつに分けて出す
+function pagesOf(group?: Group): number {
+  return Math.max(1, Math.ceil((group?.apps.length ?? 0) / PAGE))
+}
+
 // 分類の名前。幅 width に収まる大きさで、選んだフォントで表示する
 function NameText({ name, hubFont, width, color }: { name: string; hubFont: HubFont; width: number; color: string }) {
   const chars = [...name]
@@ -406,11 +428,11 @@ function NameText({ name, hubFont, width, color }: { name: string; hubFont: HubF
 }
 
 function Wheel(props: {
-  groups: Group[]; side: Side; hubFont: HubFont; open: boolean; slot: number; shown: number; fan: boolean
+  groups: Group[]; side: Side; hubFont: HubFont; open: boolean; slot: number; shown: number; page: number; fan: boolean
   rest: number; dragging: boolean; snap: boolean // なぞっている途中の、slot からの角度のずれ
   onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App) => void
 }) {
-  const { groups, side, hubFont, open, slot, shown, fan, rest, dragging, snap, onSlot, onEdit, onOpen } = props
+  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, onSlot, onEdit, onOpen } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
@@ -419,7 +441,10 @@ function Wheel(props: {
   const turn = -slot * step + rest - (open ? 0 : ROLL * dir)
   const rolling = dragging ? spring(0.08, 0, turn) : snap ? spring(0.35, 0.15, turn) : spring(0.7, 0.22, turn)
   const picked = ((slot % slots) + slots) % slots
-  const apps = groups[shown]?.apps ?? []
+  const pages = pagesOf(groups[shown])
+  const at = page % pages
+  const apps = (groups[shown]?.apps ?? []).slice(at * PAGE, (at + 1) * PAGE)
+  const spot = polar(front, RING)
 
   return (
     <ZStack
@@ -448,6 +473,17 @@ function Wheel(props: {
       >
         <Lines art={ART.pick} color={C.bright} width={1.2} glow />
       </ZStack>
+      {pages > 1 ? Array.from({ length: pages }, (_, i) => (
+        <ZStack
+          key={`page-${i}`}
+          frame={{ width: 5, height: 5 }}
+          offset={{ x: spot.x + (i - (pages - 1) / 2) * 9, y: spot.y + PICK / 2 + 8 }}
+          opacity={fan ? 1 : 0}
+          animation={spring(0.35, 0, fan)}
+        >
+          <Disc size={i === at ? 5 : 4} color={i === at ? C.bright : ink(0.4)} />
+        </ZStack>
+      )) : null}
       <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={turn} animation={rolling}>
         <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front}>
           <Lines art={iconRingOf(slots)} color={ink(0.55)} />
@@ -489,14 +525,16 @@ function Wheel(props: {
 
 // ---- 設定 ----
 
-const SYMBOL_ROWS = [0, 6, 12, 18].map((i) => Object.keys(GLYPHS).slice(i, i + 6))
+const SAME_NAME = "ショートカットアプリに表示されている名前と、まったく同じにしてください"
+const SYMBOL_ROWS = Array.from({ length: Math.ceil(Object.keys(GLYPHS).length / 6) }, (_, i) => Object.keys(GLYPHS).slice(i * 6, i * 6 + 6))
 
 function Editor(props: {
   groups: Group[]; first: number; side: Side; theme: ThemeName; onTheme: (t: ThemeName) => void
   backdrop: Backdrop; onBackdrop: (b: Backdrop) => void
+  onRestored: () => void
   hubFont: HubFont; onFont: (f: HubFont) => void; onGroups: (g: Group[]) => void; onSide: (s: Side) => void; onDone: (at: number) => void
 }) {
-  const { groups, first, side, theme, onTheme, hubFont, onFont, backdrop, onBackdrop, onGroups, onSide, onDone } = props
+  const { groups, first, side, theme, onTheme, hubFont, onFont, backdrop, onBackdrop, onRestored, onGroups, onSide, onDone } = props
   const [chosen, setAt] = useState(first)
   const at = Math.min(chosen, groups.length - 1) // 分類を消した直後でもはみ出さないように
   const [home, setHome] = useState(loadHomeMode())
@@ -534,6 +572,41 @@ function Editor(props: {
     if (error) await G.Dialog.alert({ title: "振動できませんでした", message: error })
   }
 
+  const backUp = async () => {
+    try {
+      if (await exportBackup()) await G.Dialog.alert({ title: "バックアップを保存しました", message: "「ファイル」アプリで確認できます" })
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "保存できませんでした", message: String(e?.message ?? e) })
+    }
+  }
+  const restore = async () => {
+    try {
+      const b = await readBackup()
+      if (!b) return
+      const names = b.groups.map((g: Group) => g.name).join("、")
+      const sort = isSort(b)
+      const i = await G.Dialog.actionSheet(sort ? {
+        title: "アプリを追加して整理しますか？",
+        message: `分類：${names}。今のアプリは消えず、見た目や背景も変わりません`,
+        actions: [{ label: "整理する" }],
+      } : {
+        title: `${b.savedAt ?? ""} のバックアップに戻しますか？`,
+        message: `今の設定は消えます。戻す分類：${names}`,
+        actions: [{ label: "戻す", destructive: true }],
+      })
+      if (i !== 0) return
+      await applyBackup(b)
+      onRestored()
+      setAt(0)
+      setMarking(-1)
+      setHaptic(loadHaptic())
+      setHome(loadHomeMode())
+      await G.Dialog.alert({ title: sort ? "整理しました" : "設定を戻しました", message: "「完了」を押すとホイールに反映されます" })
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "戻せませんでした", message: String(e?.message ?? e) })
+    }
+  }
+
   const pickFont = async () => {
     try {
       const name = await G.FontPicker.pickFont()
@@ -549,6 +622,19 @@ function Editor(props: {
   const rename = async () => {
     const name = await G.Dialog.prompt({ title: "分類の名前", message: "4 文字くらいまでが見やすいです", defaultValue: groups[at].name })
     if (name?.trim()) setGroup({ name: name.trim() })
+  }
+
+  const copyURL = async () => {
+    const name = groups[at].name
+    try {
+      await G.Pasteboard.setString(groupURL(name))
+      await G.Dialog.alert({
+        title: `「${name}」を開く URL をコピーしました`,
+        message: "ショートカットの「URL を開く」に貼り付けてください。分類の名前を変えたら、コピーし直してください",
+      })
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "コピーできませんでした", message: String(e?.message ?? e) })
+    }
   }
 
   const addGroup = async () => {
@@ -582,23 +668,73 @@ function Editor(props: {
     setAt(Math.max(0, at - 1))
   }
 
+  const [marking, setMarking] = useState(-1) // 記号を選んでいる項目
+
   const edit = async (i: number) => {
     const app = apps[i]
+    const shortcut = shortcutName(app)
+    const put = (change: Partial<App>) => onApps(apps.map((a, k) => (k === i ? { ...a, ...change } : a)))
+    const swap = (k: number) => {
+      if (k < 0 || k >= apps.length) return
+      const next = [...apps]
+      ;[next[i], next[k]] = [next[k], next[i]]
+      onApps(next)
+    }
+    setMarking(-1)
+    const choices: { label: string; destructive?: boolean; run: () => any }[] = [
+      { label: "上へ", run: () => swap(i - 1) },
+      { label: "下へ", run: () => swap(i + 1) },
+      {
+        label: "名前を変える",
+        run: async () => {
+          const name = await G.Dialog.prompt({ title: "ランチャーでの名前", defaultValue: app.name })
+          if (name?.trim()) put({ name: name.trim() })
+        },
+      },
+      ...(app.glyph ? [{ label: "記号を変える", run: () => setMarking(i) }] : []),
+      shortcut !== null
+        ? {
+            label: "実行するショートカットを変える",
+            run: async () => {
+              const name = await G.Dialog.prompt({ title: "ショートカットの名前", message: SAME_NAME, defaultValue: shortcut })
+              if (name?.trim()) put({ url: shortcutItem(name.trim()).url })
+            },
+          }
+        : {
+            label: "URL を変える",
+            run: async () => {
+              const text = await G.Dialog.prompt({ title: "開く URL", defaultValue: app.url })
+              if (!text) return
+              const url = toURL(text)
+              if (url) put({ url })
+              else await badURL()
+            },
+          },
+      { label: "外す", destructive: true, run: () => onApps(apps.filter((_, k) => k !== i)) },
+    ]
     const pick = await G.Dialog.actionSheet({
       title: app.name,
-      message: app.url,
-      actions: [{ label: "上へ" }, { label: "下へ" }, { label: "URL を変える" }, { label: "外す", destructive: true }],
+      message: shortcut !== null ? `ショートカット「${shortcut}」を実行` : app.url,
+      actions: choices.map(({ label, destructive }) => (destructive ? { label, destructive } : { label })),
     })
-    const next = [...apps]
-    if (pick === 0 && i > 0) [next[i - 1], next[i]] = [next[i], next[i - 1]]
-    else if (pick === 1 && i < next.length - 1) [next[i + 1], next[i]] = [next[i], next[i + 1]]
-    else if (pick === 2) {
-      const url = await G.Dialog.prompt({ title: "開く URL", defaultValue: app.url })
-      if (!url) return
-      next[i] = { ...app, url }
-    } else if (pick === 3) next.splice(i, 1)
-    else return
-    onApps(next)
+    await choices[pick ?? -1]?.run()
+  }
+
+  const badURL = () => G.Dialog.alert({ title: "URL を確認してください", message: "例: https://example.com　空白は入れられません" })
+
+  const addShortcut = async () => {
+    const name = await G.Dialog.prompt({ title: "ショートカットの名前", message: SAME_NAME })
+    if (name?.trim()) onApps([...apps, shortcutItem(name.trim())])
+  }
+
+  const addSite = async () => {
+    const text = await G.Dialog.prompt({ title: "サイトの URL", message: "Safari の共有ボタンの「コピー」で写した URL を貼り付けられます" })
+    if (!text?.trim()) return
+    const url = toURL(text)
+    if (!url) return badURL()
+    const name = await G.Dialog.prompt({ title: "ランチャーでの名前", defaultValue: siteName(url) })
+    if (name === null || name === undefined) return
+    onApps([...apps, siteItem(url, name.trim() || siteName(url))])
   }
 
   const search = async () => {
@@ -614,15 +750,46 @@ function Editor(props: {
   }
 
   const addFound = async (app: App) => {
-    const url = app.url || (await G.Dialog.prompt({
-      title: `${app.name} を開く URL`,
-      message: "例: line://（「アプリ名 URLスキーム」で調べると出てきます）",
-    }))
-    if (!url) return
+    let url = app.url
+    if (!url) {
+      const pick = await G.Dialog.actionSheet({
+        title: `${app.name} の開き方`,
+        message: "このアプリを直接開く URL は、一覧にありません。あとから「URL を変える」で直せます",
+        actions: [{ label: "App Store のページから開く（調べなくてよい）" }, { label: "URL を入力する" }],
+      })
+      if (pick === 0) url = storePage(app.storeId!)
+      else if (pick === 1) {
+        const text = await G.Dialog.prompt({ title: `${app.name} を開く URL`, message: "例: line://（「アプリ名 URLスキーム」で調べると出てきます）" })
+        if (!text?.trim()) return
+        const checked = toURL(text)
+        if (!checked) return badURL()
+        url = checked
+      } else return
+    }
     onApps([...apps, { ...app, url }])
     setFound([])
     setTerm("")
   }
+
+  const symbolRows = (current: string, onPick: (symbol: string) => void) =>
+    SYMBOL_ROWS.map((symbols, i) => (
+      <HStack key={`sym-${i}`} spacing={8}>
+        {symbols.map((symbol) => {
+          const on = current === symbol
+          return (
+            <Button key={symbol} buttonStyle="plain" action={() => onPick(symbol)}>
+              <ZStack frame={{ width: 44, height: 44 }}>
+                <Disc size={44} color={on ? ink(1) : C.back} />
+                <Disc size={40} color={C.back} />
+                <ZStack frame={{ width: 40, height: 40 }} scaleEffect={0.8}>
+                  <Glyph symbol={symbol} on={on} />
+                </ZStack>
+              </ZStack>
+            </Button>
+          )
+        })}
+      </HStack>
+    ))
 
   const row = (app: App, mark: string, action: () => void) => (
     <Button key={`${app.name}-${app.storeId ?? app.url}`} buttonStyle="plain" action={action}>
@@ -707,36 +874,37 @@ function Editor(props: {
         </Section>
         <Section header={<Text>変更する分類</Text>}>
           {groups.map((g, i) => (
-            <Button key={`g-${i}`} title={`${i === at ? "● " : ""}${g.name}（${g.apps.length}）`} action={() => setAt(i)} />
+            <Button key={`g-${i}`} title={`${i === at ? "● " : ""}${g.name}（${g.apps.length}）`} action={() => { setAt(i); setMarking(-1) }} />
           ))}
           {groups.length < MAX_GROUPS ? <Button title="＋ 新しい分類" action={addGroup} /> : null}
         </Section>
         <Section header={<Text>{`「${groups[at].name}」の設定`}</Text>}>
           <Button title="名前を変える" action={rename} />
-          {SYMBOL_ROWS.map((symbols, i) => (
-            <HStack key={`sym-${i}`} spacing={8}>
-              {symbols.map((symbol) => {
-                const on = groups[at].symbol === symbol
-                return (
-                  <Button key={symbol} buttonStyle="plain" action={() => setGroup({ symbol })}>
-                    <ZStack frame={{ width: 44, height: 44 }}>
-                      <Disc size={44} color={on ? ink(1) : C.back} />
-                      <Disc size={40} color={C.back} />
-                      <ZStack frame={{ width: 40, height: 40 }} scaleEffect={0.8}>
-                        <Glyph symbol={symbol} on={on} />
-                      </ZStack>
-                    </ZStack>
-                  </Button>
-                )
-              })}
-            </HStack>
-          ))}
+          <Button title="この分類を開く URL をコピー" action={copyURL} />
+          {symbolRows(groups[at].symbol, (symbol) => setGroup({ symbol }))}
           {at > 0 ? <Button title="1 つ前へ" action={() => move(-1)} /> : null}
           {at < groups.length - 1 ? <Button title="1 つ後ろへ" action={() => move(1)} /> : null}
           {groups.length > 1 ? <Button title="この分類を削除" role="destructive" action={removeGroup} /> : null}
         </Section>
-        <Section header={<Text>{`「${groups[at].name}」のアプリ（6 個までが見やすい・タップで並べ替え）`}</Text>}>
-          {apps.map((a, i) => row(a, "ellipsis", () => edit(i)))}
+        <Section header={<Text>{`「${groups[at].name}」の中身（${PAGE} 個ごとに 1 ページ・タップで並べ替えや変更）`}</Text>}>
+          {apps.flatMap((a, i) => [
+            ...(i > 0 && i % PAGE === 0 ? [<Text key={`page-${i}`} font="footnote">{`ここから ${i / PAGE + 1} ページ目`}</Text>] : []),
+            row(a, "ellipsis", () => edit(i)),
+          ])}
+          {apps[marking] ? <Text font="footnote">{`「${apps[marking].name}」の記号を選んでください`}</Text> : null}
+          {apps[marking]
+            ? symbolRows(apps[marking].glyph ?? "", (symbol) => {
+                onApps(apps.map((a, k) => (k === marking ? { ...a, glyph: symbol, symbol } : a)))
+                setMarking(-1)
+              })
+            : null}
+        </Section>
+        <Section
+          header={<Text>アプリ以外を追加</Text>}
+          footer={<Text>追加したあと、上の一覧でタップすると、名前や記号を変えられます。</Text>}
+        >
+          <Button title="＋ ショートカット" action={addShortcut} />
+          <Button title="＋ サイト" action={addSite} />
         </Section>
         <Section header={<Text>App Store から探して追加</Text>}>
           <TextField title="アプリ名" value={term} onChanged={setTerm} />
@@ -747,6 +915,13 @@ function Editor(props: {
         <Section header={<Text>すぐ追加できるアプリ</Text>}>
           {rest.map((a) => row(a, "plus.circle", () => onApps([...apps, a])))}
         </Section>
+        <Section
+          header={<Text>バックアップ</Text>}
+          footer={<Text>分類・アプリ・見た目・背景の画像をまとめて保存します。iCloud Drive に置くと、機種変更しても残ります。</Text>}
+        >
+          <Button title="バックアップを保存" action={backUp} />
+          <Button title="バックアップから戻す" action={restore} />
+        </Section>
       </List>
     </NavigationStack>
   )
@@ -754,16 +929,19 @@ function Editor(props: {
 
 // ---- 全体 ----
 
-function Main() {
+function Main({ group }: { group?: string }) {
   const [groups, setGroups] = useState(loadGroups())
+  const first = groupIndex(groups, group)
   const [side, setSide] = useState(loadSide())
   const [theme, setTheme] = useState(loadTheme())
   applyTheme(theme)
   const [hubFont, setHubFont] = useState(loadFont())
   const [backdrop, setBackdrop] = useState(loadBackdrop())
   const [open, setOpen] = useState(false)
-  const [slot, setSlot] = useState(0) // 正面に来ている位置。回した分だけ増減し続ける
-  const [shown, setShown] = useState(0) // 扇形に出しているのがどの分類か
+  const [slot, setSlot] = useState(first) // 正面に来ている位置。回した分だけ増減し続ける
+  const [shown, setShown] = useState(first) // 扇形に出しているのがどの分類か
+  const [page, setPage] = useState(0) // 正面の分類の何ページ目か
+  const [shownPage, setShownPage] = useState(0) // 扇形に出しているページ
   const [fan, setFan] = useState(false)
   const [editing, setEditing] = useState(false)
   const [rest, setRest] = useState(0)
@@ -785,10 +963,10 @@ function Main() {
   useEffect(() => {
     if (!open || editing || dragging) return
     // 前のアプリが引っ込んでから中身を入れ替え、広げる
-    const a = setTimeout(() => setShown(current), 180)
+    const a = setTimeout(() => { setShown(current); setShownPage(page) }, 180)
     const b = setTimeout(() => setFan(true), 230)
     return () => { clearTimeout(a); clearTimeout(b) }
-  }, [open, slot, editing, dragging])
+  }, [open, slot, page, editing, dragging])
 
   useEffect(() => {
     let stale = false
@@ -813,7 +991,10 @@ function Main() {
   const turnTo = (pos: number) => {
     const g = drag.current
     const near = Math.round(pos)
-    if (near !== g.near) tick()
+    if (near !== g.near) {
+      tick()
+      setPage(0)
+    }
     g.pos = pos
     g.near = near
     setSlot(near)
@@ -885,10 +1066,14 @@ function Main() {
     : { onDragGesture: { minDistance: GRAB, coordinateSpace: "global", onChanged: onDrag, onEnded: onDragEnd } }
 
   const select = (next: number) => {
-    if (justDragged() || next === slot) return
+    if (justDragged()) return
+    // 正面の記号をもう一度タップしたら、次のページへ
+    const pages = pagesOf(groups[current])
+    if (next === slot && pages === 1) return
     tick()
     setSnap(false)
     setFan(false)
+    setPage(next === slot ? (page + 1) % pages : 0)
     setSlot(next)
   }
 
@@ -902,7 +1087,7 @@ function Main() {
       if (mode === "url") {
         try { await G.Safari.openURL(`shortcuts://run-shortcut?name=${encodeURIComponent(HOME_SHORTCUT)}`) } catch {}
       }
-      Navigation.dismiss()
+      leave()
     }, 300)
   }
 
@@ -920,10 +1105,19 @@ function Main() {
         onTheme={(t: ThemeName) => { saveTheme(t); setTheme(t) }}
         onGroups={(g) => { saveGroups(g); setGroups(g) }}
         onSide={(s) => { saveSide(s); setSide(s) }}
+        onRestored={() => {
+          setGroups(loadGroups())
+          setSide(loadSide())
+          setTheme(loadTheme())
+          setHubFont(loadFont())
+          setBackdrop(loadBackdrop())
+        }}
         onDone={(at: number) => {
           // 編集していた分類を正面にして戻る
           setSlot(at)
           setShown(at)
+          setPage(0)
+          setShownPage(0)
           setEditing(false)
         }}
       />
@@ -942,6 +1136,7 @@ function Main() {
           open={open}
           slot={slot}
           shown={shown}
+          page={shownPage}
           fan={fan}
           rest={rest}
           dragging={dragging}
@@ -960,6 +1155,7 @@ function Main() {
   )
 }
 
-export async function showLauncher() {
-  await Navigation.present({ element: <Main />, modalPresentationStyle: "fullScreen" })
+// group = 最初に正面へ出す分類の名前
+export async function showLauncher(group?: string) {
+  await Navigation.present({ element: <Main group={group} />, modalPresentationStyle: "fullScreen" })
 }

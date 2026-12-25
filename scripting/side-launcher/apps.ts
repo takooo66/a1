@@ -12,6 +12,7 @@ export type App = {
   icon?: string // アイコン画像の URL（取得したら保存される）
   symbol?: string // アイコン画像がないときの SF Symbols
   color?: string // 同じく背景の色
+  glyph?: string // 線画の記号（art.ts の GLYPHS の名前）。ショートカットやサイトで使う
 }
 
 // ホイールの 1 区画。選ぶと、中のアプリが外側に扇形に広がる
@@ -46,12 +47,16 @@ export const PRESETS: App[] = [
   { name: "Teams", url: "msteams://", storeId: 1113153706 },
   { name: "Netflix", url: "nflx://", alt: ["https://www.netflix.com/browse"], storeId: 363590051 },
   { name: "BeReal", url: "bereal://", alt: ["https://bere.al/"], storeId: 1459645446 },
+  // setlog.kr がこのリンクをアプリで開くように登録している（招待コードは付けない）
+  { name: "Setlog", url: "https://setlog.kr/invite", storeId: 6587576438 },
   { name: "写真", url: "photos-redirect://", symbol: "photo.on.rectangle.angled", color: "#F2A33A" },
   { name: "Spotify", url: "spotify://", storeId: 324684580 },
   { name: "Google マップ", url: "comgooglemaps://", storeId: 585027354 },
   { name: "Google ドライブ", url: "googledrive://", storeId: 507874739 },
   { name: "Google カレンダー", url: "googlecalendar://", storeId: 909319292 },
   { name: "Gmail", url: "googlegmail://", storeId: 422689480 },
+  // Safari だけを前に出す URL はないので、Google のページを Safari で開く
+  { name: "Safari", url: "x-safari-https://www.google.com/", alt: ["https://www.google.com/"] },
   { name: "Chrome", url: "googlechrome://", storeId: 535886823 },
   { name: "マップ", url: "maps://", symbol: "map.fill", color: "#3FA65A" },
   { name: "ミュージック", url: "music://", symbol: "music.note", color: "#E8405A" },
@@ -60,6 +65,61 @@ export const PRESETS: App[] = [
   { name: "メッセージ", url: "sms://", symbol: "message.fill", color: "#34B759" },
   { name: "メモ", url: "mobilenotes://", symbol: "note.text", color: "#D9A514" },
   { name: "ショートカット", url: "shortcuts://", symbol: "square.stack.3d.up.fill", color: "#5B5BD6" },
+  // ここから storeId のある行は、URL が外れても App Store のページ（「開く」ボタンがある）にたどり着く
+  { name: "TikTok", url: "snssdk1233://", alt: ["snssdk1180://", "tiktok://"], storeId: 1235601864 },
+  { name: "Threads", url: "barcelona://", storeId: 6446901002 },
+  { name: "Facebook", url: "fb://", storeId: 284882215 },
+  { name: "Discord", url: "discord://", storeId: 985746746 },
+  { name: "Pinterest", url: "pinterest://", storeId: 429047995 },
+  { name: "Prime Video", url: "aiv://", storeId: 545519333 },
+  { name: "TVer", url: "tver://", alt: ["tvercorp://"], storeId: 830340223 },
+  { name: "ABEMA", url: "abematv://", alt: ["abema://"], storeId: 1074866833 },
+  { name: "Disney+", url: "disneyplus://", storeId: 1446075923 },
+  { name: "Twitch", url: "twitch://", storeId: 460177396 },
+  { name: "ニコニコ動画", url: "nicovideo://", alt: ["niconico://"], storeId: 307764057 },
+  { name: "YouTube Music", url: "youtubemusic://", storeId: 1017492454 },
+  { name: "PayPay", url: "paypay://", storeId: 1435783608 },
+  { name: "Amazon", url: "com.amazon.mobile.shopping://", alt: ["amznjp://", "amazonjp://"], storeId: 374254473 },
+  { name: "メルカリ", url: "mercari://", storeId: 667861049 },
+  { name: "楽天市場", url: "rakutenichiba://", storeId: 419267350 },
+  { name: "Uber Eats", url: "ubereats://", storeId: 1058959277 },
+  { name: "Yahoo!乗換案内", url: "yjtransit://", storeId: 291676451 },
+  { name: "Zoom", url: "zoomus://", storeId: 546505307 },
+  { name: "Duolingo", url: "duolingo://", storeId: 570060128 },
+  { name: "pixiv", url: "pixiv://", storeId: 337248563 },
+  { name: "Kindle", url: "kindle://", storeId: 302584613 },
+  { name: "設定", url: "App-prefs://", symbol: "gearshape.fill", color: "#7A7F87" },
+  { name: "カメラ", url: "camera://", symbol: "camera.fill", color: "#4B5058" },
+  { name: "時計", url: "clock-alarm://", symbol: "alarm.fill", color: "#2B2E35" },
+  { name: "リマインダー", url: "x-apple-reminderkit://", symbol: "checklist", color: "#E08A2E" },
+  { name: "ファイル", url: "shareddocuments://", symbol: "folder.fill", color: "#3E8EE0" },
+  { name: "ウォレット", url: "shoebox://", symbol: "wallet.pass.fill", color: "#3A3D44" },
+  { name: "ヘルスケア", url: "x-apple-health://", symbol: "heart.fill", color: "#E8506A" },
+  { name: "天気", url: "weather://", symbol: "cloud.sun.fill", color: "#3D8FD6" },
+  { name: "App Store", url: "itms-apps://", symbol: "bag.fill", color: "#2F80ED" },
+  // URL が分からないものは、App Store のページから開く
+  { name: "Google", url: "googleapp://", alt: ["google://"], storeId: 284815942 },
+  { name: "TimeTree", url: "timetree://", storeId: 952578473 },
+  { name: "SmartNews", url: "smartnews://", storeId: 579581125 },
+  { name: "TikTok Lite", url: "https://apps.apple.com/jp/app/id6447160980", storeId: 6447160980 },
+  { name: "Lichess", url: "org.lichess.mobile://", storeId: 1662361230 },
+  { name: "Chess.com", url: "fb2427617054://", storeId: 329218549 },
+  { name: "マクドナルド", url: "mcdonaldsjp://", storeId: 413618155 },
+  { name: "KFC", url: "https://apps.apple.com/jp/app/id519131315", storeId: 519131315 },
+  { name: "ホットペッパービューティー", url: "hotpepperbeauty://", storeId: 385724144 },
+  { name: "Expedia", url: "expda://", storeId: 427916203 },
+  { name: "PASMO", url: "https://apps.apple.com/jp/app/id1489151487", storeId: 1489151487 },
+  { name: "moviLink", url: "https://apps.apple.com/jp/app/id1544411161", storeId: 1544411161 },
+  { name: "Simeji", url: "simeji://", storeId: 899997582 },
+  { name: "雀魂", url: "https://apps.apple.com/jp/app/id1469186379", storeId: 1469186379 },
+  { name: "Among Us", url: "https://apps.apple.com/jp/app/id1351168404", storeId: 1351168404 },
+  { name: "リバーシZERO", url: "https://apps.apple.com/jp/app/id1126032958", storeId: 1126032958 },
+  { name: "StageCameraHD", url: "https://apps.apple.com/jp/app/id912177018", storeId: 912177018 },
+  { name: "Muse", url: "https://apps.apple.com/jp/app/id6760173601", storeId: 6760173601 },
+  { name: "Claude Duet", url: "https://apps.apple.com/jp/app/id6803276000", storeId: 6803276000 },
+  { name: "計算機", url: "calc://", symbol: "plus.forwardslash.minus", color: "#F09A37" },
+  { name: "拡大鏡", url: "magnifier://", symbol: "plus.magnifyingglass", color: "#4B5058" },
+  { name: "Scripting", url: "scripting://", symbol: "chevron.left.forwardslash.chevron.right", color: "#3A3D44" },
 ]
 // 1 列だった版で最初に入っていたアプリ
 const OLD_DEFAULTS = ["LINE", "YouTube", "X", "Instagram", "Notion", "Claude", "GitHub", "写真"]
@@ -239,6 +299,62 @@ export async function fetchIcons(groups: Group[]): Promise<Group[] | null> {
   }
   const next = groups.map((g) => ({ ...g, apps: g.apps.map(fill) }))
   return changed ? next : null
+}
+
+// ある分類を正面にしてランチャーを開く URL。ショートカットやオートメーションで使う
+export function groupURL(name: string): string {
+  return `scripting://run_single/SideLauncher?group=${encodeURIComponent(name)}`
+}
+
+// URL で指定された分類の位置。指定がない・見つからないときは最初の分類
+export function groupIndex(groups: Group[], wanted: unknown): number {
+  if (typeof wanted !== "string") return 0
+  const names = [wanted]
+  try { names.push(decodeURIComponent(wanted)) } catch {} // 変換されないまま届いたとき
+  const at = groups.findIndex((g) => names.some((n) => n.trim() === g.name.trim()))
+  return Math.max(0, at)
+}
+
+// ショートカットを実行する URL
+const RUN = "shortcuts://run-shortcut?name="
+
+export function shortcutItem(name: string): App {
+  const mark = "square.stack.3d.up.fill"
+  return { name, url: RUN + encodeURIComponent(name), symbol: mark, glyph: mark, color: "#5B5BD6" }
+}
+
+// ショートカットを実行する項目なら、その名前
+export function shortcutName(app: App): string | null {
+  if (!app.url.startsWith(RUN)) return null
+  try { return decodeURIComponent(app.url.slice(RUN.length)) } catch { return app.url.slice(RUN.length) }
+}
+
+// 入力された文字を開ける URL にする。できなければ null
+export function toURL(input: string): string | null {
+  const text = input.trim()
+  if (!text || /\s/.test(text)) return null
+  if (/^https?:/i.test(text)) return /^https?:\/\/[^/?#]+/i.test(text) ? text : null
+  if (/^([a-z][a-z0-9+.-]*:\/\/|(tel|mailto|sms):)/i.test(text)) return text // アプリの中の画面を開く URL
+  return /^[^/?#:]+\.[^/?#:.]+(:\d+)?([/?#]|$)/.test(text) ? `https://${text}` : null
+}
+
+export function siteItem(url: string, name: string): App {
+  return { name, url, symbol: "globe", glyph: "globe", color: "#3B6EA8" }
+}
+
+export function siteName(url: string): string {
+  return url.replace(/^[a-z][a-z0-9+.-]*:(\/\/)?/i, "").replace(/^www\./i, "").split(/[/?#:]/)[0] || "サイト"
+}
+
+// App Store のページ。アプリが入っていれば「開く」ボタンが出る
+export function storePage(id: number): string {
+  return `https://apps.apple.com/jp/app/id${id}`
+}
+
+// 開くときに順に試す URL
+export function urlsOf(app: App): string[] {
+  const urls = [app.url, ...(app.alt ?? []), ...(app.storeId ? [storePage(app.storeId)] : [])]
+  return urls.filter((u, k) => u && urls.indexOf(u) === k)
 }
 
 // App Store をアプリ名で検索する（URL スキームは App Store からは分からない）
