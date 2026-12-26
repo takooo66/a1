@@ -1,22 +1,20 @@
 // lil guy の目（widget.tsx・index.tsx から使う）
-// 形と数字は lilguy リポジトリの index.html・lilguy-widget.js と同じ（SVG の 320×140 の座標で描いて、枠に合わせて縮める）
-//
-// 動き（ウィジェットで動かせるものだけ）
-// - きょろきょろ：瞳を、逆回りの腕 2 本の先に乗せて、横長の楕円の上をゆっくり動かす（clockHandRotationEffect）
-//   腕の向きを打ち消すので、縦長の瞳は傾かない
-// - まばたき：まぶたをコマ送り（AnimatedFrames）で、ときどき閉じる
-//
-// ロック画面は iOS が白一色にするので、黒は透けて、明るいところほど白く見える
+// 形・動きは、ホーム画面用に手で作った「Lilguy」スクリプト（lilguy-widget.js を Scripting に移したもの）と同じ
+// - 目は、上下のまぶたの間の見えている部分だけを多角形で切り出して描く（まぶたは描かないので、外は透ける）
+// - 8 秒で 32 コマのコマ送り（AnimatedFrames）：まばたき → 左を見る → 右を見る
+// - ふわふわ上下に揺れる（swingAnimation）
+// それに加えて、天気と気温で表情を変える（lilguy の index.html の applyWeatherMod と同じ数字）
+// ロック画面は iOS が白一色にするので、白目を少し明るく・光を少し強くしている
 
 import * as S from "scripting"
 
-const { ZStack, PathShape, AnimatedFrames } = S as any
+const { ZStack, VStack, PathShape, AnimatedFrames } = S as any
 const Path2D: any = (S as any).Path2D ?? (globalThis as any).Path2D
 
 export type Sky = "clear" | "cloudy" | "fog" | "rain" | "snow" | "storm"
 export type Mood = { label: string; upH: number; loH: number; pupRy: number; fill: string; glow: boolean }
 
-// 時間帯（lilguy-widget.js の STATES と同じ）。upH・loH：上下のまぶたの高さ（目の高さ 74 のうち）
+// 時間帯。upH・loH：上下のまぶたの高さ（目の高さ 74 のうち）
 export const STATES: (Mood & { r: [number, number] })[] = [
   { r: [0, 4], label: "still up", upH: 18, loH: 8, pupRy: 26, fill: "#bccabc", glow: true },
   { r: [4, 12], label: "zzz", upH: 70, loH: 0, pupRy: 7, fill: "#181c18", glow: false },
@@ -25,7 +23,6 @@ export const STATES: (Mood & { r: [number, number] })[] = [
   { r: [21, 24], label: "peak", upH: 14, loH: 6, pupRy: 28, fill: "#c8d4ca", glow: true },
 ]
 
-// 天気でまぶた・瞳を変える（index.html の applyWeatherMod と同じ数字）
 const SKY_MOD: Record<Sky, { upH: number; pupRy: number; label: string }> = {
   clear: { upH: 0, pupRy: 0, label: "" },
   cloudy: { upH: 3, pupRy: 0, label: "くもり" },
@@ -37,12 +34,9 @@ const SKY_MOD: Record<Sky, { upH: number; pupRy: number; label: string }> = {
 
 // 設定
 export const LIL = {
-  lookPeriod: 30, // きょろきょろ 1 周の秒数
-  lookX: 7, // 瞳が横に動く幅（SVG の単位）
-  lookY: 3, // 縦に動く幅
-  blinkEvery: 5, // まばたきの間隔（秒）
-  blinkFrames: 50, // 1 周のコマ数（1 コマ = blinkEvery / blinkFrames 秒）
-  lockBright: 1.25, // ロック画面で白目を明るくする倍率（白一色で暗くなりすぎないように）
+  lockBright: 1.25, // ロック画面で白目を明るくする倍率
+  float: 3, // ふわふわの揺れ幅（ホーム画面）
+  lockFloat: 1.5, // ロック画面の揺れ幅
 }
 
 export function moodFor(hour: number, sky?: Sky, temp?: number, isDay = hour >= 6 && hour < 18): Mood {
@@ -60,54 +54,9 @@ export function moodFor(hour: number, sky?: Sky, temp?: number, isDay = hour >= 
   return {
     ...base,
     label: label ? `${base.label}・${label}` : base.label,
-    upH: Math.max(0, Math.min(72, base.upH + upH)),
+    upH: Math.max(0, Math.min(74, base.upH + upH)),
     pupRy: Math.max(5, base.pupRy + pupRy),
   }
-}
-
-// ---- 形 ----
-
-const EYE_TOP = 28, EYE_BOT = 102, EYE_CY = 70
-const EYES = [{ x0: 20, x1: 130, cx: 75, rot: 2 }, { x0: 190, x1: 300, cx: 245, rot: -2 }]
-const IRIS_RX = 24, IRIS_RY = 21, PUP_RX = 5
-export const VIEW = { w: 320, h: 140 }
-
-type Pt = { x: number; y: number }
-type E = (typeof EYES)[number]
-
-// 目の中心のまわりに ±2° 傾ける（SVG の rotate(±2 cx 70) と同じ）
-function tilt(e: E) {
-  const a = (e.rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a)
-  return (x: number, y: number): Pt => {
-    const dx = x - e.cx, dy = y - EYE_CY
-    return { x: e.cx + dx * c - dy * s, y: EYE_CY + dx * s + dy * c }
-  }
-}
-
-function almond(e: E, grow = 0, p = new Path2D(), reverse = false): any {
-  const T = tilt(e)
-  const x0 = e.x0 - grow, x1 = e.x1 + grow, top = EYE_TOP - grow, bot = EYE_BOT + grow
-  const [a, b] = reverse ? [bot, top] : [top, bot]
-  p.move(T(x0, EYE_CY))
-  p.addCurve(T(x1, EYE_CY), T(x0 + 15, a), T(x1 - 15, a))
-  p.addCurve(T(x0, EYE_CY), T(x1 - 15, b), T(x0 + 15, b))
-  p.closeSubpath()
-  return p
-}
-
-// 傾けた長方形（まぶた）
-function rect(e: E, x: number, y: number, w: number, h: number, p = new Path2D()): any {
-  const T = tilt(e)
-  p.move(T(x, y)); p.addLine(T(x + w, y)); p.addLine(T(x + w, y + h)); p.addLine(T(x, y + h))
-  p.closeSubpath()
-  return p
-}
-
-function lids(e: E, upH: number, loH: number): any {
-  const p = new Path2D()
-  if (upH > 0) rect(e, e.x0 - 4, EYE_TOP - 4, e.x1 - e.x0 + 8, upH + 4, p)
-  if (loH > 0) rect(e, e.x0 - 4, EYE_BOT - loH, e.x1 - e.x0 + 8, loH + 4, p)
-  return p
 }
 
 function brighten(hex: string, k: number): string {
@@ -116,119 +65,190 @@ function brighten(hex: string, k: number): string {
   return `#${ch((n >> 16) & 255)}${ch((n >> 8) & 255)}${ch(n & 255)}`
 }
 
-// ---- 部品 ----
+// ---- 形（Lilguy スクリプトと同じ。SVG の 320×140 の座標） ----
 
-// 瞳（虹彩＋縦長の瞳孔）。box の真ん中に描く
-function Pupil({ m, box }: { m: Mood; box: number }) {
-  const c = box / 2
-  const iris = new Path2D()
-  iris.addEllipse({ x: c - IRIS_RX, y: c - IRIS_RY, width: IRIS_RX * 2, height: IRIS_RY * 2 })
-  const pup = new Path2D()
-  pup.addEllipse({ x: c - PUP_RX, y: c - m.pupRy, width: PUP_RX * 2, height: m.pupRy * 2 })
+const EYE_TOP = 28, EYE_BOT = 102, EYE_CY = 70
+const EYES = [{ x0: 20, x1: 130, cx: 75, rot: 2 }, { x0: 190, x1: 300, cx: 245, rot: -2 }]
+const IRIS_RX = 24, IRIS_RY = 21, PUP_RX = 5
+const VIEW_X = 10, VIEW_W = 300, VIEW_H = 140
+
+type Pt = [number, number]
+type Eye = (typeof EYES)[number]
+
+function bezier(p0: Pt, p1: Pt, p2: Pt, p3: Pt, t: number): Pt {
+  const u = 1 - t
+  return [
+    u*u*u*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t*t*t*p3[0],
+    u*u*u*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t*t*t*p3[1],
+  ]
+}
+
+// Almond: M x0 70 C x0+15 28, x1-15 28, x1 70 C x1-15 102, x0+15 102, x0 70 Z
+function almondPoly(e: Eye, n = 32): Pt[] {
+  const a: Pt = [e.x0, EYE_CY], b: Pt = [e.x1, EYE_CY]
+  const pts: Pt[] = []
+  for (let i = 0; i < n; i++) pts.push(bezier(a, [e.x0 + 15, EYE_TOP], [e.x1 - 15, EYE_TOP], b, i / n))
+  for (let i = 0; i < n; i++) pts.push(bezier(b, [e.x1 - 15, EYE_BOT], [e.x0 + 15, EYE_BOT], a, i / n))
+  return pts
+}
+
+function ellipsePoly(cx: number, cy: number, rx: number, ry: number, n = 48): Pt[] {
+  const pts: Pt[] = []
+  for (let i = 0; i < n; i++) {
+    const t = (i / n) * Math.PI * 2
+    pts.push([cx + rx * Math.cos(t), cy + ry * Math.sin(t)])
+  }
+  return pts
+}
+
+// keep the part of poly on the side where f(p) >= 0 (f linear along the edge)
+function clipHalf(poly: Pt[], f: (p: Pt) => number): Pt[] {
+  const out: Pt[] = []
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length]
+    const fp = f(p), fq = f(q)
+    if (fp >= 0) out.push(p)
+    if ((fp >= 0) !== (fq >= 0)) {
+      const t = fp / (fp - fq)
+      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])
+    }
+  }
+  return out
+}
+
+// Sutherland–Hodgman: clip poly by a convex polygon (either winding)
+function clipConvex(poly: Pt[], clip: Pt[]): Pt[] {
+  let area = 0
+  for (let i = 0; i < clip.length; i++) {
+    const a = clip[i], b = clip[(i + 1) % clip.length]
+    area += a[0] * b[1] - b[0] * a[1]
+  }
+  const sign = area >= 0 ? 1 : -1
+  let out = poly
+  for (let i = 0; i < clip.length && out.length; i++) {
+    const a = clip[i], b = clip[(i + 1) % clip.length]
+    out = clipHalf(out, p => sign * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])))
+  }
+  return out
+}
+
+function scalePoly(poly: Pt[], cx: number, cy: number, sx: number, sy: number): Pt[] {
+  return poly.map(p => [cx + (p[0] - cx) * sx, cy + (p[1] - cy) * sy] as Pt)
+}
+
+function rotatePoly(poly: Pt[], deg: number, cx: number, cy: number): Pt[] {
+  const a = deg * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a)
+  return poly.map(([x, y]) => {
+    const dx = x - cx, dy = y - cy
+    return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos] as Pt
+  })
+}
+
+type EyeLayers = { glow: Pt[][], sclera: Pt[], iris: Pt[], pupil: Pt[] }
+
+// One animation frame: blink 0 = state's lids, 1 = upper lid meets lower lid;
+// gaze = iris/pupil x offset in SVG units (negative = looking left)
+type Pose = { blink: number, gaze: number }
+const REST: Pose = { blink: 0, gaze: 0 }
+
+function eyeLayers(e: Eye, state: Mood, pose: Pose = REST): EyeLayers | null {
+  const loH = Math.min(state.loH, 74)
+  const baseUpH = Math.min(state.upH, 74 - loH)
+  const upH = baseUpH + (74 - baseUpH - loH) * pose.blink
+  const lidTop = EYE_TOP + upH, lidBot = EYE_BOT - loH
+
+  // visible part of the eye = almond between the lids
+  let open = almondPoly(e)
+  open = clipHalf(open, p => p[1] - lidTop)
+  open = clipHalf(open, p => lidBot - p[1])
+  if (open.length < 3 || lidBot - lidTop < 0.5) return null
+
+  const ocx = (e.x0 + e.x1) / 2, ocy = (lidTop + lidBot) / 2
+  const w = e.x1 - e.x0, h = lidBot - lidTop
+  const R = (poly: Pt[]) => rotatePoly(poly, e.rot, e.cx, EYE_CY)
+
+  // glow: soft green halo behind the open part (largest first)
+  const glow: Pt[][] = []
+  if (state.glow) {
+    for (let i = 3; i >= 1; i--) {
+      const g = i * 3
+      glow.push(R(scalePoly(open, ocx, ocy, (w + g * 2) / w, (h + g * 2) / h)))
+    }
+  }
+
+  // sclera, iris, pupil (clipped to the open part)
+  return {
+    glow,
+    sclera: R(open),
+    iris: R(clipConvex(ellipsePoly(e.cx + pose.gaze, EYE_CY, IRIS_RX, IRIS_RY), open)),
+    pupil: R(clipConvex(ellipsePoly(e.cx + pose.gaze, EYE_CY, PUP_RX, state.pupRy), open)),
+  }
+}
+
+// SVG units → widget points (k = points per SVG unit); polys < 3 points are skipped
+function toPath(polys: Pt[][], k: number): any {
+  const path = new Path2D()
+  for (const poly of polys) {
+    if (poly.length < 3) continue
+    path.addLines(poly.map(([x, y]) => ({ x: (x - VIEW_X) * k, y: y * k })))
+    path.closeSubpath()
+  }
+  return path
+}
+
+function Eyes({ state, width, pose = REST, lock = false }: { state: Mood, width: number, pose?: Pose, lock?: boolean }) {
+  const k = width / VIEW_W
+  const frame = { width, height: VIEW_H * k }
+  const eyes = EYES.map(e => eyeLayers(e, state, pose)).filter((l): l is EyeLayers => l !== null)
+  const layer = (pick: (l: EyeLayers) => Pt[]) => toPath(eyes.map(pick), k)
+  const sclera = layer(l => l.sclera)
   return (
-    <ZStack frame={{ width: box, height: box }}>
-      <PathShape path={iris} fill="#588d5c" frame={{ width: box, height: box }} />
-      <PathShape path={pup} fill="#000000" frame={{ width: box, height: box }} />
+    <ZStack frame={frame}>
+      {[0, 1, 2].map(i => eyes.some(l => l.glow[i])
+        ? <PathShape path={layer(l => l.glow[i] || [])} fill={lock ? "rgba(88,141,92,0.22)" : "rgba(88,141,92,0.12)"} frame={frame} />
+        : null)}
+      <PathShape path={sclera} fill={lock ? brighten(state.fill, LIL.lockBright) : state.fill} frame={frame} />
+      <PathShape path={layer(l => l.iris)} fill="#588d5c" frame={frame} />
+      <PathShape path={layer(l => l.pupil)} fill="#000000" frame={frame} />
+      {/* dark rim around the open part (HTML: 3.5 black stroke, inner half visible) */}
+      <PathShape path={sclera} stroke={{ shapeStyle: '#000000', strokeStyle: { lineWidth: 1.75 * k } }} frame={frame} />
     </ZStack>
   )
 }
 
-// 逆回りに回す（左右反転 → 回す → 左右反転）
-function reverseSpin(box: number, period: number, child: any) {
-  const f = { width: box, height: box }
-  return (
-    <ZStack frame={f} scaleEffect={{ x: -1, y: 1 }}>
-      <ZStack frame={f} clockHandRotationEffect={period}>
-        <ZStack frame={f} scaleEffect={{ x: -1, y: 1 }}>
-          {child}
-        </ZStack>
-      </ZStack>
-    </ZStack>
-  )
-}
+// Loop of 32 frames over 8s (0.25s each): look around, blink, look left,
+// look right. [blink, gaze direction]; gaze is scaled per state below.
+const LOOP_SECONDS = 8
+const LOOP: [number, number][] = [
+  [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0],
+  [0.6, 0], [1, 0], [0.6, 0],                          // blink
+  [0, 0], [0, 0],
+  [0, -0.5], [0, -1], [0, -1], [0, -1], [0, -1], [0, -0.5],  // look left
+  [0, 0], [0, 0], [0, 0], [0, 0],
+  [0, 0.5], [0, 1], [0, 1], [0, 1], [0, 0.5],          // look right
+  [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0],
+]
 
-// きょろきょろ：腕 1（長さ a、正回り）の先に腕 2（長さ b、逆回り）をつなぐと、先は横 a+b・縦 a-b の楕円を描く
-// 腕 2 の箱は腕 1 に対して 2 倍の速さで逆回り、瞳の箱は腕 2 に対して正回りにして、瞳の向きを元に戻す
-function Looking({ m, e }: { m: Mood; e: E }) {
-  const P = LIL.lookPeriod
-  const a = (LIL.lookX + LIL.lookY) / 2, b = (LIL.lookX - LIL.lookY) / 2
-  const box = 64 // 瞳が入る大きさ（虹彩 48×42）
-  const f = { width: box, height: box }
-  const pupilUpright = (
-    <ZStack frame={f} clockHandRotationEffect={P}>
-      <Pupil m={m} box={box} />
-    </ZStack>
-  )
-  const arm2 = (
-    <ZStack frame={f} position={{ x: box / 2 + b, y: box / 2 }}>
-      {pupilUpright}
-    </ZStack>
-  )
-  const arm2Spin = reverseSpin(box, P / 2, <ZStack frame={f}>{arm2}</ZStack>)
-  return (
-    <ZStack frame={f} position={{ x: e.cx, y: EYE_CY }}>
-      <ZStack frame={f} clockHandRotationEffect={P}>
-        <ZStack frame={f} position={{ x: box / 2 + a, y: box / 2 }}>
-          {arm2Spin}
-        </ZStack>
-      </ZStack>
-    </ZStack>
-  )
-}
 
-// まばたき：ほとんどのコマは開いたまま、最後の 3 コマで 半分 → 閉じる → 半分
-function Blinking({ m, e }: { m: Mood; e: E }) {
-  const N = LIL.blinkFrames
-  const full = 74 - m.loH
-  const half = m.upH + (full - m.upH) * 0.55
-  const steps = Array.from({ length: N }, (_, i) => (i === N - 3 || i === N - 1 ? half : i === N - 2 ? full : m.upH))
-  const fv = { width: VIEW.w, height: VIEW.h }
-  return (
-    <AnimatedFrames duration={LIL.blinkEvery}>
-      {steps.map((up) => (
-        <PathShape path={lids(e, up, m.loH)} fill="#000000" frame={fv} />
-      ))}
-    </AnimatedFrames>
-  )
-}
-
-export function EyesView({ m, lock = false }: { m: Mood; lock?: boolean }) {
-  const fv = { width: VIEW.w, height: VIEW.h }
-  const fill = lock ? brighten(m.fill, LIL.lockBright) : m.fill
-  return (
-    <ZStack frame={fv}>
-      {EYES.map((e) => {
-        const shape = almond(e)
-        let glow: any = null
-        if (m.glow) {
-          // 目のまわりの光：アーモンドの外側の輪を 3 重に
-          const rings = [1, 2, 3].map((i) => almond(e, 1.75, almond(e, 1.75 + i * 3), true))
-          glow = rings.map((r) => <PathShape path={r} fill="#588d5c" opacity={lock ? 0.22 : 0.12} frame={fv} />)
-        }
-        return (
-          <ZStack frame={fv}>
-            {glow}
-            <ZStack frame={fv} clipShape={shape}>
-              <PathShape path={shape} fill={fill} frame={fv} />
-              <Looking m={m} e={e} />
-              {m.upH >= 70 ? <PathShape path={lids(e, m.upH, m.loH)} fill="#000000" frame={fv} /> : <Blinking m={m} e={e} />}
-            </ZStack>
-            <PathShape path={shape} stroke={{ shapeStyle: "#000000", strokeStyle: { lineWidth: 3.5 } }} frame={fv} />
-          </ZStack>
-        )
-      })}
-    </ZStack>
-  )
-}
-
-// 枠（width×height）に合わせて縮める
+// 枠（width×height）に合わせて、ふわふわ揺れながらコマ送りする目を置く
 export function FitEyes({ m, width, height, lock = false, margin = 0.04 }: { m: Mood; width: number; height: number; lock?: boolean; margin?: number }) {
-  const k = Math.min(width / VIEW.w, height / VIEW.h) * (1 - margin)
+  const w = Math.min(width, (height * VIEW_W) / VIEW_H) * (1 - margin)
+  // 目がさめている時間帯ほど、視線を大きく動かす（Lilguy と同じ）
+  const gazeRange = m.glow ? 9 : 5
+  const asleep = EYES.every((e) => eyeLayers(e, m) === null)
   return (
     <ZStack frame={{ width, height }}>
-      <ZStack frame={{ width: VIEW.w, height: VIEW.h }} scaleEffect={k}>
-        <EyesView m={m} lock={lock} />
-      </ZStack>
+      {asleep ? (
+        <Eyes state={m} width={w} lock={lock} />
+      ) : (
+        <VStack swingAnimation={{ y: { duration: 2.8, distance: lock ? LIL.lockFloat : LIL.float } }}>
+          <AnimatedFrames duration={LOOP_SECONDS}>
+            {LOOP.map(([blink, dir]) => (
+              <Eyes state={m} width={w} pose={{ blink, gaze: dir * gazeRange }} lock={lock} />
+            ))}
+          </AnimatedFrames>
+        </VStack>
+      )}
     </ZStack>
   )
 }

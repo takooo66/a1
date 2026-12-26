@@ -1,6 +1,7 @@
 // lil guy のウィジェット：暗闇に猫の目だけが浮かぶ
 // ロック画面の横長（いちばんのおすすめ）・丸・1 行と、ホーム画面の小・中・大に対応
-// 目の開き方は時間帯と天気で変わり、瞳はゆっくりきょろきょろ、ときどきまばたきする
+// 形と動き（まばたき・左右を見る・ふわふわ）はホーム画面用の「Lilguy」と同じ。目の開き方は時間帯と天気で変わる
+// タップすると lil guy のページを開く
 // パラメータ：「3時」「22時」などで時刻を、「雨」「雪」などで天気をためせる
 
 import * as S from "scripting"
@@ -34,12 +35,16 @@ async function run() {
     if (family === "accessoryInline") {
       view = <Text>{`(•ᴗ•) ${m.label}`}</Text>
     } else if (family.startsWith("accessory")) {
-      view = <FitEyes m={m} width={size.width} height={size.height} lock margin={family === "accessoryCircular" ? 0.12 : 0.02} />
+      view = (
+        <ZStack frame={{ width: size.width, height: size.height }} widgetURL="https://takooo66.github.io/lilguy/">
+          <FitEyes m={m} width={size.width} height={size.height} lock margin={family === "accessoryCircular" ? 0.12 : 0.02} />
+        </ZStack>
+      )
     } else {
       // ホーム画面：黒い背景のまん中に
       view = (
-        <ZStack frame={{ width: size.width, height: size.height }} widgetBackground="#000000">
-          <FitEyes m={m} width={size.width} height={size.height} margin={0.1} />
+        <ZStack frame={{ width: size.width, height: size.height }} widgetBackground="#000000" widgetURL="https://takooo66.github.io/lilguy/">
+          <FitEyes m={m} width={size.width} height={size.height} margin={0} />
         </ZStack>
       )
     }
