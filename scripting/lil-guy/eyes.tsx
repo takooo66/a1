@@ -35,6 +35,7 @@ const SKY_MOD: Record<Sky, { upH: number; pupRy: number; label: string }> = {
 // 設定
 export const LIL = {
   lockBright: 1.0, // ロック画面の白目の明るさの倍率（0.8 だとロック画面でほとんど見えなくなった）
+  inward: true, // 片目のとき内側に寄せる（false で真ん中）
   lockGlow: 0.09, // ロック画面の、目のまわりの光の濃さ（ホーム画面は 0.12）
   // ふわふわ：周期のちがう 2 つの上下の揺れを重ねる（lil guy のページと同じ 2.8 秒・1.7 秒）
   // 揺れ幅は目の横幅に対する割合（ページは横 320 に対して 10・4）
@@ -81,9 +82,17 @@ const VIEW_X = 10, VIEW_W = 300, VIEW_H = 140
 type View = { x: number; y: number; w: number; h: number; eyes: Eye[] }
 const BOTH: View = { x: VIEW_X, y: 0, w: VIEW_W, h: VIEW_H, eyes: EYES }
 // 片目だけ（ロック画面に横長を 2 つ並べて、左右 1 つずつにする用）。光と揺れのぶん、まわりを少し空ける
-function oneEye(side: "left" | "right"): View {
+// aspect（枠の横÷縦）をわたすと、描く範囲を枠いっぱいの横長に広げて、目を内側の端に寄せる
+// （左の目は右端、右の目は左端。2 つ並べたとき顔らしい間隔になる）
+// 置き方（position や Spacer）で寄せるとロック画面でウィジェットが出なかったので、描く範囲の数字だけで寄せている
+function oneEye(side: "left" | "right", aspect?: number): View {
   const e = EYES[side === "left" ? 0 : 1]
-  return { x: e.x0 - 14, y: EYE_TOP - 14, w: e.x1 - e.x0 + 28, h: EYE_BOT - EYE_TOP + 28, eyes: [e] }
+  const pad = 14
+  const h = EYE_BOT - EYE_TOP + pad * 2
+  const eyeW = e.x1 - e.x0 + pad * 2
+  const w = aspect ? Math.max(eyeW, h * aspect) : eyeW
+  const x = side === "left" ? e.x1 + pad - w : e.x0 - pad
+  return { x, y: EYE_TOP - pad, w, h, eyes: [e] }
 }
 export type Side = "both" | "left" | "right"
 
@@ -248,7 +257,7 @@ const LOOP: [number, number][] = [
 // 枠（width×height）に合わせて、ふわふわ揺れながらコマ送りする目を置く
 // side：両目（both）か、片目だけ（left / right）
 export function FitEyes({ m, width, height, lock = false, margin = 0.04, side = "both" }: { m: Mood; width: number; height: number; lock?: boolean; margin?: number; side?: Side }) {
-  const view = side === "both" ? BOTH : oneEye(side)
+  const view = side === "both" ? BOTH : oneEye(side, LIL.inward ? width / height : undefined)
   const w = Math.min(width, (height * view.w) / view.h) * (1 - margin)
   const k = w / view.w // 1 単位あたりの pt
   // 目がさめている時間帯ほど、視線を大きく動かす（Lilguy と同じ）
