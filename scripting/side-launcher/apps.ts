@@ -30,6 +30,11 @@ const GROUPS_KEY = "side_launcher_groups"
 const SIDE_KEY = "side_launcher_side"
 const FONT_KEY = "side_launcher_font"
 const THEME_KEY = "side_launcher_theme"
+const SHOW_KEY = "side_launcher_show"
+// アプリを開くときの演出
+export const loadShow = (): boolean => G.Storage.get(SHOW_KEY) !== false
+export const saveShow = (on: boolean) => G.Storage.set(SHOW_KEY, on)
+
 const HOME_KEY = "side_launcher_home"
 
 // 選べるアプリ

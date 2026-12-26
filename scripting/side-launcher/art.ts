@@ -204,6 +204,70 @@ export function appRing(size: number): Art {
   return p.art
 }
 
+// ---- アプリを開くときの演出 ----
+
+// 広がる輪
+export function waveRing(size: number): Art {
+  const p = pen(size)
+  p.arc(size / 2 - 1, 0, 359.9)
+  return p.art
+}
+
+export const AIM = 42 // 照準の、中心から角まで
+// 四隅のかぎ括弧と、上下左右の短い線
+export function aimMarks(size: number): Art {
+  const p = pen(size)
+  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    p.poly([[x * (AIM - 11), y * AIM], [x * AIM, y * AIM], [x * AIM, y * (AIM - 11)]])
+  }
+  for (const [x, y] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) p.poly([[x * (AIM + 3), y * (AIM + 3)], [x * (AIM + 8), y * (AIM + 8)]])
+  return p.art
+}
+
+// ホイールの縁の弧。way = 1 は時計回り、-1 は反対へ、0 度から伸びる
+export function rimArcs(size: number, way: number): Art {
+  const p = pen(size)
+  for (const r of [134, 150]) p.arc(r, 0, way * 20)
+  return p.art
+}
+
+// 右向きに並ぶ小さなブロック。中心から r0〜r1
+export function signal(size: number, r0: number, r1: number, count: number): Art[] {
+  return Array.from({ length: count }, (_, i) => {
+    const p = pen(size)
+    const x = r0 + ((i + 0.5) / count) * (r1 - r0)
+    const [w, h] = i % 4 ? [2, 1.3] : [3.5, 2.2]
+    p.poly([[x - w, -h], [x + w, -h], [x + w, h], [x - w, h]], true, true)
+    return p.art
+  })
+}
+
+// 斜線の並び
+export function hatch(size: number): Art {
+  const p = pen(size)
+  for (let i = 0; i < 6; i++) {
+    const x = i * 7 - 22
+    p.poly([[x, 4], [x + 5, -4], [x + 8.4, -4], [x + 3.4, 4]], true, true)
+  }
+  return p.art
+}
+
+// 散らばる細かいブロック。3 枚を順に出して、ちらつかせる
+export function debris(size: number): Art[] {
+  let seed = 7
+  const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  return Array.from({ length: 3 }, () => {
+    const p = pen(size)
+    for (let i = 0; i < 10; i++) {
+      const a = next() * 2 * Math.PI, r = 50 + next() * 52
+      const x = r * Math.cos(a) * 1.2, y = r * Math.sin(a) * 0.8
+      const w = [1.5, 2.5, 4.5, 8, 13][Math.floor(next() * 5)], h = [0.6, 1, 2][Math.floor(next() * 3)]
+      p.poly([[x - w, y - h], [x + w, y - h], [x + w, y + h], [x - w, y + h]], true, true)
+    }
+    return p.art
+  })
+}
+
 // ホイールからアプリへ伸びる線。右向きに、中心から r0〜r1
 export function spoke(size: number, r0: number, r1: number): Art {
   const p = pen(size)

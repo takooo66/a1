@@ -4,8 +4,8 @@
 // 終わり方は signal.ts で、裏で待っている intent.tsx に伝える
 
 import * as S from "scripting"
-import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveSide, saveTheme, searchStore, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
-import { Art, Cmd, APP_GLYPHS, GLYPHS, appRing, boldArcs, crosses, emblem, geometry, hubRing, iconRing, orbits, outerRing, pickRing, sparkles, spoke, thorns } from "./art"
+import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadShow, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveShow, saveSide, saveTheme, searchStore, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
+import { AIM, Art, Cmd, APP_GLYPHS, GLYPHS, aimMarks, appRing, boldArcs, crosses, debris, emblem, geometry, hatch, hubRing, iconRing, orbits, outerRing, pickRing, rimArcs, signal, sparkles, spoke, thorns, waveRing } from "./art"
 import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { sendEnding } from "./signal"
@@ -21,6 +21,7 @@ const {
 const G: any = globalThis
 const Animation: any = (S as any).Animation ?? G.Animation
 const Path2D: any = (S as any).Path2D ?? G.Path2D
+const Device: any = (S as any).Device ?? G.Device
 const DragGesture: any = (S as any).DragGesture ?? G.DragGesture
 
 // iOS にはアプリからホーム画面へ戻る方法がないので、ショートカットの「ホーム画面に移動」に頼む。
@@ -52,6 +53,9 @@ const PITCH = 70 // なぞり続けるとき、分類を 1 つ進めるのに指
 const FLICK = 150 // 離したときにこれより速ければ（1 秒に進む長さ）、はらったとみなす
 const ONE = 300 // なぞり始めてからこの時間（ミリ秒）までは、1 つより先へ進めない
 const TURN_OVER = 0.3 // ゆっくり離したとき、これだけ（分類いくつ分か）動いていれば次へ進む
+const LOCK = 170 // タップしてから、照準が合って光るまで（ミリ秒）
+const READY = 20 // 部品を置いてから動かし始めるまで
+const LAUNCH = 300 // タップしてから、アプリを開くまで
 const BEAT = 3000 // 星のまたたきと、輪がひとりでに回る間隔（ミリ秒）
 
 // 磨いた金属のようなグラデーション（左上から右下へ）
@@ -115,7 +119,7 @@ function leave() {
   Navigation.dismiss()
 }
 
-async function openApp(app: App, finish: () => void) {
+async function openApp(app: App, finish: () => void): Promise<boolean> {
   let ok: any = false
   await sendEnding("app") // アプリが切り替わる前に、待っている側を終わらせる
   for (const url of urlsOf(app)) {
@@ -131,9 +135,10 @@ async function openApp(app: App, finish: () => void) {
       title: `${app.name} を開けませんでした`,
       message: `アプリが入っていないか、URL（${app.url}）が違います。設定から直せます`,
     })
-    return
+    return false
   }
   finish()
+  return true
 }
 
 // ---- アイコン ----
@@ -213,6 +218,7 @@ const ART = {
   app: appRing(APP),
   orbits: orbits(620),
   spoke: spoke(FAN * 2, WHEEL / 2 + 3, FAN - APP / 2),
+  wave: waveRing(APP),
 }
 const iconRings = new Map<number, Art>()
 function iconRingOf(slots: number): Art {
@@ -373,8 +379,9 @@ function GoldIcon({ app }: { app: App }) {
 }
 
 // app がない席は、閉じたまま置いておく
-function FanApp({ app, angle, out: open, index, onOpen }: {
-  app?: App; angle: number; out: boolean; index: number; onOpen: (app: App) => void
+// grow は起動の演出で選ばれているときの大きさ
+function FanApp({ app, angle, out: open, index, grow, onOpen }: {
+  app?: App; angle: number; out: boolean; index: number; grow: number; onOpen: (app: App, index: number, angle: number) => void
 }) {
   const out = open && !!app
   const delay = out ? index * 0.05 : 0
@@ -398,14 +405,150 @@ function FanApp({ app, angle, out: open, index, onOpen }: {
         animation={spring(0.42, 0.4, out, delay)}
       >
         {app ? (
-          <Button buttonStyle="plain" action={() => onOpen(app)}>
-            <ZStack frame={{ width: APP, height: APP }}>
+          <Button buttonStyle="plain" action={() => onOpen(app, index, angle)}>
+            <ZStack frame={{ width: APP, height: APP }} scaleEffect={grow} animation={spring(0.28, 0.35, grow)}>
               <Disc size={APP - 8} color={C.hub} />
               <GoldIcon app={app} />
               <Lines art={ART.app} color={C.shine} width={1.1} />
             </ZStack>
           </Button>
         ) : null}
+      </ZStack>
+    </ZStack>
+  )
+}
+
+// ---- アプリを開くときの演出 ----
+// 照準がアイコンに合い、中央から信号が走り、折れ線の先に名前が出て、光って開く。
+// 動かすときに足すと急に出てしまうので、部品は見えないまま置いておく
+
+const AIM_ART = aimMarks(170)
+const RIMS = [1, -1].map((way) => ({ way, art: rimArcs(340, way) }))
+const SIGNAL = signal(FAN * 2, HUB / 2 + 5, FAN - AIM, 10)
+const HATCH = hatch(56)
+const DEBRIS = debris(270)
+const LINE_UP = 66 // アイコンの中心から、名前の線までの高さ
+const NAME_MAX = 14
+
+// 細かいブロックが、ぱらぱらと出て消える
+function Debris({ on }: { on: boolean }) {
+  const [step, setStep] = useState(-1)
+  useEffect(() => {
+    if (!on) return setStep(-1)
+    const all = [0, 1, 2, 3].map((i) => setTimeout(() => setStep(i), i * 38))
+    return () => all.forEach(clearTimeout)
+  }, [on])
+  return (
+    <ZStack frame={{ width: 270, height: 270 }}>
+      {DEBRIS.map((art, i) => (
+        <ZStack key={`bit-${i}`} frame={{ width: 270, height: 270 }} opacity={i === step ? 0.95 : i === step - 1 ? 0.35 : 0}>
+          <Lines art={art} color={C.bright} />
+        </ZStack>
+      ))}
+    </ZStack>
+  )
+}
+
+function LaunchShow({ name, angle, side, stage }: { name: string; angle: number; side: Side; stage: number }) {
+  const on = stage > 0, lit = stage > 1
+  const wide = { width: FAN * 2, height: FAN * 2 }
+  const box = { width: APP, height: APP }
+  const spot = polar(angle, FAN)
+  const way = side === "right" ? -1 : 1
+  // delay は、照準が動き始めてからの秒数
+  const show = (delay: number) => ({ opacity: on ? 1 : 0, animation: spring(0.08, 0, on, on ? delay : 0) })
+
+  // 名前の線。画面の端に収まるよう、真ん中のアイコンほど内側から始める
+  const screen = Device?.screen?.width
+  const end = (typeof screen === "number" && screen > 0 ? screen : 390) - EDGE - 14
+  const begin = Math.min(way * spot.x + 48, end - 130)
+  const long = end - begin
+  const left = way > 0 ? begin : -end
+  const y = spot.y - LINE_UP
+  const bend: Cmd[] = useMemo(() => [
+    { t: "M", x: way > 0 ? 0 : 18, y: LINE_UP - AIM }, { t: "L", x: way > 0 ? 18 : 0, y: 0 },
+  ], [way])
+  const chars = [...name]
+  const word = chars.length > NAME_MAX ? [...chars.slice(0, NAME_MAX - 1), "…"] : chars
+  const room = word.reduce((sum, c) => sum + (c.charCodeAt(0) < 256 ? 0.58 : 1), 0)
+  const size = Math.min(19, (long - 6) / Math.max(room, 1))
+  return (
+    <ZStack frame={wide}>
+      <ZStack frame={wide} rotationEffect={angle}>
+        {RIMS.map(({ way: turn, art }) => (
+          <ZStack
+            key={`rim-${turn}`}
+            frame={{ width: 340, height: 340 }}
+            rotationEffect={turn * (on ? 7 : 34)}
+            opacity={on ? 1 : 0}
+            animation={spring(0.2, 0.15, on)}
+          >
+            <Lines art={art} color={C.bright} width={1.6} />
+          </ZStack>
+        ))}
+        {SIGNAL.map((art, i) => (
+          <ZStack key={`signal-${i}`} frame={wide} {...show(0.03 + i * 0.011)}>
+            <Lines art={art} color={C.bright} />
+          </ZStack>
+        ))}
+      </ZStack>
+      <ZStack frame={box} offset={spot}>
+        <ZStack frame={box} scaleEffect={lit ? 1.16 : 0.8} opacity={lit ? 1 : 0} animation={spring(0.22, 0, lit)}>
+          <Disc size={APP + 12} color={ink(0.1)} />
+          <Disc size={APP + 2} color={ink(0.16)} />
+        </ZStack>
+        <ZStack frame={box} scaleEffect={lit ? 2 : 0.9} opacity={on && !lit ? 0.9 : 0} animation={spring(0.45, 0, stage)}>
+          <Lines art={ART.wave} color={C.bright} width={1.3} />
+        </ZStack>
+        <ZStack
+          frame={{ width: AIM_ART.size, height: AIM_ART.size }}
+          scaleEffect={on ? 1 : 1.9}
+          opacity={on ? 1 : 0}
+          animation={spring(0.19, 0.3, on)}
+        >
+          <Lines art={AIM_ART} color={C.bright} width={1.8} />
+        </ZStack>
+        <Debris on={lit} />
+      </ZStack>
+
+      <ZStack frame={{ width: 18, height: LINE_UP - AIM }} offset={{ x: way * (begin - 9), y: y + (LINE_UP - AIM) / 2 }} {...show(0.09)}>
+        <PathShape path={pathOf(bend)} stroke={stroke(C.bright, 1.2)} frame={{ width: 18, height: LINE_UP - AIM }} />
+        <ZStack frame={{ width: 5, height: 5 }} offset={{ x: -way * 9, y: (LINE_UP - AIM) / 2 }}><Disc size={5} color={C.bright} /></ZStack>
+      </ZStack>
+      {/* 線は、枠で切り抜いた中を滑らせて、伸びていくように見せる */}
+      <ZStack frame={{ width: long, height: 8 }} offset={{ x: left + long / 2, y }} clipShape={{ type: "rect", cornerRadius: 0 }}>
+        <ZStack
+          frame={{ width: long, height: 8 }}
+          offset={{ x: on ? 0 : -way * long, y: 0 }}
+          animation={spring(0.16, 0, on, on ? 0.11 : 0)}
+        >
+          <Rectangle fill={C.bright} frame={{ width: long, height: 1.2 }} />
+          <ZStack frame={{ width: 44, height: 3.2 }} offset={{ x: 22 - long / 2, y: 0 }}><Rectangle fill={C.bright} frame={{ width: 44, height: 3.2 }} /></ZStack>
+          <ZStack frame={{ width: 8, height: 8 }} offset={{ x: way * (long / 2 - 4), y: 0 }}><Rectangle fill={C.bright} frame={{ width: 8, height: 8 }} /></ZStack>
+        </ZStack>
+      </ZStack>
+      <HStack spacing={0} frame={{ width: long, height: 24 }} offset={{ x: left + long / 2 + 3, y: y - 15 }}>
+        {word.map((c, i) => (
+          <Text
+            key={`char-${i}`}
+            font={size}
+            fontWeight="light"
+            lineLimit={1}
+            foregroundStyle={C.bright}
+            {...show(0.13 + (i / word.length) * 0.08)}
+          >
+            {c === " " ? "\u00A0" : c}
+          </Text>
+        ))}
+        <Spacer minLength={0} />
+      </HStack>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <ZStack key={`dot-${i}`} frame={{ width: 4, height: 4 }} offset={{ x: left + 6 + i * 7, y: y + 9 }} {...show(0.13 + i * 0.025)}>
+          <Rectangle fill={C.bright} frame={{ width: 4, height: 4 }} />
+        </ZStack>
+      ))}
+      <ZStack frame={{ width: 56, height: 56 }} offset={{ x: left + long - 25, y: y + 10 }} {...show(0.17)}>
+        <Lines art={HATCH} color={C.bright} />
       </ZStack>
     </ZStack>
   )
@@ -745,6 +888,9 @@ function WeatherFan({ side, front, dir, daily: wanted, open, active, onTouch }: 
   )
 }
 
+// index = 選んだアプリの席、angle = その向き / stage = 0 何もしていない、1 照準が合う途中、2 光った
+type Launch = { index: number; name: string; angle: number; stage: number }
+
 // アプリが多い分類は、PAGE 個ずつに分けて出す
 function pagesOf(group?: Group): number {
   if (group?.kind === "weather") return 2 // 時間ごとと曜日ごと
@@ -768,11 +914,12 @@ function NameText({ name, hubFont, width, color }: { name: string; hubFont: HubF
 function Wheel(props: {
   groups: Group[]; side: Side; hubFont: HubFont; open: boolean; slot: number; shown: number; page: number; fan: boolean
   rest: number; dragging: boolean; snap: boolean // なぞっている途中の、slot からの角度のずれ
-  onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App) => void
+  onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App, index: number, angle: number) => void
+  launch: Launch // 起動の演出
   settled: boolean // 動きが止まっている。天気の部品を先に用意してよい
   onTouch: () => boolean // 天気のパネルをタップした。なぞった直後なら false
 }) {
-  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, onSlot, onEdit, onOpen, onTouch } = props
+  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, launch, onSlot, onEdit, onOpen, onTouch } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
@@ -785,6 +932,14 @@ function Wheel(props: {
   const at = page % pages
   const apps = (groups[shown]?.apps ?? []).slice(at * PAGE, (at + 1) * PAGE)
   const spot = polar(front, RING)
+  // どちら側でも上から順に並べる
+  const angleOf = (i: number) => (apps[i] ? front + dir * ((apps.length - 1) / 2 - i) * FAN_STEP : front)
+  const launching = launch.stage > 0
+  // 部品が多いので、ダイヤルが動くたびには作り直さない
+  const launchShow = useMemo(
+    () => <LaunchShow name={launch.name} angle={launch.angle} side={side} stage={launch.stage} />,
+    [launch.name, launch.angle, side, launch.stage],
+  )
   const weather = groups[shown]?.kind === "weather"
   const daily = weather && at === 1
   // ダイヤルが動くたびに作り直さないよう、天気に関わるものが変わったときだけ作る
@@ -805,16 +960,17 @@ function Wheel(props: {
     >
       <Rings turn={turn} />
       {weatherFan}
+      {launchShow}
       {/* 席はいつも PAGE 個。あとから増やすと、増えた分だけ動かずに急に出てしまう */}
       {Array.from({ length: PAGE }, (_, i) => (
         <FanApp
           key={`fan-${i}`}
           app={apps[i]}
           index={i}
-          out={fan}
+          out={fan && (!launching || launch.index === i)}
+          grow={launch.index === i ? [1, 1.05, 1.16][launch.stage] : 1}
           onOpen={onOpen}
-          // どちら側でも上から順に並べる
-          angle={apps[i] ? front + dir * ((apps.length - 1) / 2 - i) * FAN_STEP : front}
+          angle={angleOf(i)}
         />
       ))}
       <ZStack
@@ -892,6 +1048,7 @@ function Editor(props: {
   const at = Math.min(chosen, groups.length - 1) // 分類を消した直後でもはみ出さないように
   const [home, setHome] = useState(loadHomeMode())
   const [staying, setStaying] = useState(loadStay())
+  const [show, setShow] = useState(loadShow())
   const apps = groups[at].apps
   const onApps = (next: App[]) => onGroups(groups.map((g, i) => (i === at ? { ...g, apps: next } : g)))
   const [term, setTerm] = useState("")
@@ -1175,6 +1332,10 @@ function Editor(props: {
             action={() => onTheme(theme === "silver" ? "gold" : "silver")}
           />
           <Button
+            title={`アプリを開くときの演出：${show ? "する" : "しない"}（タップで変更）`}
+            action={() => { saveShow(!show); setShow(!show) }}
+          />
+          <Button
             title={side === "right" ? "出てくる側：右（タップで左に）" : "出てくる側：左（タップで右に）"}
             action={() => onSide(side === "right" ? "left" : "right")}
           />
@@ -1339,6 +1500,8 @@ function Main({ group }: { group?: string }) {
   const [rest, setRest] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [snap, setSnap] = useState(false) // なぞって離したあとは、タップのときよりきびきび動かす
+  const [launch, setLaunch] = useState({ index: 0, name: "", angle: 0, stage: 0 } as Launch)
+  const launching = useRef(false) // 演出の間は、ほかの操作を受け付けない
   const drag = useRef({
     active: false, base: 0, from: 0, pos: 0, near: 0, beganAt: 0, drawnAt: 0, endedAt: 0,
     trail: [] as { at: number; y: number }[],
@@ -1384,9 +1547,14 @@ function Main({ group }: { group?: string }) {
   const stay = useRef(null as Stay | null)
   const now = useRef({ groups, editing })
   now.current = { groups, editing }
+  const endLaunch = () => {
+    launching.current = false
+    setLaunch((l: Launch) => ({ ...l, stage: 0 }))
+  }
   const fold = () => {
     setFan(false)
     setOpen(false)
+    endLaunch()
     drag.current.active = false
     setDragging(false)
     setRest(0)
@@ -1422,8 +1590,30 @@ function Main({ group }: { group?: string }) {
 
   const tick = () => { playHaptic(loadHaptic()) }
 
+  const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
+  const start = async (app: App, index: number, angle: number) => {
+    if (justDragged()) return
+    if (!loadShow()) {
+      openApp(app, finish)
+      return
+    }
+    launching.current = true
+    const at = { index, name: app.name, angle }
+    setLaunch({ ...at, stage: 0 }) // 名前と位置を先に決める。動かすのと同時に変えると、動かずに急に出てしまう
+    await wait(READY)
+    if (!launching.current) return
+    setLaunch({ ...at, stage: 1 })
+    await wait(LOCK - READY)
+    if (!launching.current) return // 途中でほかの画面に移った
+    tick()
+    setLaunch({ ...at, stage: 2 })
+    await wait(LAUNCH - LOCK)
+    if (!launching.current) return
+    if (!(await openApp(app, finish))) endLaunch() // 開けなかったら元に戻す
+  }
+
   // なぞった指を離したときに、下にあったボタンや背景が反応しないようにする
-  const justDragged = () => drag.current.active || Date.now() - drag.current.endedAt < 250
+  const justDragged = () => launching.current || drag.current.active || Date.now() - drag.current.endedAt < 250
 
   const along = (move: any) => (move?.height ?? move?.y ?? 0) * (side === "right" ? 1 : -1)
 
@@ -1458,7 +1648,7 @@ function Main({ group }: { group?: string }) {
     const y = along(d.translation)
     const now = Date.now()
     if (!g.active) {
-      if (!open) return
+      if (!open || launching.current) return
       // 動き出しで跳ねないよう、ここを 0 とする
       Object.assign(g, { active: true, base: slot, pos: slot, near: slot, from: y, beganAt: now, drawnAt: 0, trail: [] })
       setFan(false)
@@ -1588,7 +1778,8 @@ function Main({ group }: { group?: string }) {
           snap={snap}
           settled={settled}
           onSlot={select}
-          onOpen={(app: App) => { if (!justDragged()) openApp(app, finish) }}
+          launch={launch}
+          onOpen={start}
           onTouch={() => {
             if (justDragged()) return false
             tick()
