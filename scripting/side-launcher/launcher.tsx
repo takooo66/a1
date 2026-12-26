@@ -331,6 +331,16 @@ function Background({ backdrop, onTap }: { backdrop: Backdrop; onTap: () => void
 
 // ---- ホイール ----
 
+// 場所 at に、angle だけ傾けて置く。offset と rotationEffect を同じ部品に付けると、
+// iPhone では「ずらしてから、元の場所を中心に回す」ことになり、別の場所へ飛んでしまう
+function placed(key: string, at: { x: number; y: number }, width: number, height: number, angle: number, body: any) {
+  return (
+    <ZStack key={key} frame={{ width, height }} offset={at}>
+      <ZStack frame={{ width, height }} rotationEffect={angle}>{body}</ZStack>
+    </ZStack>
+  )
+}
+
 function Disc({ size, color }: { size: number; color: string }) {
   return <Circle fill={color} frame={{ width: size, height: size }} />
 }
@@ -1104,18 +1114,12 @@ function PlanFan({ side, front, dir, open, active, onTouch }: {
           {percent.map((c, i) => {
             const a = turn(-GAUGE_END - 5 - (side === "left" ? percent.length - 1 - i : i) * 4)
             return (
-              <Text key={`level-${i}`} font={10} foregroundStyle={ink(0.9)} offset={polar(a, GAUGE)} rotationEffect={a - dir * 90 + (side === "left" ? 0 : 180)}>{c}</Text>
+              placed(`level-${i}`, polar(a, GAUGE), 16, 16, a - dir * 90 + (side === "left" ? 0 : 180), <Text font={10} foregroundStyle={ink(0.9)}>{c}</Text>)
             )
           })}
           {hours.filter((h) => h.hour % 2 === 0 && !blocks.some((b) => h.angle > b.a - 3 && h.angle < b.b + 3)
             && Math.abs(h.angle - day.angleOf(now)) > 3).map((h) => (
-            <Text
-              key={`hour-${h.hour}`}
-              font={10}
-              foregroundStyle={ink(0.65)}
-              offset={polar(turn(h.angle), 197)}
-              rotationEffect={side === "left" ? turn(h.angle) : turn(h.angle) - 180}
-            >{String(h.hour)}</Text>
+            placed(`hour-${h.hour}`, polar(turn(h.angle), 197), 24, 16, side === "left" ? turn(h.angle) : turn(h.angle) - 180, <Text font={10} foregroundStyle={ink(0.65)}>{String(h.hour)}</Text>)
           ))}
         </ZStack>
       ) : null}
@@ -1143,9 +1147,7 @@ function PlanFan({ side, front, dir, open, active, onTouch }: {
           {/* 予定の最中は、文字に重ならないように両端だけ出す */}
           <Rectangle fill={C.bright} frame={{ width: during ? 22 : 156, height: 1.4 }} offset={{ x: tip * (during ? 179 : 246), y: 0 }} />
           {during ? <Rectangle fill={C.bright} frame={{ width: 14, height: 1.4 }} offset={{ x: tip * 317, y: 0 }} /> : null}
-          <ZStack frame={{ width: 7, height: 7 }} offset={{ x: tip * 168, y: 0 }} rotationEffect={45}>
-            <Rectangle fill={C.bright} frame={{ width: 7, height: 7 }} />
-          </ZStack>
+          {placed("hand-mark", { x: tip * 168, y: 0 }, 7, 7, 45, <Rectangle fill={C.bright} frame={{ width: 7, height: 7 }} />)}
           <ZStack frame={{ width: 5, height: 5 }} offset={{ x: tip * 324, y: 0 }}><Disc size={5} color={C.bright} /></ZStack>
         </ZStack>
       ) : null}
@@ -1311,16 +1313,16 @@ function CommandPad({ side, list, pad }: { side: Side; list: Command[]; pad: { c
         if ((n === "top" && !reach(-1)) || (n === "bottom" && !reach(1))) return <ZStack key={`node-${n}`} />
         const faint = !hit && ((n === "top" && aim > 0) || (n === "bottom" && aim < 0))
         return (
-          <ZStack
-            key={`node-${n}`}
-            frame={{ width: NODE_SIZE + 3, height: NODE_SIZE + 3 }}
-            offset={at}
-            scaleEffect={up ? 1 : 0.2}
-            opacity={up ? (faint ? 0.4 : 1) : 0}
-            animation={spring(0.2, 0.2, `${up}${hit}${faint}`, up && !hit ? 0.04 * i : 0)}
-          >
-            <Rectangle fill={C.bright} frame={{ width: NODE_SIZE + 2.6, height: NODE_SIZE + 2.6 }} />
-            <Rectangle fill="rgb(2, 3, 6)" frame={{ width: NODE_SIZE, height: NODE_SIZE }} opacity={hit ? 0 : 1} />
+          <ZStack key={`node-${n}`} frame={{ width: NODE_SIZE + 3, height: NODE_SIZE + 3 }} offset={at}>
+            <ZStack
+              frame={{ width: NODE_SIZE + 3, height: NODE_SIZE + 3 }}
+              scaleEffect={up ? 1 : 0.2}
+              opacity={up ? (faint ? 0.4 : 1) : 0}
+              animation={spring(0.2, 0.2, `${up}${hit}${faint}`, up && !hit ? 0.04 * i : 0)}
+            >
+              <Rectangle fill={C.bright} frame={{ width: NODE_SIZE + 2.6, height: NODE_SIZE + 2.6 }} />
+              <Rectangle fill="rgb(2, 3, 6)" frame={{ width: NODE_SIZE, height: NODE_SIZE }} opacity={hit ? 0 : 1} />
+            </ZStack>
           </ZStack>
         )
       })}
@@ -1341,14 +1343,15 @@ function CommandPad({ side, list, pad }: { side: Side; list: Command[]; pad: { c
       </ZStack>
 
       {/* 行き先に届いた印 */}
-      <ZStack
-        frame={{ width: DONE_MARK.size, height: DONE_MARK.size }}
-        offset={{ x: BEND * way, y: end * REACH }}
-        scaleEffect={done ? 1 : 2.2}
-        opacity={done ? 1 : 0}
-        animation={spring(0.2, 0, done)}
-      >
-        <Lines art={DONE_MARK} color={C.bright} width={1.6} />
+      <ZStack frame={{ width: DONE_MARK.size, height: DONE_MARK.size }} offset={{ x: BEND * way, y: end * REACH }}>
+        <ZStack
+          frame={{ width: DONE_MARK.size, height: DONE_MARK.size }}
+          scaleEffect={done ? 1 : 2.2}
+          opacity={done ? 1 : 0}
+          animation={spring(0.2, 0, done)}
+        >
+          <Lines art={DONE_MARK} color={C.bright} width={1.6} />
+        </ZStack>
       </ZStack>
 
       {/* 行き先の名前 */}
@@ -1372,18 +1375,16 @@ function CommandPad({ side, list, pad }: { side: Side; list: Command[]; pad: { c
 
       {/* 縦の大きな文字と、電池の目盛り */}
       <ZStack frame={f} opacity={up ? 1 : 0} animation={show(0.18)}>
-        <ZStack frame={{ width: 220, height: 24 }} offset={{ x: (far - 67) * way - 11, y: 178 }} rotationEffect={-90}>
-          <Line text={done ? "ACCESS GRANTED" : "COMMAND INPUT"} size={16} color={C.bright} width={220} />
-        </ZStack>
-        <ZStack frame={{ width: 220, height: 24 }} offset={{ x: (far - 67) * way + 11, y: 178 }} rotationEffect={-90}>
-          <Line text={code} size={16} color={C.bright} width={220} />
-        </ZStack>
+        {placed("big-text", { x: (far - 67) * way - 11, y: 178 }, 220, 24, -90, <Line text={done ? "ACCESS GRANTED" : "COMMAND INPUT"} size={16} color={C.bright} width={220} />)}
+        {placed("big-code", { x: (far - 67) * way + 11, y: 178 }, 220, 24, -90, <Line text={code} size={16} color={C.bright} width={220} />)}
         <ZStack frame={{ width: gate.cell.size, height: gate.cell.size }} offset={{ x: (far - 20) * way, y: 178 }}>
           <Lines art={gate.cell} color={ink(0.9)} width={1.2} />
           {level === null ? null : (
-            <ZStack frame={{ width: KNOB.size, height: KNOB.size }} offset={{ x: 0, y: CELL * (0.5 - level) }} scaleEffect={0.5}>
-              <PathShape path={pathOf(KNOB.dot)} fill="rgb(2, 3, 6)" frame={{ width: KNOB.size, height: KNOB.size }} />
-              <PathShape path={pathOf(KNOB.line)} stroke={stroke(C.bright, 2.4)} frame={{ width: KNOB.size, height: KNOB.size }} />
+            <ZStack frame={{ width: KNOB.size, height: KNOB.size }} offset={{ x: 0, y: CELL * (0.5 - level) }}>
+              <ZStack frame={{ width: KNOB.size, height: KNOB.size }} scaleEffect={0.5}>
+                <PathShape path={pathOf(KNOB.dot)} fill="rgb(2, 3, 6)" frame={{ width: KNOB.size, height: KNOB.size }} />
+                <PathShape path={pathOf(KNOB.line)} stroke={stroke(C.bright, 2.4)} frame={{ width: KNOB.size, height: KNOB.size }} />
+              </ZStack>
             </ZStack>
           )}
         </ZStack>

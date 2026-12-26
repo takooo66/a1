@@ -111,7 +111,7 @@ export function tempNow(): string {
   const f = savedForecast()
   if (!f) return ""
   const { panels, main } = hourPanels(f)
-  return panels[main].temp
+  return panels[main].temp && `${panels[main].temp}°`
 }
 
 // 時間ごと。過去があれば今を真ん中に、なければ今を最初に置く。main = 初めに光らせるパネル
