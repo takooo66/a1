@@ -8,7 +8,7 @@ import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRE
 import { AIM, Art, Cmd, APP_GLYPHS, GLYPHS, aimMarks, appRing, boldArcs, crosses, debris, emblem, geometry, hatch, hubRing, iconRing, orbits, outerRing, pickRing, rimArcs, signal, sparkles, spoke, thorns, waveRing } from "./art"
 import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
-import { sendEnding } from "./signal"
+import { askOpen, sendEnding } from "./signal"
 import { SKY } from "./sky"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
@@ -120,7 +120,15 @@ function leave() {
   Navigation.dismiss()
 }
 
-async function openApp(app: App, finish: () => void): Promise<boolean> {
+const ask = (app: App) => (app.relay ? askOpen(shortcutName(app) ?? app.name) : undefined)
+
+// asked = 待っているショートカットに頼んだ結果。開けていれば、ここでは開かない
+async function openApp(app: App, finish: () => void, asked = ask(app)): Promise<boolean> {
+  if (asked && (await asked)) {
+    countUse(app)
+    finish()
+    return true
+  }
   let ok: any = false
   await sendEnding("app") // アプリが切り替わる前に、待っている側を終わらせる
   for (const url of urlsOf(app)) {
@@ -1221,8 +1229,24 @@ function Editor(props: {
         if (pick === 0) await G.Safari.openURL("shortcuts://create-shortcut")
       },
     }
+    const relay = {
+      label: app.relay ? "ショートカットの画面を通して開く" : "ショートカットの画面を見せずに開く",
+      run: async () => {
+        if (app.relay) return put({ relay: undefined })
+        const word = shortcut ?? app.name
+        const pick = await G.Dialog.actionSheet({
+          title: `いつもの呼び出しショートカットに、${app.name} を開く「もし」を足します`,
+          message: `① 最後に「もし」を追加\n② 条件を「インテントスクリプト実行」の結果が「${word}」と「次と等しい」にする\n③ 「もし」の中に「アプリを開く」を入れ、${app.name} を選ぶ\n\n足す前や、出してから 24 秒を過ぎたときは、今までどおりショートカットの画面を通して開きます`,
+          actions: [{ label: `「${word}」をコピーして、この方法にする` }],
+        })
+        if (pick !== 0) return
+        try { await G.Pasteboard.setString(word) } catch {}
+        put({ relay: true })
+      },
+    }
     const choices: { label: string; destructive?: boolean; run: () => any }[] = [
       ...(isStorePage(app) ? [viaShortcut] : []),
+      ...(shortcut !== null && app.storeId ? [relay] : []),
       { label: "上へ", run: () => swap(i - 1) },
       { label: "下へ", run: () => swap(i + 1) },
       {
@@ -1662,6 +1686,7 @@ function Main({ group }: { group?: string }) {
       return
     }
     launching.current = true
+    const asked = ask(app) // 返事を待つ間に演出を進める
     const at = { index, name: app.name, angle }
     setLaunch({ ...at, stage: 0 }) // 名前と位置を先に決める。動かすのと同時に変えると、動かずに急に出てしまう
     await wait(READY)
@@ -1673,7 +1698,7 @@ function Main({ group }: { group?: string }) {
     setLaunch({ ...at, stage: 2 })
     await wait(LAUNCH - LOCK)
     if (!launching.current) return
-    if (!(await openApp(app, finish))) endLaunch() // 開けなかったら元に戻す
+    if (!(await openApp(app, finish, asked))) endLaunch() // 開けなかったら元に戻す
   }
 
   // なぞった指を離したときに、下にあったボタンや背景が反応しないようにする

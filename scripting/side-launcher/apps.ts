@@ -12,6 +12,7 @@ export type App = {
   icon?: string // アイコン画像の URL（取得したら保存される）
   symbol?: string // アイコン画像がないときの SF Symbols
   color?: string // 同じく背景の色
+  relay?: boolean // 待っているショートカットに、開くのを頼む（signal.ts の askOpen）
   glyph?: string // 線画の記号（art.ts の GLYPHS の名前）。ショートカットやサイトで使う
 }
 
