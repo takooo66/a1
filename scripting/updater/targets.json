@@ -4,6 +4,6 @@
     { "name": "SideLauncher", "folder": "scripting/side-launcher", "branch": "claude/trusting-keller-d91kvx" },
     { "name": "LiveWallpaper", "folder": "scripting/live-wallpaper" },
     { "name": "GoldWidget", "folder": "scripting/gold-widget" },
-    { "name": "LilGuy", "folder": "scripting/lil-guy" }
+    { "name": "LilGuyLock", "folder": "scripting/lil-guy" }
   ]
 }
