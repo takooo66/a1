@@ -238,22 +238,20 @@ function grow(way: number, line: Cmd[], delay: number, long: number, width: numb
   }
 }
 
-// 先端の小枝。二股に分かれるのを繰り返す。根元に近い枝から順に並べる
-function twigs(from: Spot, angle: number, long: number, depth: number): { line: Cmd[]; dot: Cmd[] } {
-  const line: Cmd[] = [], dot: Cmd[] = []
-  let tips = [{ p: from, a: angle }]
-  for (let d = 0; d < depth; d++) {
-    const len = long * 0.72 ** d
-    const next: typeof tips = []
-    for (const tip of tips) for (const [side, k] of d ? [[-1, 1], [1, 0.8]] : [[0, 1]]) {
-      const a = tip.a + side * (30 - d * 4), q = { x: tip.p.x + Math.cos(rad(a)) * len * k, y: tip.p.y + Math.sin(rad(a)) * len * k }
-      line.push(...seg(tip.p, q))
-      if (d === depth - 1) dot.push(...gem(q, 1.5))
-      next.push({ p: q, a })
-    }
-    tips = next
-  }
-  return { line, dot }
+// 枝の先に付ける飾り（真ん中を 0 とした場所で書く）
+const poly = (...p: [number, number][]): Cmd[] => [...p.map(([x, y], i): Cmd => ({ t: i ? "L" : "M", ...at(x, y) })), { t: "Z" }]
+const cube = (x: number, y: number, r = 2.6): Cmd[] => poly([x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r])
+const drop = (x: number, y: number, m: number): Cmd[] => poly([x, y], [x + 2.4, y + 7 * m], [x, y + 10 * m], [x - 2.4, y + 7 * m])
+const beads = (x: number, y: number, dx: number, dy: number, count: number, r = 1.5): Cmd[] =>
+  Array.from({ length: count }, (_, i) => ring(at(x + dx * i, y + dy * i), r))
+// 輪の外へ向いた針。角度 a の線から横へ side ずらし、r0 で始まり、太い所を通って r1 へ細くなる
+const beside = (a: number, r: number, side: number): [number, number] => {
+  const p = on(0, a, r)
+  return [p.x - Math.sin(rad(a)) * side, p.y + Math.cos(rad(a)) * side]
+}
+const needle = (a: number, side: number, r0: number, r1: number, w: number): Cmd[] => {
+  const fat = r0 + (r1 - r0) * 0.24
+  return poly(beside(a, r0, side), beside(a, fat - 3, side - w), beside(a, fat + 3, side - w), beside(a, r1, side), beside(a, fat + 3, side + w), beside(a, fat - 3, side + w))
 }
 
 // 幹。長押しの間に、真ん中から輪まで伸びる
@@ -261,38 +259,63 @@ export const trunkArt = (way: number): Branch => grow(way, seg(at(46, 0), at(TRA
 
 // marks = 縦の文字の上の三角（左右を裏返す前の位置）
 export function treeArt(way: number, plan: boolean, marks: { main: Spot; dim: Spot }): Branch[] {
-  const top = on(O, UP, TRACK), low = on(O, DOWN, TRACK), bend = at(TRACK, 0), cell = at(CELL_AT.x, CELL_AT.y)
-  const main = at(marks.main.x, marks.main.y - 14), dim = at(marks.dim.x, marks.dim.y - 12)
+  const top = on(O, UP, TRACK), bend = at(TRACK, 0), cell = at(CELL_AT.x, CELL_AT.y)
   const list: Branch[] = []
   const line = (points: Spot[]): Cmd[] => points.map((p, i): Cmd => ({ t: i ? "L" : "M", ...p }))
   const add = (cmds: Cmd[], delay: number, long: number, width: number, alpha: number) => list.push(grow(way, cmds, delay, long, width, alpha))
-  const tuft = (from: Spot, angle: number, long: number, depth: number, delay: number) => {
-    const t = twigs(from, angle, long, depth)
-    list.push(grow(way, t.line, delay, 0.26, 0.8, 0.55, t.dot))
-  }
+  // 回路のように、45 度で折れながら伸びる枝
+  const wire = (points: [number, number][], delay: number, long: number, width: number, alpha: number, end: Cmd[] = []) =>
+    list.push(grow(way, line(points.map(([x, y]) => at(x, y))), delay, long, width, alpha, end))
+  const THICK = 2.4
+
   // 輪に沿って、上下に分かれる
   if (plan) add(curve(O, TRACK, 0, UP), 0, 0.16, 1.4, 0.9)
   add(curve(O, TRACK, 0, DOWN), 0, 0.16, 1.4, 0.9)
   add(curve(O, TRACK, DOWN, 104), 0.16, 0.14, 1.2, 0.7)
+
   // 曲がる所から: 電池へ、三角へ
   const knee = at(166, -37), elbow = at(196, -63)
   add([...seg(bend, knee), ...dashes(knee, elbow, 7, 5), ...dashes(elbow, { x: cell.x - 19, y: cell.y + 23 }, 7, 5)], 0.08, 0.24, 1.1, 1)
-  const fork = { x: O + TRACK + 22, y: O + 40 }
-  add(line([bend, fork, { x: main.x, y: fork.y + (main.x - fork.x) * 0.5 }, main]), 0.08, 0.2, 0.9, 0.6)
-  add(line([fork, { x: dim.x - 16, y: fork.y - 14 }, { x: dim.x, y: fork.y - 10 }, dim]), 0.16, 0.18, 0.8, 0.4)
-  // 予定の関節から
+  const mx = marks.main.x, dx = marks.dim.x, dy = marks.dim.y - 12
+  wire([[TRACK, 0], [167, 22], [167, 40], [mx, 40 + mx - 167], [mx, marks.main.y - 14]], 0.08, 0.2, 1, 0.75)
+  wire([[167, 22], [dx - (dy - 22), 22], [dx, dy]], 0.14, 0.16, 0.8, 0.5)
+  wire([[177, 28], [dx - 26, 28]], 0.2, 0.12, THICK, 0.9, beads(dx - 18, 28, 5, 0, 2, 1.3))
+  wire([[dx - 8, 14], [300, 14], [312, 2], [312, -34]], 0.24, 0.18, 0.9, 0.6, cube(312, -38))
+  wire([[148, -52], [172, -76], [198, -76]], 0.12, 0.14, 1, 0.7, [ring(at(202, -76), 2.2)])
+
+  // 予定の関節から: 上へ伸びる、いちばん大きな木
   if (plan) {
     add(seg(top, cell), 0.18, 0.18, 1.1, 1)
     add(seg(top, at(-38, -135)), 0.18, 0.18, 0.8, 0.5)
-    tuft(on(O, UP - 13, TRACK + 38), -92, 26, 4, 0.3)
-    tuft(at(-38, -145), -98, 17, 3, 0.34)
+    wire([[78, -168], [78, -196], [58, -216], [58, -354]], 0.2, 0.3, 1.5, 1, cube(58, -359))
+    wire([[70, -168], [70, -192], [50, -212], [50, -304]], 0.22, 0.24, 0.8, 0.75, poly([50, -308], [50, -338], [41, -308]))
+    wire([[66, -224], [66, -286]], 0.3, 0.14, THICK, 1, beads(66, -294, 0, -6, 2))
+    wire([[50, -232], [28, -254], [28, -284], [14, -298], [14, -320]], 0.3, 0.2, 1.1, 0.8, beads(14, -326, 0, -6, 2, 2))
+    wire([[42, -232], [20, -254], [20, -278]], 0.32, 0.16, 0.7, 0.5, beads(20, -284, 0, -5, 3, 1.1))
+    wire([[58, -268], [80, -290], [80, -318], [96, -334], [96, -346]], 0.34, 0.18, 1.1, 0.8, beads(96, -353, 0, -7, 2, 2.2))
+    wire([[88, -288], [88, -312], [110, -334]], 0.38, 0.14, 0.7, 0.55, drop(110, -334, -1))
+    wire([[74, -232], [74, -262]], 0.36, 0.1, 0.7, 0.4, [0, 1, 2, 3, 4].flatMap((i) => cube(79, -234 - i * 6, 1.3)))
+    // 左の小さな木
+    wire([[-38, -146], [-38, -188], [-22, -204], [-22, -244]], 0.32, 0.2, 1.1, 0.8, cube(-22, -249, 2.2))
+    wire([[-45, -152], [-45, -184], [-57, -196], [-57, -220]], 0.34, 0.16, 0.7, 0.5, beads(-57, -226, 0, -5, 3, 1.1))
+    wire([[-30, -164], [-30, -182], [-8, -204]], 0.36, 0.12, THICK, 0.9, beads(-3, -209, 4, -4, 2, 1.3))
+    // 名前の線を太い針にし、並んでもう 1 本
+    wire([beside(UP, 200, -22), beside(UP, 392, -22)], 0.24, 0.26, 1, 0.85, [...needle(UP, 0, 194, 246, 4), ...needle(UP, -22, 286, 356, 3.4)])
   }
-  // 天気の関節から
-  add(line([low, at(26, 187), at(-36, 155)]), 0.18, 0.22, 0.8, 0.5)
-  tuft(at(26, 187), 72, 13, 3, 0.34)
-  // 電池の関節から
-  tuft(at(CELL_AT.x + 4, CELL_AT.y - 34), -84, 24, 4, 0.32)
-  tuft(at(CELL_AT.x + 21, CELL_AT.y + 6), 58, 17, 3, 0.34)
+
+  // 天気の関節から: 下の根
+  wire([[72, 126], [26, 172], [-19, 172], [-36, 155]], 0.18, 0.22, 1, 0.75)
+  wire([[26, 172], [26, 187]], 0.3, 0.06, 0.9, 0.75)
+  wire([[46, 166], [36, 176], [36, 196]], 0.3, 0.12, THICK, 0.9, drop(36, 199, 1))
+  wire([[16, 179], [-24, 179], [-42, 197]], 0.34, 0.16, 0.7, 0.5, beads(-46, 201, -4, 4, 2, 1.2))
+  wire([beside(DOWN, 178, -23), beside(DOWN, 270, -23)], 0.24, 0.2, THICK, 0.9, [...needle(DOWN, 0, 173, 187, 2.6), ...needle(DOWN, 0, 187, 217, 3.6), ...cube(...beside(DOWN, 280, -23), 1.6)])
+
+  // 電池の関節から: 右の木
+  wire([[274, -182], [274, -212], [288, -226], [288, -322]], 0.34, 0.24, 1.3, 1, cube(288, -327))
+  wire([[266, -182], [266, -208], [250, -224], [250, -256]], 0.36, 0.18, 0.9, 0.7, [ring(at(250, -261), 2.4)])
+  wire([[280, -232], [280, -288]], 0.42, 0.14, THICK, 1, poly([280, -293], [280, -314], [273, -293]))
+  wire([[288, -248], [304, -264], [304, -298]], 0.42, 0.14, 0.9, 0.7, beads(304, -304, 0, -6, 3, 1.4))
+  wire([[293, -132], [308, -117], [308, -78], [296, -66]], 0.38, 0.16, 0.9, 0.6, [ring(at(293, -63), 2), ...[0, 1, 2, 3].flatMap((i) => cube(314, -110 + i * 6, 1.3))])
   return list
 }
 
