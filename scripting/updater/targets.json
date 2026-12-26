@@ -3,6 +3,7 @@
     { "name": "Update", "folder": "scripting/updater", "branch": "claude/trusting-keller-d91kvx" },
     { "name": "SideLauncher", "folder": "scripting/side-launcher", "branch": "claude/trusting-keller-d91kvx" },
     { "name": "LiveWallpaper", "folder": "scripting/live-wallpaper" },
-    { "name": "GoldWidget", "folder": "scripting/gold-widget" }
+    { "name": "GoldWidget", "folder": "scripting/gold-widget" },
+    { "name": "LilGuyLock", "folder": "scripting/lil-guy" }
   ]
 }
