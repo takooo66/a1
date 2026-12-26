@@ -140,14 +140,13 @@ export const GATE = 720
 const O = GATE / 2
 const at = (x: number, y: number): Spot => ({ x: O + x, y: O + y })
 export function sceneArt(way: number, plan: boolean): { far: Art; mid: Art; near: Art } {
-  const top = on(O, UP, TRACK), low = on(O, DOWN, TRACK), cell = at(CELL_AT.x, CELL_AT.y)
+  const top = on(O, UP, TRACK), cell = at(CELL_AT.x, CELL_AT.y)
   const far: Art = { size: GATE, dot: [], line: [
-    ring(top, 88), ring(at(220, 125), 118), ring(at(-22, 157), 82), ring(cell, 62),
+    ...(plan ? [ring(top, 88)] : []), ring(at(220, 125), 118), ring(at(-22, 157), 82), ring(cell, 62),
     ...seg(at(52, -267), at(256, -267)), ...seg(at(256, -267), at(154, -91)), ...seg(at(154, -91), at(52, -267)),
   ] }
   const mid: Art = { size: GATE, line: [], dot: [] }, near: Art = { size: GATE, line: [], dot: [] }
-  if (plan) mid.line.push(...seg(top, at(-38, -135)))
-  mid.line.push(ring(at(-38, -135), 10), ...seg(low, at(26, 187)), ...seg(at(26, 187), at(-36, 155)))
+  mid.line.push(ring(at(-38, -135), 10))
   mid.line.push(...seg(at(184, -221), at(180, -238)), ...seg(at(184, -221), at(193, -236)), ...seg(at(184, -221), at(201, -225)))
   // 小さな球の印
   for (const [x, y] of [[198, -113], [-36, 85]]) for (const m of [-4, 4]) {
@@ -156,8 +155,6 @@ export function sceneArt(way: number, plan: boolean): { far: Art; mid: Art; near
     if (m > 0) near.line.push(...box(c.x - 18, c.y - 14, 5, 20))
   }
   for (const [x, y] of [[-6, -173], [18, -195], [44, -209], [-26, -155]]) mid.dot.push(ring(at(x, y), 1.3))
-  if (plan) near.line.push(...seg(top, cell))
-  near.line.push(...dashes(at(166, -37), at(196, -63), 7, 5), ...dashes(at(196, -63), { x: cell.x - 19, y: cell.y + 23 }, 7, 5))
   near.line.push(ring(at(166, -37), 3), ring(at(-36, 155), 2.6))
   near.dot.push(...gem(at(-38, -135), 5), ...gem(at(26, 187), 4))
   for (const [x, y, k] of [[-40, -113, 2], [-44, -99, 2], [-46, -85, 2], [40, -66, 1.9], [-14, 96, 1.9]]) near.dot.push(ring(at(x, y), k))
@@ -209,16 +206,93 @@ export function trackArt(m: number, way: number): Piece[] {
   })
 }
 
-// 長押しの間に白くなっていく、ダイヤルの外の輪。奥から上下へ、順に光らせる
-export function chargeArt(way: number): Piece[] {
-  const list: Piece[] = []
-  for (let a = UP; a < 104; a += 10) {
-    const b = Math.min(104, a + 10), size = 44, mid = (a + b) / 2, p = spot(mid, TRACK, 1)
-    const line = curve(0, TRACK, a, b).map((q): Cmd =>
-      q.t === "M" ? { ...q, x: q.x - p.x + size / 2, y: q.y - p.y + size / 2 }
-        : q.t === "A" ? { ...q, cx: q.cx - p.x + size / 2, cy: q.cy - p.y + size / 2 } : q)
-    list.push({ x: p.x * way, y: p.y, at: Math.abs(mid) / 100, art: mirror({ size, line, dot: [] }, way) })
+// ---- 枝 ----
+// 真ん中から幹が伸び、枝分かれしながら広がる。1 本ずつ、根元から先へ順に描く
+
+export type Branch = {
+  x: number; y: number; art: Art // art の線は、根元から先への順に並べる
+  delay: number; long: number // 伸び始めるまでと、伸びきるまで（秒）
+  width: number; alpha: number // alpha 1 = いちばん明るい線
+  leaves: boolean // 先に点がともる
+}
+
+const SLOW = 1.4 // 広がる速さ。大きいほどゆっくり
+
+// 図形の座標（真ん中が O）で描いた線を、ちょうどよい大きさの箱に入れる
+function grow(way: number, line: Cmd[], delay: number, long: number, width: number, alpha: number, dot: Cmd[] = []): Branch {
+  const xs: number[] = [], ys: number[] = []
+  for (const c of [...line, ...dot]) {
+    if (c.t === "M" || c.t === "L") { xs.push(c.x); ys.push(c.y) }
+    else if (c.t === "C") { xs.push(c.cx); ys.push(c.cy) }
+    else if (c.t === "A") for (const k of [0, 0.5, 1]) { xs.push(c.cx + c.r * Math.cos(c.a0 + c.da * k)); ys.push(c.cy + c.r * Math.sin(c.a0 + c.da * k)) }
   }
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+  const size = Math.ceil(Math.max(x1 - x0, y1 - y0)) + 24
+  const dx = size / 2 - (x0 + x1) / 2, dy = size / 2 - (y0 + y1) / 2
+  const move = (cmds: Cmd[]) => cmds.map((c): Cmd =>
+    c.t === "M" || c.t === "L" ? { ...c, x: c.x + dx, y: c.y + dy }
+      : c.t === "C" || c.t === "A" ? { ...c, cx: c.cx + dx, cy: c.cy + dy } : c)
+  return {
+    x: ((x0 + x1) / 2 - O) * way, y: (y0 + y1) / 2 - O, art: mirror({ size, line: move(line), dot: move(dot) }, way),
+    delay: delay * SLOW, long: long * SLOW, width, alpha, leaves: dot.length > 0,
+  }
+}
+
+// 先端の小枝。二股に分かれるのを繰り返す。根元に近い枝から順に並べる
+function twigs(from: Spot, angle: number, long: number, depth: number): { line: Cmd[]; dot: Cmd[] } {
+  const line: Cmd[] = [], dot: Cmd[] = []
+  let tips = [{ p: from, a: angle }]
+  for (let d = 0; d < depth; d++) {
+    const len = long * 0.72 ** d
+    const next: typeof tips = []
+    for (const tip of tips) for (const [side, k] of d ? [[-1, 1], [1, 0.8]] : [[0, 1]]) {
+      const a = tip.a + side * (30 - d * 4), q = { x: tip.p.x + Math.cos(rad(a)) * len * k, y: tip.p.y + Math.sin(rad(a)) * len * k }
+      line.push(...seg(tip.p, q))
+      if (d === depth - 1) dot.push(...gem(q, 1.5))
+      next.push({ p: q, a })
+    }
+    tips = next
+  }
+  return { line, dot }
+}
+
+// 幹。長押しの間に、真ん中から輪まで伸びる
+export const trunkArt = (way: number): Branch => grow(way, seg(at(46, 0), at(TRACK, 0)), 0, 0.26 / SLOW, 2.2, 1)
+
+// marks = 縦の文字の上の三角（左右を裏返す前の位置）
+export function treeArt(way: number, plan: boolean, marks: { main: Spot; dim: Spot }): Branch[] {
+  const top = on(O, UP, TRACK), low = on(O, DOWN, TRACK), bend = at(TRACK, 0), cell = at(CELL_AT.x, CELL_AT.y)
+  const main = at(marks.main.x, marks.main.y - 14), dim = at(marks.dim.x, marks.dim.y - 12)
+  const list: Branch[] = []
+  const line = (points: Spot[]): Cmd[] => points.map((p, i): Cmd => ({ t: i ? "L" : "M", ...p }))
+  const add = (cmds: Cmd[], delay: number, long: number, width: number, alpha: number) => list.push(grow(way, cmds, delay, long, width, alpha))
+  const tuft = (from: Spot, angle: number, long: number, depth: number, delay: number) => {
+    const t = twigs(from, angle, long, depth)
+    list.push(grow(way, t.line, delay, 0.26, 0.8, 0.55, t.dot))
+  }
+  // 輪に沿って、上下に分かれる
+  if (plan) add(curve(O, TRACK, 0, UP), 0, 0.16, 1.4, 0.9)
+  add(curve(O, TRACK, 0, DOWN), 0, 0.16, 1.4, 0.9)
+  add(curve(O, TRACK, DOWN, 104), 0.16, 0.14, 1.2, 0.7)
+  // 曲がる所から: 電池へ、三角へ
+  const knee = at(166, -37), elbow = at(196, -63)
+  add([...seg(bend, knee), ...dashes(knee, elbow, 7, 5), ...dashes(elbow, { x: cell.x - 19, y: cell.y + 23 }, 7, 5)], 0.08, 0.24, 1.1, 1)
+  const fork = { x: O + TRACK + 22, y: O + 40 }
+  add(line([bend, fork, { x: main.x, y: fork.y + (main.x - fork.x) * 0.5 }, main]), 0.08, 0.2, 0.9, 0.6)
+  add(line([fork, { x: dim.x - 16, y: fork.y - 14 }, { x: dim.x, y: fork.y - 10 }, dim]), 0.16, 0.18, 0.8, 0.4)
+  // 予定の関節から
+  if (plan) {
+    add(seg(top, cell), 0.18, 0.18, 1.1, 1)
+    add(seg(top, at(-38, -135)), 0.18, 0.18, 0.8, 0.5)
+    tuft(on(O, UP - 13, TRACK + 38), -92, 26, 4, 0.3)
+    tuft(at(-38, -145), -98, 17, 3, 0.34)
+  }
+  // 天気の関節から
+  add(line([low, at(26, 187), at(-36, 155)]), 0.18, 0.22, 0.8, 0.5)
+  tuft(at(26, 187), 72, 13, 3, 0.34)
+  // 電池の関節から
+  tuft(at(CELL_AT.x + 4, CELL_AT.y - 34), -84, 24, 4, 0.32)
+  tuft(at(CELL_AT.x + 21, CELL_AT.y + 6), 58, 17, 3, 0.34)
   return list
 }
 
