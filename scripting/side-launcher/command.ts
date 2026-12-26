@@ -1,4 +1,4 @@
-// 真ん中を長押しして、溝に沿って奥へ引き、上か下へ曲げるコマンド。点の場所と、順番の判定（計算だけ）
+// 真ん中を長押しして、奥へ引き、ダイヤルの輪に沿って上か下へ曲げるコマンド。点の場所と、順番の判定（計算だけ）
 
 import type { Art, Cmd } from "./art"
 
@@ -6,22 +6,22 @@ export type Spot = { x: number; y: number }
 export type NodeName = "hub" | "bend" | "top" | "bottom"
 export type Command = { id: "plan" | "weather"; name: string; path: NodeName[] }
 
-export const BEND = 166 // 真ん中から、曲がる所まで
-export const REACH = 180 // 曲がる所から、行き先まで
+export const TRACK = 145 // 指でなぞる輪の半径。ダイヤルの外の輪と同じ
+export const UP = -56 // 輪の上での、行き先の角度（奥が 0 度）
+export const DOWN = 60
 export const HOLD = 380 // 長押しとみなすまで（ミリ秒）
 export const CHARGE = 110 // 長押しの途中の印を出し始めるまで
 export const LINGER = 4000 // 長押しだけで指を離したとき、なぞるのを待つ時間
 const HIT = 40 // 指がここまで近づいたら、点を通ったとみなす
 
-// ホイールの中心から見た位置（左から出しているとき。右のときは左右が逆）
-const NODES: Record<NodeName, Spot> = {
-  hub: { x: 0, y: 0 },
-  bend: { x: BEND, y: 0 },
-  top: { x: BEND, y: -REACH },
-  bottom: { x: BEND, y: REACH },
+// 角度 a・半径 r の場所。way = 画面の内側の向き（左から出しているとき 1、右のとき -1。左右が逆になる）
+export function spot(a: number, r: number, way: number): Spot {
+  const t = (a * Math.PI) / 180
+  return { x: r * Math.cos(t) * way, y: r * Math.sin(t) }
 }
-export const NODE_NAMES = Object.keys(NODES) as NodeName[]
-export const nodeAt = (name: NodeName, way: number): Spot => ({ x: NODES[name].x * way, y: NODES[name].y })
+
+const ANGLES: Record<NodeName, number> = { hub: 0, bend: 0, top: UP, bottom: DOWN }
+export const nodeAt = (name: NodeName, way: number): Spot => spot(ANGLES[name], name === "hub" ? 0 : TRACK, way)
 
 export const COMMANDS: Command[] = [
   { id: "plan", name: "予定", path: ["hub", "bend", "top"] },
@@ -56,88 +56,185 @@ export function trace(list: Command[], hits: NodeName[], from: Spot, to: Spot, w
 export const finished = (list: Command[], hits: NodeName[]) =>
   list.find((c) => c.path.length === hits.length && c.path.every((name, i) => name === hits[i]))
 
-// ---- 図形（ホイールの中心が真ん中。way = 画面の内側の向き。左から出しているとき 1、右のとき -1） ----
+// ---- 図形 ----
+// どれも左から出しているときの向きで組み立て、右のときは mirror で裏返す
 
-export const GATE = 720 // 図形を描く範囲
-const O = GATE / 2
-const seg = (x1: number, y1: number, x2: number, y2: number): Cmd[] => [{ t: "M", x: x1, y: y1 }, { t: "L", x: x2, y: y2 }]
+const rad = (a: number) => (a * Math.PI) / 180
+const on = (c: number, a: number, r: number): Spot => ({ x: c + r * Math.cos(rad(a)), y: c + r * Math.sin(rad(a)) })
+const seg = (a: Spot, b: Spot): Cmd[] => [{ t: "M", ...a }, { t: "L", ...b }]
+const ring = (c: Spot, r: number): Cmd => ({ t: "C", cx: c.x, cy: c.y, r })
+const curve = (c: number, r: number, a: number, b: number): Cmd[] => [
+  { t: "M", ...on(c, a, r) }, { t: "A", cx: c, cy: c, r, a0: rad(a), da: rad(b - a) },
+]
+// 輪の一部の、太さのある板
+const plate = (c: number, r0: number, r1: number, a: number, b: number): Cmd[] => [
+  { t: "M", ...on(c, a, r0) }, { t: "L", ...on(c, a, r1) }, { t: "A", cx: c, cy: c, r: r1, a0: rad(a), da: rad(b - a) },
+  { t: "L", ...on(c, b, r0) }, { t: "A", cx: c, cy: c, r: r0, a0: rad(b), da: rad(a - b) }, { t: "Z" },
+]
+const gem = (p: Spot, r: number): Cmd[] => [
+  { t: "M", x: p.x, y: p.y - r }, { t: "L", x: p.x + r, y: p.y }, { t: "L", x: p.x, y: p.y + r }, { t: "L", x: p.x - r, y: p.y }, { t: "Z" },
+]
+const star = (c: number, r: number, k: number): Cmd[] => [
+  ...Array.from({ length: 8 }, (_, i): Cmd => ({ t: i ? "L" : "M", ...on(c, -90 + i * 45, i % 2 ? r * k : r) })), { t: "Z" },
+]
 const box = (x: number, y: number, w: number, h: number): Cmd[] => [
   { t: "M", x, y }, { t: "L", x: x + w, y }, { t: "L", x: x + w, y: y + h }, { t: "L", x, y: y + h }, { t: "Z" },
 ]
-
-// 溝の目盛り。faint = 薄い線、strong = 5 つごとの長い線
-export function tickArt(way: number): { faint: Art; strong: Art } {
-  const faint: Art = { size: GATE, line: [], dot: [] }, strong: Art = { size: GATE, line: [], dot: [] }
-  const x = O + BEND * way
-  for (let k = -15; k <= 15; k++) {
-    if (!k) continue
-    const y = O + (k * REACH) / 15
-    ;(k % 5 ? faint : strong).line.push(...seg(x + 4 * way, y, x + (k % 5 ? 11 : 17) * way, y))
-  }
-  for (let k = 2; k < 13; k++) faint.line.push(...seg(O + ((BEND * k) / 14) * way, O + 4, O + ((BEND * k) / 14) * way, O + 8))
-  // 曲がる所を示す、かどの印
-  for (const m of [-1, 1]) {
-    const cx = O + (BEND - 58) * way, cy = O + m * 124
-    faint.line.push(...seg(cx + 16 * way, cy, cx, cy), ...seg(cx, cy, cx, cy - m * 16))
-  }
-  return { faint, strong }
+function dashes(a: Spot, b: Spot, on: number, off: number): Cmd[] {
+  const long = Math.hypot(b.x - a.x, b.y - a.y), out: Cmd[] = []
+  const at = (d: number) => ({ x: a.x + ((b.x - a.x) * d) / long, y: a.y + ((b.y - a.y) * d) / long })
+  for (let d = 0; d < long; d += on + off) out.push(...seg(at(d), at(Math.min(long, d + on))))
+  return out
 }
 
-// 散らばった点と、欠けた四角
-export function dustArt(way: number): { near: Art; far: Art } {
-  const near: Art = { size: GATE, line: [], dot: [] }, far: Art = { size: GATE, line: [], dot: [] }
-  const put = (art: Art, x: number, y: number, r: number) => art.dot.push({ t: "C", cx: O + x * way, cy: O + y, r })
-  for (const [x, y, r] of [[76, -71, 1.8], [222, -51, 1.8], [30, 92, 1.3]]) put(near, x, y, r)
-  for (const [x, y, r] of [[120, -31, 1], [46, -35, 1], [240, -71, 1], [84, 63, 1], [204, 76, 1.1], [58, -140, 1]]) put(far, x, y, r)
-  for (const [x, y, k] of [[104, -50, 1.2], [56, 50, 0.7]]) {
-    const at = (a: number, b: number, w: number, h: number) =>
-      near.dot.push(...box(O + x * way + (way < 0 ? -(a + w) : a) * k, O + y + b * k, w * k, h * k))
-    at(0, 0, 9, 3)
-    at(3, 3, 2, 3)
-    at(7, 3, 2, 3)
-    at(0, 6, 9, 3)
-  }
-  return { near, far }
-}
+const flip = (cmds: Cmd[], size: number): Cmd[] => cmds.map((c): Cmd =>
+  c.t === "M" || c.t === "L" ? { ...c, x: size - c.x }
+    : c.t === "C" ? { ...c, cx: size - c.cx }
+      : c.t === "A" ? { ...c, cx: size - c.cx, a0: Math.PI - c.a0, da: -c.da } : c)
+const mirror = (art: Art, way: number): Art =>
+  way > 0 ? art : { size: art.size, line: flip(art.line, art.size), dot: flip(art.dot, art.size) }
 
-// 行き先の名前へ伸びる線。点のそばから斜めに出て、横に折れる
-export const LEAD = 40
-export function leadArt(name: "top" | "bottom", way: number): Art {
-  const m = name === "top" ? -1 : 1, d = name === "top" ? way : -way
-  const x = O + BEND * way, y = O + REACH * m
+// 関節。plates = 銀の板、fine = 細い線と点、back = 後ろを隠す丸の大きさ
+export type Joint = { size: number; back: number; plates: Cmd[]; fine: Art }
+function joint(way: number, size: number, back: number, plates: Cmd[], line: Cmd[], dot: Cmd[]): Joint {
+  return { size, back, plates: way > 0 ? plates : flip(plates, size), fine: mirror({ size, line, dot }, way) }
+}
+const QUARTERS = [0, 90, 180, 270]
+
+export function joints(way: number): { hub: Joint; bend: Joint; plan: Joint; weather: Joint; cell: Joint } {
+  const h = 45, b = 24, p = 50, w = 26, s = 36
+  const four = (c: number, r0: number, r1: number, from: number, long: number) =>
+    QUARTERS.flatMap((a) => plate(c, r0, r1, a + from, a + from + long))
   return {
-    size: GATE, dot: [],
-    line: [
-      { t: "M", x: x + 9 * d, y: y + 9 * m }, { t: "L", x: x + LEAD * d, y: y + LEAD * m }, { t: "L", x: x + (LEAD + 78) * d, y: y + LEAD * m },
-    ],
+    hub: joint(way, h * 2, 66,
+      [...plate(h, 25, 30, -58, -12), ...plate(h, 25, 30, 12, 58), ...plate(h, 25, 30, 122, 168), ...plate(h, 25, 30, 192, 238)],
+      [ring({ x: h, y: h }, 21), ring({ x: h, y: h }, 34), ...[70, 80, 90, 100, 110, 250, 260, 270, 280, 290].flatMap((a) => seg(on(h, a, 25), on(h, a, 30)))],
+      QUARTERS.flatMap((a) => gem(on(h, a, 34), 2.4))),
+    bend: joint(way, b * 2, 40, four(b, 12, 15.5, 22, 46), [ring({ x: b, y: b }, 18)],
+      [...star(b, 11, 0.13), ...QUARTERS.flatMap((a) => gem(on(b, a, 18), 1.9))]),
+    plan: joint(way, p * 2, 70, [...four(p, 22, 26, 10, 70), ...plate(p, 39, 44, 182, 266)],
+      [...[188, 196, 204].flatMap((a) => seg(on(p, a, 35), on(p, a, 39))),
+        ...Array.from({ length: 36 }, (_, i) => i * 10).filter((a) => a < 180 || a > 268).flatMap((a) => curve(p, 41.5, a, a + 3))], []),
+    weather: joint(way, w * 2, 46, [...plate(w, 16, 18.5, -60, 60), ...plate(w, 16, 18.5, 120, 240)], [ring({ x: w, y: w }, 21)],
+      QUARTERS.flatMap((a) => gem(on(w, a, 21), 1.9))),
+    // 電池。輪の板の長さは残りに合わせて別に描く
+    cell: joint(way, s * 2, 42, plate(s, 27, 30, -78, -28),
+      [ring({ x: s, y: s }, 19), ring({ x: s, y: s }, 14.2), ...[-72, -61, -50, -39].flatMap((a) => seg(on(s, a, 19), on(s, a, 27)))],
+      [...star(s, 6.5, 0.2), ...gem(on(s, -142, 19), 3)]),
   }
 }
+export const CELL_AT: Spot = { x: 270, y: -143 } // 電池の関節の場所
+export function cellPlate(level: number, way: number): Art {
+  const size = 40, plates = plate(size / 2, 12.5, 16, -90, -90 + Math.max(0.02, Math.min(0.999, level)) * 360)
+  return mirror({ size, line: [], dot: plates }, way)
+}
 
-// つまみ。溝に沿って動く
+// つまみ。輪と四つ星
 export function knobArt(): Art {
-  const size = 60, c = size / 2, r = 9, h = 10
-  const shape: Cmd[] = [
-    { t: "M", x: c - r, y: c - h }, { t: "A", cx: c, cy: c - h, r, a0: Math.PI, da: Math.PI },
-    { t: "L", x: c + r, y: c + h }, { t: "A", cx: c, cy: c + h, r, a0: 0, da: Math.PI }, { t: "Z" },
-  ]
-  return { size, line: shape, dot: shape }
+  const size = 44, c = size / 2
+  return { size, line: [ring({ x: c, y: c }, 12)], dot: star(c, 9, 0.3) }
 }
 
-// 四隅のかぎ。長押しの間と、行き先に届いたときに、外から寄ってくる
-export function cornerArt(half: number, arm: number): Art {
-  const size = half * 2 + 20, c = size / 2
-  const art: Art = { size, line: [], dot: [] }
-  for (const x of [-1, 1]) for (const y of [-1, 1]) {
-    art.line.push(...seg(c + x * (half - arm), c + y * half, c + x * half, c + y * half), ...seg(c + x * half, c + y * half, c + x * half, c + y * (half - arm)))
+// 後ろに重ねる図形。far = ごく薄い大きな形、mid = 細い線、near = 目立たせる点と線
+export const GATE = 720
+const O = GATE / 2
+const at = (x: number, y: number): Spot => ({ x: O + x, y: O + y })
+export function sceneArt(way: number, plan: boolean): { far: Art; mid: Art; near: Art } {
+  const top = on(O, UP, TRACK), low = on(O, DOWN, TRACK), cell = at(CELL_AT.x, CELL_AT.y)
+  const far: Art = { size: GATE, dot: [], line: [
+    ring(top, 88), ring(at(220, 125), 118), ring(at(-22, 157), 82), ring(cell, 62),
+    ...seg(at(52, -267), at(256, -267)), ...seg(at(256, -267), at(154, -91)), ...seg(at(154, -91), at(52, -267)),
+  ] }
+  const mid: Art = { size: GATE, line: [], dot: [] }, near: Art = { size: GATE, line: [], dot: [] }
+  if (plan) mid.line.push(...seg(top, at(-38, -135)))
+  mid.line.push(ring(at(-38, -135), 10), ...seg(low, at(26, 187)), ...seg(at(26, 187), at(-36, 155)))
+  mid.line.push(...seg(at(184, -221), at(180, -238)), ...seg(at(184, -221), at(193, -236)), ...seg(at(184, -221), at(201, -225)))
+  // 小さな球の印
+  for (const [x, y] of [[198, -113], [-36, 85]]) for (const m of [-4, 4]) {
+    const c = at(x + 4, y + m)
+    mid.line.push(ring(c, 5), ...seg({ x: c.x - 5, y: c.y }, { x: c.x + 5, y: c.y }), ...seg({ x: c.x, y: c.y - 5 }, { x: c.x, y: c.y + 5 }))
+    if (m > 0) near.line.push(...box(c.x - 18, c.y - 14, 5, 20))
   }
-  return art
+  for (const [x, y] of [[-6, -173], [18, -195], [44, -209], [-26, -155]]) mid.dot.push(ring(at(x, y), 1.3))
+  if (plan) near.line.push(...seg(top, cell))
+  near.line.push(...dashes(at(166, -37), at(196, -63), 7, 5), ...dashes(at(196, -63), { x: cell.x - 19, y: cell.y + 23 }, 7, 5))
+  near.line.push(ring(at(166, -37), 3), ring(at(-36, 155), 2.6))
+  near.dot.push(...gem(at(-38, -135), 5), ...gem(at(26, 187), 4))
+  for (const [x, y, k] of [[-40, -113, 2], [-44, -99, 2], [-46, -85, 2], [40, -66, 1.9], [-14, 96, 1.9]]) near.dot.push(ring(at(x, y), k))
+  for (const [x, y, k] of [[96, -40, 1.1], [-34, 30, 0.7]]) {
+    const c = at(x - 5 * k, y - 5 * k)
+    near.dot.push(...box(c.x + 5 * k, c.y, 5 * k, 5 * k), ...box(c.x, c.y + 5 * k, 10 * k, 5 * k), ...box(c.x + 1.2 * k, c.y + 1.2 * k, 1.6 * k, 1.6 * k), ...box(c.x + 3 * k, c.y + 3 * k, 1.5 * k, 1.5 * k))
+    near.line.push(...seg(c, { x: c.x + 5 * k, y: c.y }), ...seg(c, { x: c.x, y: c.y + 5 * k }))
+  }
+  return { far: mirror(far, way), mid: mirror(mid, way), near: mirror(near, way) }
 }
 
-// 電池の目盛り。長さは 200
+// 真ん中から奥へ伸びる腕。骨組みと、なぞると白くなる部品（at = そこまで引いたら白くなる場所）
+export const ARM = { from: 48, to: 124 }
+export type Piece = { x: number; y: number; at: number; art: Art }
+export function armArt(way: number): { frame: Art; pieces: Piece[] } {
+  const size = 60, c = size / 2, h = 4.5
+  const tag = (x0: number): Cmd[] => [
+    { t: "M", x: x0, y: c - h }, { t: "L", x: x0 + 35, y: c - h }, { t: "L", x: x0 + 37, y: c - h + 2 }, { t: "L", x: x0 + 37, y: c + h - 2 },
+    { t: "L", x: x0 + 35, y: c + h }, { t: "L", x: x0, y: c + h }, { t: "Z" },
+  ]
+  const rib = (x0: number): Cmd[] => [{ t: "M", x: x0, y: c - h }, { t: "L", x: x0 + 2, y: c }, { t: "L", x: x0, y: c + h }]
+  const tail = (x0: number): Cmd[] => [
+    { t: "M", x: x0, y: c - h }, { t: "L", x: x0 + 20, y: c - h }, { t: "L", x: x0 + 20, y: c + h }, { t: "L", x: x0, y: c + h }, { t: "L", x: x0 + 3, y: c }, { t: "Z" },
+  ]
+  const make = (mid: number, art: Art): Piece => ({ x: mid * way, y: 0, at: mid, art: mirror(art, way) })
+  const start = ARM.from
+  const pieces = [
+    make(start + 18.5, { size, line: [], dot: tag(c - 18.5) }),
+    ...[0, 1, 2, 3].map((k) => make(start + 42 + k * 3.6, { size, line: rib(c - 1), dot: [] })),
+    make(start + 66, { size, line: [], dot: tail(c - 10) }),
+  ]
+  const shift = (cmds: Cmd[], dx: number): Cmd[] => cmds.map((q): Cmd => (q.t === "M" || q.t === "L" ? { ...q, x: q.x + dx } : q))
+  const wide = 200, k = wide / 2 - (start + ARM.to) / 2
+  const frame: Cmd[] = [tag(0), rib(41), rib(44.6), rib(48.2), rib(51.8), tail(56)].flatMap((q) => shift(q, start + k))
+    .map((q): Cmd => (q.t === "M" || q.t === "L" ? { ...q, y: q.y - c + wide / 2 } : q))
+  return { frame: mirror({ size: wide, line: frame, dot: [] }, way), pieces }
+}
+
+// 輪に沿った板。m = -1 は上（予定）、1 は下（天気）。at = そこまで曲げたら白くなる角度
+export function trackArt(m: number, way: number): Piece[] {
+  const from = 10, to = m < 0 ? 37 : 46, n = 5, step = (to - from) / n, size = 40
+  return Array.from({ length: n }, (_, i) => {
+    const a = from + step * i, b = a + step * 0.84, mid = (a + b) / 2
+    const p = spot(mid * m, TRACK, 1)
+    const shape = plate(0, TRACK - 3.4, TRACK + 3.4, a * m, b * m).map((q): Cmd =>
+      q.t === "M" || q.t === "L" ? { ...q, x: q.x - p.x + size / 2, y: q.y - p.y + size / 2 }
+        : q.t === "A" ? { ...q, cx: q.cx - p.x + size / 2, cy: q.cy - p.y + size / 2 } : q)
+    return { x: p.x * way, y: p.y, at: mid, art: mirror({ size, line: [], dot: shape }, way) }
+  })
+}
+
+// 長押しの間に白くなっていく、ダイヤルの外の輪。奥から上下へ、順に光らせる
+export function chargeArt(way: number): Piece[] {
+  const list: Piece[] = []
+  for (let a = UP; a < 104; a += 10) {
+    const b = Math.min(104, a + 10), size = 44, mid = (a + b) / 2, p = spot(mid, TRACK, 1)
+    const line = curve(0, TRACK, a, b).map((q): Cmd =>
+      q.t === "M" ? { ...q, x: q.x - p.x + size / 2, y: q.y - p.y + size / 2 }
+        : q.t === "A" ? { ...q, cx: q.cx - p.x + size / 2, cy: q.cy - p.y + size / 2 } : q)
+    list.push({ x: p.x * way, y: p.y, at: Math.abs(mid) / 100, art: mirror({ size, line, dot: [] }, way) })
+  }
+  return list
+}
+
+// 縦の文字の上に置く三角
+export function markArt(r: number): Art {
+  const size = 56, c = size / 2
+  return { size, dot: [], line: [
+    { t: "M", x: c - r, y: c - r * 0.58 }, { t: "L", x: c + r, y: c - r * 0.58 }, { t: "L", x: c, y: c + r * 1.15 }, { t: "Z" },
+  ] }
+}
+
+// 目盛り。長さは 200
 export const CELL = 200
-export function cellArt(way: number): Art {
+export function gaugeLine(way: number): Art {
   const size = CELL + 20, c = size / 2, top = c - CELL / 2
-  const art: Art = { size, line: seg(c, top, c, top + CELL), dot: [] }
-  for (const k of [0, 0.25, 0.5, 0.75, 1]) art.line.push(...seg(c, top + CELL * k, c - 6 * way, top + CELL * k))
-  return art
+  const art: Art = { size, line: seg({ x: c, y: top }, { x: c, y: top + CELL }), dot: [ring({ x: c - 6, y: top + 4 }, 1.8)] }
+  for (const k of [0, 0.17, 0.4, 0.66, 0.86, 1]) art.line.push(...seg({ x: c, y: top + CELL * k }, { x: c - 6, y: top + CELL * k }))
+  return mirror(art, way)
 }

@@ -6,7 +6,7 @@
 import * as S from "scripting"
 import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadShow, loadSide, loadTheme, saveFont, playHaptic, presetURL, saveGroups, saveHaptic, saveHomeMode, saveShow, saveSide, saveTheme, searchStore, isStorePage, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { AIM, Art, Cmd, APP_GLYPHS, GLYPHS, aimMarks, appRing, boldArcs, crosses, debris, emblem, geometry, hatch, hubRing, iconRing, orbits, outerRing, pickRing, rimArcs, signal, sparkles, spoke, thorns, waveRing } from "./art"
-import { BEND, CELL, CHARGE, COMMANDS, Command, GATE, HOLD, LEAD, LINGER, NODE_NAMES, NodeName, REACH, Spot, cellArt, cornerArt, dustArt, finished, knobArt, leadArt, nodeAt, tickArt, trace } from "./command"
+import { ARM, CELL_AT, CHARGE, COMMANDS, Command, DOWN, GATE, HOLD, Joint, LINGER, NodeName, Piece, Spot, TRACK, UP, armArt, cellPlate, chargeArt, finished, gaugeLine, joints, knobArt, markArt, sceneArt, spot, trace, trackArt } from "./command"
 import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { askOpen, lastAsk, sendEnding } from "./signal"
@@ -1162,20 +1162,31 @@ function PlanFan({ side, front, dir, open, active, onTouch }: {
 }
 
 // ---- コマンド ----
-// 真ん中を長押しすると溝が出て、奥へ引いて上か下へ曲げると、どの分類からでも予定や天気が開く
+// 真ん中を長押しすると、ダイヤルの外の輪が指でなぞる道に変わる。
+// 奥へ引き、輪に沿って上か下へ曲げると、どの分類からでも予定や天気が開く
 
 const GATES = [1, -1].map((way) => ({
-  ticks: tickArt(way), dust: dustArt(way), top: leadArt("top", way), bottom: leadArt("bottom", way), cell: cellArt(way),
+  joints: joints(way), arm: armArt(way), up: trackArt(-1, way), down: trackArt(1, way), charge: chargeArt(way), gauge: gaugeLine(way),
 }))
 const KNOB = knobArt()
-const HOLD_MARK = cornerArt(HUB / 2 + 2, 16)
-const DONE_MARK = cornerArt(20, 9)
+const MARK = markArt(20)
+const MARK_DIM = markArt(18)
+const LAP = markRing(26)
 const MONO = "Menlo"
-const NODE_SIZE = 15
+const DARK = "rgb(5, 7, 12)"
+const QUIET_TURN = 40 // コマンドの間に、ダイヤルの飾りが回る角度
 
 // 指の動きは速いので、ここだけを描き直す。Main からは pad.current を通して伝える
-type PadState = { stage: number; hits: NodeName[]; tip: Spot | null; name: string } // stage: 0 なし / 1 ためている / 2 なぞる / 3 完成
-const PAD_OFF: PadState = { stage: 0, hits: ["hub"], tip: null, name: "" }
+type PadState = {
+  stage: number // 0 なし / 1 ためている / 2 なぞる / 3 完成 / 4 広がりながら消える
+  hits: NodeName[]; tip: Spot | null
+  fly: number // 「今日」の記号が、ダイヤルのどの角度にあるか
+}
+const PAD_OFF = { stage: 0, hits: ["hub"] as NodeName[], tip: null as Spot | null }
+
+function markRing(r: number): Art {
+  return { size: r * 2 + 6, line: [{ t: "C", cx: r + 3, cy: r + 3, r }], dot: [] }
+}
 
 // 幅を決めて、左か右に寄せた 1 行の文字
 function Line({ text, size, color, width, right = false, bold = false }: {
@@ -1198,217 +1209,367 @@ function Bar({ x, y, w, h, color }: { x: number; y: number; w: number; h: number
   )
 }
 
+// 銀の板
+function Plates({ cmds, size }: { cmds: Cmd[]; size: number }) {
+  return <PathShape path={pathOf(cmds)} fill={C.shine} frame={{ width: size, height: size }} />
+}
+
+// 関節。出るときに回りながら大きくなり、spin で回る
+function JointView({ joint, at, up, spin, delay, dim = 1 }: { joint: Joint; at: Spot; up: boolean; spin: number; delay: number; dim?: number }) {
+  const f = { width: joint.size, height: joint.size }
+  return (
+    <ZStack frame={f} offset={at}>
+      <ZStack
+        frame={f}
+        rotationEffect={up ? spin : spin - 140}
+        scaleEffect={up ? 1 : 0.2}
+        opacity={up ? dim : 0}
+        animation={spring(up ? 0.42 : 0.24, up ? 0.18 : 0, `${up}${spin}${dim}`, up && !spin && dim === 1 ? delay : 0)}
+      >
+        <Disc size={joint.back} color={DARK} />
+        <Lines art={joint.fine} color={C.bright} width={1} />
+        <Plates cmds={joint.plates} size={joint.size} />
+      </ZStack>
+    </ZStack>
+  )
+}
+
 const pad2 = (n: number) => String(n).padStart(2, "0")
 
-// 次の予定。short = 行き先の名前に添える短い残り時間
-function nextPlan(plans: Plan[] | null, now: number): { label: string; title: string; left: string; short: string } | null {
+// 次の予定。short = 短い残り時間、near = 近づき具合（0〜1）
+type Next = { label: string; title: string; left: string; short: string; rest: string; near: number }
+function nextPlan(plans: Plan[] | null, now: number): Next | null {
   if (!plans) return null
   const day = dayPlan(plans, now)
   const b = day.blocks[mainBlock(day.blocks, now)]
   if (!b) {
     const t = day.tomorrow
-    return t ? { label: "TOMORROW", title: t.title, left: clock(t.start), short: "" } : { label: "TODAY", title: "予定なし", left: "", short: "" }
+    return t
+      ? { label: "TOMORROW", title: t.title, left: clock(t.start), short: "", rest: clock(t.start), near: 0 }
+      : { label: "TODAY", title: "予定なし", left: "", short: "", rest: "", near: 0 }
   }
   const during = b.from <= now
   const m = Math.max(0, Math.ceil(((during ? b.to : b.from) - now) / 60000))
+  const rest = m < 60 ? `${m}M` : `${Math.floor(m / 60)}H${pad2(m % 60)}`
   return {
     label: during ? "NOW" : "NEXT PLAN",
+    rest,
     title: b.plan.title,
     left: `${pad2(Math.floor(m / 60))}:${pad2(m % 60)} ${during ? "のこり" : "後"}`,
-    short: during ? "NOW" : m < 60 ? `${m}M` : `${Math.floor(m / 60)}H${pad2(m % 60)}`,
+    short: during ? "NOW" : rest,
+    near: during ? (now - b.from) / Math.max(1, b.to - b.from) : Math.max(0, 1 - m / 720), // 12 時間前から伸び始める
   }
 }
 
-function CommandPad({ side, list, pad }: { side: Side; list: Command[]; pad: { current: (next: Partial<PadState>) => void } }) {
-  const [state, setState] = useState(PAD_OFF)
-  const kept = useRef(PAD_OFF as PadState)
+// 秒まで進む時計。ここだけを 1 秒ごとに描き直す
+function Seconds({ on, right }: { on: boolean; right: boolean }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    if (!on) return
+    const t = setTimeout(() => setNow(Date.now()), 1000 - (Date.now() % 1000))
+    return () => clearTimeout(t)
+  }, [on, now])
+  useEffect(() => { if (on) setNow(Date.now()) }, [on])
+  const s = new Date(now)
+  return <Line text={`${s.getHours()}:${pad2(s.getMinutes())}:${pad2(s.getSeconds())}`} size={10} color={C.bright} width={70} right={right} />
+}
+
+function CommandPad({ side, list, ready, pad }: {
+  side: Side; list: Command[]
+  ready: boolean // ダイヤルが止まっている。部品を先に用意してよい
+  pad: { current: (next: Partial<PadState>) => void }
+}) {
+  const [state, setState] = useState({ ...PAD_OFF, fly: 0 })
+  const kept = useRef({ ...PAD_OFF, fly: 0 } as PadState)
   pad.current = (next) => {
     kept.current = { ...kept.current, ...next }
     setState(kept.current)
   }
-  const { stage, hits, tip } = state as PadState
+  // 部品が多いので、開いてすぐには置かない。動きが止まってから、見えないまま用意しておく
+  const [placedAll, setPlacedAll] = useState(false)
+  const { stage, hits, tip, fly } = state as PadState
+  const wanted = stage > 0
+  useEffect(() => {
+    if (placedAll || !(ready || wanted)) return
+    if (wanted) return setPlacedAll(true)
+    const t = setTimeout(() => setPlacedAll(true), 500)
+    return () => clearTimeout(t)
+  }, [ready, wanted, placedAll])
+
   const way = side === "right" ? -1 : 1
-  const up = stage >= 2, done = stage === 3
+  const up = stage === 2 || stage === 3, done = stage === 3, gone = stage === 4
   const gate = GATES[way > 0 ? 0 : 1]
   const f = { width: GATE, height: GATE }
+  const canPlan = list.some((c) => c.id === "plan")
 
-  // 出すときの時刻・電池・予定・気温。前に読めていれば、長押しの間に予定を読み直しておく
+  // 出すときの電池・予定・気温。前に読めていれば、長押しの間に予定を読み直しておく
   const [plans, setPlans] = useState(null as Plan[] | null)
-  const live = stage > 0
   useEffect(() => {
-    if (!live) return
+    if (!wanted) return
     let stale = false
     setPlans(lastPlans())
-    if (list.some((c) => c.id === "plan") && planReadable()) {
-      loadPlans().then((next) => { if (!stale) setPlans(next) }).catch(() => {})
-    }
+    if (canPlan && planReadable()) loadPlans().then((next) => { if (!stale) setPlans(next) }).catch(() => {})
     return () => { stale = true }
-  }, [live])
-  const facts = useMemo(() => {
-    const now = Date.now()
-    return { time: clock(now), level: batteryLevel(), temp: tempNow(), next: nextPlan(plans, now) }
-  }, [live, plans])
-  const { time, level, temp, next } = facts
+  }, [wanted])
+  const facts = useMemo(
+    () => {
+      const now = new Date()
+      return { level: batteryLevel(), temp: tempNow(), next: nextPlan(plans, +now), day: (now.getHours() + now.getMinutes() / 60) / 24 }
+    },
+    [wanted, plans],
+  )
 
-  // つまみは溝から外れない。奥まで引くと曲がり、そこからは上下に動く
+  // つまみは道から外れない。奥まで引くと曲がり、そこからは輪に沿って動く
   const bent = hits.includes("bend")
   const end = done ? (hits.includes("top") ? -1 : 1) : 0
-  const reach = (m: number) => list.some((c) => c.path[2] === (m < 0 ? "top" : "bottom"))
-  const across = bent ? BEND : Math.max(0, Math.min(BEND, (tip?.x ?? 0) * way))
-  const raw = Math.max(reach(-1) ? -REACH : 0, Math.min(reach(1) ? REACH : 0, tip?.y ?? 0))
-  const along = end ? end * REACH : bent ? raw : 0
-  const aim = end || (along < -14 ? -1 : along > 14 ? 1 : 0) // 向かっている方
-  const amount = Math.round((bent ? Math.abs(along) / REACH : across / BEND) * 100)
+  const across = bent ? TRACK : Math.max(0, Math.min(TRACK, (tip?.x ?? 0) * way))
+  const finger = tip ? (Math.atan2(tip.y, Math.max(1, tip.x * way)) * 180) / Math.PI : 0
+  const turned = end ? (end < 0 ? UP : DOWN) : bent ? Math.max(canPlan ? UP : 0, Math.min(DOWN, finger)) : 0
+  const aim = end || (turned < -5 ? -1 : turned > 5 ? 1 : 0) // 向かっている方
+  const amount = Math.round((bent ? turned / (turned < 0 ? UP : DOWN) : across / TRACK) * 100)
+  const knob = bent ? spot(turned, TRACK, way) : { x: across * way, y: 0 }
   const click = spring(0.14, 0, `${hits.length}${done}`) // 曲がる所と行き先では、かちっとはまる
-  const show = (delay: number) => spring(up ? 0.22 : 0.15, 0, up, up ? delay : 0)
+  const armLit = gate.arm.pieces.filter((p) => across >= p.at).length
+  const upLit = gate.up.filter((p) => -turned >= p.at).length
+  const downLit = gate.down.filter((p) => turned >= p.at).length
 
   const screen = Device?.screen
-  const w = screen?.width > 0 ? screen.width : 393
-  const far = w - EDGE // 向こう側の画面の端
-  const code = `00-${bent ? "01" : "__"}-${done ? (end < 0 ? "02" : "03") : "__"}`
+  const far = (screen?.width > 0 ? screen.width : 393) - EDGE // 向こう側の画面の端
+  const fade = (delay: number) => spring(up ? 0.22 : 0.15, 0, up, up ? delay : 0)
+  // 輪の外へ伸びる名前。角度 a の向きに傾け、r の所に置く。down = 下の行
+  const tag = (key: string, a: number, r: number, down: number, body: any) => {
+    const p = spot(a, r, way), t = (a * way * Math.PI) / 180
+    return placed(key, { x: p.x - Math.sin(t) * down, y: p.y + Math.cos(t) * down }, 90, 18, a * way, body)
+  }
 
-  return (
-    <ZStack frame={{ width: WHEEL, height: WHEEL }}>
-      <ZStack
-        frame={{ width: HOLD_MARK.size, height: HOLD_MARK.size }}
-        scaleEffect={stage === 1 ? 1 : up ? 0.3 : 1.35}
-        opacity={stage === 1 ? 1 : 0}
-        animation={spring(stage === 1 ? (HOLD - CHARGE) / 1000 : 0.18, 0, stage)}
-      >
-        <Lines art={HOLD_MARK} color={C.bright} width={1.8} />
+  // 長押しの間に白くなる輪。そのまま、なぞる道になる
+  const charge = useMemo(() => gate.charge.map((p, i) => (
+    <ZStack
+      key={`charge-${i}`}
+      frame={{ width: p.art.size, height: p.art.size }}
+      offset={{ x: p.x, y: p.y }}
+      opacity={stage === 1 ? 1 : up ? 0.8 : 0}
+      animation={spring(stage === 1 ? 0.12 : 0.2, 0, stage, stage === 1 ? (p.at * (HOLD - CHARGE - 60)) / 1000 : 0)}
+    >
+      <Lines art={p.art} color={C.bright} width={up ? 1.2 : 2.4} />
+    </ZStack>
+  )), [stage, side, themeName])
+
+  // 後ろの図形
+  const scene = useMemo(() => {
+    const art = sceneArt(way, canPlan)
+    return (
+      <ZStack frame={f} scaleEffect={up ? 1 : 0.9} opacity={up ? 1 : 0} animation={spring(up ? 0.4 : 0.18, 0, up, up ? 0.08 : 0)}>
+        <Lines art={art.far} color={ink(0.16)} width={1.1} />
+        <Lines art={art.mid} color={ink(0.46)} width={0.8} />
+        <Lines art={art.near} color={C.bright} width={1.1} />
       </ZStack>
+    )
+  }, [up, side, canPlan, themeName])
 
-      <ZStack frame={f} opacity={up ? 1 : 0} animation={spring(0.16, 0, up)}>
-        <Rectangle fill="rgba(2, 3, 6, 0.3)" frame={{ width: 1600, height: 2400 }} />
-      </ZStack>
-
-      {/* 溝。真ん中から奥へ、そこから上下へ伸びる */}
-      <ZStack frame={f} opacity={up ? 1 : 0} animation={show(0)}>
-        <ZStack frame={{ width: up ? BEND + 96 : 1, height: 1 }} offset={{ x: (up ? (BEND + 96) / 2 : 0) * way, y: 0 }} animation={show(0)}>
-          <Rectangle fill={ink(0.26)} frame={{ width: up ? BEND + 96 : 1, height: 1 }} />
-        </ZStack>
-        <ZStack frame={{ width: 1, height: up ? REACH * 2 + 88 : 1 }} offset={{ x: BEND * way, y: 0 }} animation={show(0.08)}>
-          <Rectangle fill={ink(0.26)} frame={{ width: 1, height: up ? REACH * 2 + 88 : 1 }} />
-        </ZStack>
-      </ZStack>
-      <ZStack frame={f} opacity={up ? 1 : 0} animation={show(0.14)}>
-        <Lines art={gate.ticks.faint} color={ink(0.36)} />
-        <Lines art={gate.ticks.strong} color={ink(0.7)} />
-        <Lines art={gate.dust.near} color={C.bright} />
-        <Lines art={gate.dust.far} color={ink(0.4)} />
-      </ZStack>
-
-      {/* なぞった所 */}
-      <ZStack frame={f} opacity={up ? 1 : 0}>
-        <ZStack frame={{ width: Math.max(1, across), height: 2.2 }} offset={{ x: (across / 2) * way, y: 0 }} animation={click}>
-          <Rectangle fill={C.bright} frame={{ width: Math.max(1, across), height: 2.2 }} />
-        </ZStack>
-        <ZStack frame={{ width: 2.2, height: Math.max(1, Math.abs(along)) }} offset={{ x: BEND * way, y: along / 2 }} opacity={bent ? 1 : 0} animation={click}>
-          <Rectangle fill={C.bright} frame={{ width: 2.2, height: Math.max(1, Math.abs(along)) }} />
-        </ZStack>
-      </ZStack>
-
-      {NODE_NAMES.map((n, i) => {
-        const hit = hits.includes(n), at = nodeAt(n, way)
-        if ((n === "top" && !reach(-1)) || (n === "bottom" && !reach(1))) return <ZStack key={`node-${n}`} />
-        const faint = !hit && ((n === "top" && aim > 0) || (n === "bottom" && aim < 0))
-        return (
-          <ZStack key={`node-${n}`} frame={{ width: NODE_SIZE + 3, height: NODE_SIZE + 3 }} offset={at}>
-            <ZStack
-              frame={{ width: NODE_SIZE + 3, height: NODE_SIZE + 3 }}
-              scaleEffect={up ? 1 : 0.2}
-              opacity={up ? (faint ? 0.4 : 1) : 0}
-              animation={spring(0.2, 0.2, `${up}${hit}${faint}`, up && !hit ? 0.04 * i : 0)}
-            >
-              <Rectangle fill={C.bright} frame={{ width: NODE_SIZE + 2.6, height: NODE_SIZE + 2.6 }} />
-              <Rectangle fill="rgb(2, 3, 6)" frame={{ width: NODE_SIZE, height: NODE_SIZE }} opacity={hit ? 0 : 1} />
-            </ZStack>
-          </ZStack>
-        )
-      })}
-
-      {/* つまみと、どこまで引いたか */}
-      <ZStack frame={f} opacity={up && !done ? 1 : 0} animation={spring(0.12, 0, `${up}${done}`)}>
-        <ZStack frame={{ width: KNOB.size, height: KNOB.size }} offset={{ x: across * way, y: along }} animation={click}>
-          <ZStack frame={{ width: KNOB.size, height: KNOB.size }} rotationEffect={bent ? 0 : 90} animation={click}>
-            <PathShape path={pathOf(KNOB.dot)} fill="rgb(2, 3, 6)" frame={{ width: KNOB.size, height: KNOB.size }} />
-            <PathShape path={pathOf(KNOB.line)} stroke={stroke(C.bright, 1.8)} frame={{ width: KNOB.size, height: KNOB.size }} />
-          </ZStack>
-          <Disc size={5} color={C.bright} />
-          <ZStack frame={{ width: 140, height: 30 }} offset={bent ? { x: -78 * way, y: 0 } : { x: 0, y: -32 }}>
-            {bent ? <Bar x={42 * way} y={0} w={44} h={1.2} color={C.bright} /> : null}
-            <Text font={{ name: `${MONO}-Bold`, size: 10 }} foregroundStyle={C.bright} offset={bent ? { x: 6 * way, y: 0 } : { x: 0, y: 0 }}>{pad2(amount)}</Text>
-          </ZStack>
-        </ZStack>
-      </ZStack>
-
-      {/* 行き先に届いた印 */}
-      <ZStack frame={{ width: DONE_MARK.size, height: DONE_MARK.size }} offset={{ x: BEND * way, y: end * REACH }}>
+  // 腕と、輪に沿った板。骨組みの上に、なぞった分だけ銀の板がはまる
+  const track = useMemo(() => {
+    const lit = (key: string, p: Piece, on: boolean, body?: any) => (
+      <ZStack key={key} frame={{ width: p.art.size, height: p.art.size }} offset={{ x: p.x, y: p.y }}>
         <ZStack
-          frame={{ width: DONE_MARK.size, height: DONE_MARK.size }}
-          scaleEffect={done ? 1 : 2.2}
-          opacity={done ? 1 : 0}
-          animation={spring(0.2, 0, done)}
+          frame={{ width: p.art.size, height: p.art.size }}
+          scaleEffect={on ? 1 : 1.35}
+          opacity={on ? 1 : 0}
+          animation={spring(0.16, 0.2, on)}
         >
-          <Lines art={DONE_MARK} color={C.bright} width={1.6} />
+          {p.art.dot.length ? <Plates cmds={p.art.dot} size={p.art.size} /> : <Lines art={p.art} color={C.bright} width={1.8} />}
+          {body}
         </ZStack>
       </ZStack>
+    )
+    const word = (color: string) => <Text font={{ name: `${MONO}-Bold`, size: 6 }} foregroundStyle={color}>COMMAND</Text>
+    const tagAt = gate.arm.pieces[0].x
+    return (
+      <ZStack frame={f} opacity={up ? 1 : 0} animation={fade(0.1)}>
+        <ZStack frame={{ width: 200, height: 200 }} offset={{ x: ((ARM.from + ARM.to) / 2) * way, y: 0 }}>
+          <Lines art={gate.arm.frame} color={ink(0.6)} width={0.9} />
+        </ZStack>
+        <ZStack frame={{ width: 60, height: 12 }} offset={{ x: tagAt, y: 0 }}>{word(ink(0.75))}</ZStack>
+        {canPlan ? gate.up.map((p, i) => (
+          <ZStack key={`frame-${i}`} frame={{ width: p.art.size, height: p.art.size }} offset={{ x: p.x, y: p.y }}>
+            <PathShape path={pathOf(p.art.dot)} fill={DARK} frame={{ width: p.art.size, height: p.art.size }} />
+            <PathShape path={pathOf(p.art.dot)} stroke={stroke(ink(0.6), 0.9)} frame={{ width: p.art.size, height: p.art.size }} />
+          </ZStack>
+        )) : null}
+        {gate.arm.pieces.map((p, i) => lit(`arm-${i}`, p, i < armLit, i ? null : word(DARK)))}
+        {canPlan ? gate.up.map((p, i) => lit(`up-${i}`, p, i < upLit)) : null}
+        {gate.down.map((p, i) => lit(`down-${i}`, p, i < downLit))}
+      </ZStack>
+    )
+  }, [up, side, canPlan, armLit, upLit, downLit, themeName])
 
-      {/* 行き先の名前 */}
-      {list.map((c) => {
-        const m = c.path[2] === "top" ? -1 : 1
-        const d = m < 0 ? way : -way
-        const x = BEND * way + (LEAD + 43) * d, y = (REACH + LEAD) * m
-        const note = c.id === "plan" ? next?.short : temp
-        return (
-          <ZStack key={`to-${c.id}`} frame={f} opacity={up ? (aim && aim !== m ? 0.3 : 1) : 0} animation={spring(0.2, 0, `${up}${aim}`, up && !aim ? 0.16 : 0)}>
-            <Lines art={m < 0 ? gate.top : gate.bottom} color={C.bright} width={1.2} />
-            <ZStack frame={{ width: 78, height: 20 }} offset={{ x, y: y - 11 }}>
-              <Line text={c.id === "plan" ? "PLAN" : "WEATHER"} size={12} color={C.bright} width={78} right={d < 0} />
-            </ZStack>
-            <ZStack frame={{ width: 78, height: 20 }} offset={{ x, y: y + 12 }}>
-              <Line text={`${c.name}${note ? ` ${note}` : ""}`} size={10.5} color={C.bright} width={78} right={d < 0} />
+  // 関節と、そこへ飛んでくる記号
+  const nodes = useMemo(() => {
+    const j = gate.joints
+    const start = spot(fly, RING, way)
+    const glyph = (key: string, symbol: string, to: Spot, size: number, dim: number) => (
+      <ZStack
+        key={key}
+        frame={{ width: 40, height: 40 }}
+        offset={up || gone ? to : start}
+        opacity={up ? dim : 0}
+        animation={spring(up ? 0.45 : 0.28, up ? 0.12 : 0, `${up}${dim}`)}
+      >
+        <ZStack frame={{ width: 40, height: 40 }} scaleEffect={up ? size : 1} animation={spring(0.45, 0.12, up)}>
+          <Glyph symbol={symbol} on={up} />
+        </ZStack>
+      </ZStack>
+    )
+    const cell = facts.level === null ? null : cellPlate(facts.level, way)
+    return (
+      <ZStack frame={f}>
+        <JointView joint={j.hub} at={{ x: 0, y: 0 }} up={up} spin={bent ? 30 * way : 0} delay={0} />
+        <JointView joint={j.bend} at={spot(0, TRACK, way)} up={up} spin={bent ? 45 : 0} delay={0.04} />
+        {canPlan ? <JointView joint={j.plan} at={spot(UP, TRACK, way)} up={up} spin={end < 0 ? 60 * way : 0} delay={0.08} dim={aim > 0 ? 0.4 : 1} /> : null}
+        {canPlan ? (
+          <ZStack frame={{ width: ART.pick.size, height: ART.pick.size }} offset={spot(UP, TRACK, way)}>
+            <ZStack
+              frame={{ width: ART.pick.size, height: ART.pick.size }}
+              scaleEffect={up ? 1 : 0.2}
+              opacity={up ? (aim > 0 ? 0.4 : 1) : 0}
+              animation={spring(up ? 0.42 : 0.24, up ? 0.18 : 0, `${up}${aim > 0}`, up && !aim ? 0.08 : 0)}
+            >
+              <Lines art={ART.pick} color={C.bright} width={1.2} glow={end < 0} />
             </ZStack>
           </ZStack>
-        )
-      })}
+        ) : null}
+        <JointView joint={j.weather} at={spot(DOWN, TRACK, way)} up={up} spin={end > 0 ? 60 * way : 0} delay={0.1} dim={aim < 0 ? 0.4 : 1} />
+        <JointView joint={j.cell} at={{ x: CELL_AT.x * way, y: CELL_AT.y }} up={up} spin={0} delay={0.12} />
+        {cell ? (
+          <ZStack frame={{ width: cell.size, height: cell.size }} offset={{ x: CELL_AT.x * way, y: CELL_AT.y }} opacity={up ? 1 : 0} animation={fade(0.24)}>
+            <Plates cmds={cell.dot} size={cell.size} />
+          </ZStack>
+        ) : null}
+        {canPlan ? glyph("fly-plan", "calendar", spot(UP, TRACK, way), 0.9, aim > 0 ? 0.4 : 1) : null}
+        {glyph("fly-weather", "cloud.sun.fill", spot(DOWN, TRACK, way), 0.72, aim < 0 ? 0.4 : 1)}
+      </ZStack>
+    )
+  }, [up, gone, side, canPlan, bent, end, aim, fly, facts, themeName])
 
-      {/* 縦の大きな文字と、電池の目盛り */}
-      <ZStack frame={f} opacity={up ? 1 : 0} animation={show(0.18)}>
-        {placed("big-text", { x: (far - 67) * way - 11, y: 178 }, 220, 24, -90, <Line text={done ? "ACCESS GRANTED" : "COMMAND INPUT"} size={16} color={C.bright} width={220} />)}
-        {placed("big-code", { x: (far - 67) * way + 11, y: 178 }, 220, 24, -90, <Line text={code} size={16} color={C.bright} width={220} />)}
-        <ZStack frame={{ width: gate.cell.size, height: gate.cell.size }} offset={{ x: (far - 20) * way, y: 178 }}>
-          <Lines art={gate.cell} color={ink(0.9)} width={1.2} />
-          {level === null ? null : (
-            <ZStack frame={{ width: KNOB.size, height: KNOB.size }} offset={{ x: 0, y: CELL * (0.5 - level) }}>
-              <ZStack frame={{ width: KNOB.size, height: KNOB.size }} scaleEffect={0.5}>
-                <PathShape path={pathOf(KNOB.dot)} fill="rgb(2, 3, 6)" frame={{ width: KNOB.size, height: KNOB.size }} />
-                <PathShape path={pathOf(KNOB.line)} stroke={stroke(C.bright, 2.4)} frame={{ width: KNOB.size, height: KNOB.size }} />
-              </ZStack>
-            </ZStack>
-          )}
+  // 文字
+  const words = useMemo(() => {
+    const { next, temp, level, day } = facts
+    const nearSide = way > 0 ? false : true // 寄せる向き。文字はホイールのある側にそろえる
+    const lead = (a: number, from: number, long: number, dim: number) =>
+      placed(`lead-${a}`, spot(a, TRACK + from + long / 2, way), long, 1.2, a * way, <Rectangle fill={ink(dim)} frame={{ width: long, height: 1.2 }} />)
+    const names = (c: Command) => {
+      const plan = c.id === "plan", a = plan ? UP : DOWN, r = TRACK + (plan ? 152 : 122)
+      const note = plan ? next?.short : temp
+      return (
+        <ZStack key={`to-${c.id}`} frame={f} opacity={aim && aim !== (plan ? -1 : 1) ? 0.32 : 1} animation={spring(0.2, 0, aim)}>
+          {lead(a, plan ? 47 : 27, plan ? 54 : 44, 1)}
+          {tag(`en-${c.id}`, a, r, -8, <Line text={plan ? "PLAN" : "WEATHER"} size={10.5} color={C.bright} width={90} right={nearSide} />)}
+          {tag(`ja-${c.id}`, a, r, 8, <Line text={`${c.name}${note ? ` ${note}` : ""}`} size={10} color={C.bright} width={90} right={nearSide} />)}
         </ZStack>
+      )
+    }
+    const tall = (key: string, x: number, bottom: number, text: string, color: string) =>
+      placed(key, { x, y: bottom + 110 }, 220, 24, -90, <Line text={text} size={16} color={color} width={220} right />)
+    const code = `00-${bent ? "01" : "__"}-${done ? (end < 0 ? "02" : "03") : "__"}`
+    const mark = { x: (far - 131) * way, y: 92 }, dimMark = { x: (far - 71) * way, y: 50 }
+    return (
+      <ZStack frame={f} opacity={up ? 1 : 0} animation={fade(0.2)}>
+        {list.map(names)}
+        <Bar x={(TRACK + 33) * way} y={0} w={12} h={1.2} color={C.bright} />
+        <ZStack frame={{ width: 70, height: 16 }} offset={{ x: (TRACK + 80) * way, y: 0 }}><Seconds on={up} right={nearSide} /></ZStack>
+        {level === null ? null : (
+          <ZStack frame={{ width: 50, height: 16 }} offset={{ x: CELL_AT.x * way, y: CELL_AT.y + 33 }}>
+            <Text font={{ name: `${MONO}-Bold`, size: 9 }} foregroundStyle={C.bright}>{`${Math.round(level * 100)}%`}</Text>
+          </ZStack>
+        )}
 
-        <ZStack frame={{ width: 60, height: 20 }} offset={{ x: -12 * way, y: -124 }}>
-          <Line text={time} size={10} color={ink(0.6)} width={60} right={way < 0} />
+        <ZStack frame={{ width: MARK.size, height: MARK.size }} offset={mark}>
+          {done ? <PathShape path={pathOf(MARK.line)} fill={C.shine} frame={{ width: MARK.size, height: MARK.size }} /> : <Disc size={4} color={C.bright} />}
+          <Lines art={MARK} color={C.bright} width={2} />
         </ZStack>
-        <Bar x={-21 * way} y={-114} w={42} h={1} color={ink(0.45)} />
-        <ZStack frame={{ width: 30, height: 16 }} offset={{ x: 0, y: -22 }} opacity={across > 2 ? 1 : 0}>
-          <Text font={{ name: `${MONO}-Bold`, size: 9 }} foregroundStyle={C.bright}>00</Text>
-        </ZStack>
-        <ZStack frame={{ width: 30, height: 16 }} offset={{ x: (BEND + 24) * way, y: aim > 0 ? -16 : 17 }}>
-          <Text font={{ name: `${MONO}-Bold`, size: 9 }} foregroundStyle={bent ? C.bright : ink(0.5)}>01</Text>
+        {tall("big-text", mark.x - 11, mark.y + 34, done ? "ACCESS GRANTED" : "COMMAND INPUT", C.bright)}
+        {tall("big-code", mark.x + 11, mark.y + 34, code, C.bright)}
+        {next ? (
+          <ZStack frame={{ width: MARK.size, height: MARK.size }} offset={dimMark}>
+            <Disc size={4} color={C.bright} />
+            <Lines art={MARK_DIM} color={ink(0.55)} width={1.5} />
+          </ZStack>
+        ) : null}
+        {next ? tall("dim-text", dimMark.x - 11, dimMark.y + 32, next.label, ink(0.5)) : null}
+        {next ? tall("dim-code", dimMark.x + 11, dimMark.y + 32, next.rest ? `..${next.rest}` : "", ink(0.5)) : null}
+
+        <ZStack frame={{ width: gate.gauge.size, height: gate.gauge.size }} offset={{ x: (far - 18) * way, y: 166 }}>
+          <Lines art={gate.gauge} color={ink(0.9)} width={1.2} />
+          {/* 上の端が 0 時、下の端が 24 時 */}
+          <Bar x={0} y={(day - 0.5) * 200} w={7.6} h={20} color={C.bright} />
+          <Bar x={0} y={(day - 0.5) * 200} w={5} h={17.4} color={DARK} />
         </ZStack>
 
         {next ? (
-          <ZStack frame={{ width: 170, height: 80 }} offset={{ x: (85 - EDGE + 20) * way, y: 264 }}>
+          <ZStack frame={{ width: 170, height: 84 }} offset={{ x: (85 - EDGE + 20) * way, y: 242 }}>
             <VStack spacing={3}>
-              <Line text={next.label} size={11} color={ink(0.75)} width={170} right={way < 0} />
-              <Line text={next.title} size={16} color={C.bright} width={170} right={way < 0} bold />
-              <Line text={next.left} size={11} color={C.bright} width={170} right={way < 0} />
+              <Line text={next.label} size={11} color={ink(0.8)} width={170} right={nearSide} />
+              <Line text={next.title} size={16} color={C.bright} width={170} right={nearSide} bold />
+              <HStack spacing={6} frame={{ width: 170, height: 16 }}>
+                {nearSide ? <Spacer /> : null}
+                <ZStack frame={{ width: 28, height: 2.4 }}>
+                  <Rectangle fill={ink(0.3)} frame={{ width: 28, height: 2.4 }} />
+                  <Bar x={-14 + 14 * next.near} y={0} w={Math.max(1, 28 * next.near)} h={2.4} color={C.bright} />
+                </ZStack>
+                <Text font={{ name: `${MONO}-Bold`, size: 10 }} lineLimit={1} foregroundStyle={C.bright}>{next.left}</Text>
+                {nearSide ? null : <Spacer />}
+              </HStack>
             </VStack>
           </ZStack>
         ) : null}
+      </ZStack>
+    )
+  }, [up, side, facts, aim, bent, done, end, far, list, themeName])
+
+  if (!placedAll) return <ZStack frame={{ width: WHEEL, height: WHEEL }}>{charge}</ZStack>
+  const hand = spot(turned, TRACK + 48, way), dot = spot(turned, TRACK + 50, way)
+  return (
+    <ZStack frame={{ width: WHEEL, height: WHEEL }}>
+      <ZStack
+        frame={f}
+        scaleEffect={gone ? 1.3 : 1}
+        opacity={gone ? 0 : 1}
+        animation={spring(gone ? 0.3 : 0.01, 0, gone)}
+      >
+        {scene}
+        {charge}
+        {track}
+        {nodes}
+        {words}
+
+        {/* 指に付いて回る線と、どこまで曲げたか */}
+        <ZStack frame={f} opacity={up && bent && !done ? 1 : 0} animation={spring(0.12, 0, `${up}${bent}${done}`)}>
+          {placed("hand", hand, 62, 1.2, turned * way, <Rectangle fill={C.bright} frame={{ width: 62, height: 1.2 }} />)}
+          <ZStack frame={{ width: 6, height: 6 }} offset={dot}><Disc size={5.5} color={C.bright} /></ZStack>
+          <ZStack frame={{ width: 30, height: 16 }} offset={{ x: dot.x + 14 * way, y: dot.y + 9 }}>
+            <Text font={{ name: `${MONO}-Bold`, size: 10 }} foregroundStyle={C.bright}>{pad2(Math.max(0, amount))}</Text>
+          </ZStack>
+        </ZStack>
+
+        {/* つまみ */}
+        <ZStack frame={{ width: KNOB.size, height: KNOB.size }} offset={knob} animation={click}>
+          <ZStack
+            frame={{ width: KNOB.size, height: KNOB.size }}
+            scaleEffect={up ? 1 : 2.4}
+            opacity={up && !done ? 1 : 0}
+            animation={spring(0.24, 0, `${up}${done}`)}
+          >
+            <Disc size={24} color={DARK} />
+            <Lines art={KNOB} color={C.bright} width={1.6} />
+            <Disc size={34} color={ink(0.12)} />
+          </ZStack>
+        </ZStack>
+        {/* 行き先に届いたときに広がる輪 */}
+        <ZStack frame={{ width: LAP.size, height: LAP.size }} offset={spot(end < 0 ? UP : DOWN, TRACK, way)}>
+          <ZStack frame={{ width: LAP.size, height: LAP.size }} scaleEffect={done ? 2.2 : 0.8} opacity={done || !up ? 0 : 0.01} animation={spring(0.36, 0, done)}>
+            <Lines art={LAP} color={C.bright} width={1.4} />
+          </ZStack>
+        </ZStack>
       </ZStack>
     </ZStack>
   )
@@ -1498,9 +1659,13 @@ function Wheel(props: {
       offset={{ x: dir * (open ? WHEEL / 2 - EDGE : WHEEL + 20), y: 0 }}
       animation={spring(0.7, 0.22, open)}
     >
-      {/* コマンドを打っている間は、線が混ざらないようにダイヤルだけを薄くする */}
-      <ZStack frame={{ width: WHEEL, height: WHEEL }} opacity={quiet ? 0.12 : 1} animation={spring(0.2, 0, quiet)}>
-      <Rings turn={turn} />
+      {/* コマンドを打っている間は、後ろを少し暗くし、ダイヤルの飾りを薄く残す */}
+      <ZStack frame={{ width: WHEEL, height: WHEEL }} opacity={quiet ? 1 : 0} animation={spring(0.2, 0, quiet)}>
+        <Rectangle fill="rgba(2, 3, 6, 0.32)" frame={{ width: 1600, height: 2400 }} />
+      </ZStack>
+      <ZStack frame={{ width: WHEEL, height: WHEEL }} opacity={quiet ? 0.6 : 1} animation={spring(0.3, 0, quiet)}>
+        <Rings turn={turn + (quiet ? QUIET_TURN * dir : 0)} />
+      </ZStack>
       {weatherFan}
       {planFan}
       {launchShow}
@@ -1537,14 +1702,16 @@ function Wheel(props: {
         </ZStack>
       )) : null}
       <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={turn} animation={rolling}>
-        <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front}>
+        <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front} opacity={quiet ? 0.3 : 1} animation={spring(0.3, 0, quiet)}>
           <Lines art={iconRingOf(slots)} color={ink(0.55)} />
         </ZStack>
         {Array.from({ length: slots }, (_, k) => (
           <ZStack
             key={`slot-${k}`}
             frame={{ width: PICK, height: PICK }}
-            offset={polar(front + k * step, RING)}
+            offset={polar(front + k * step + (quiet ? (k % 2 ? 26 : -18) : 0), quiet ? 34 + (k % 3) * 24 : RING)}
+            opacity={quiet ? 0 : 1}
+            animation={spring(quiet ? 0.3 : 0.4, quiet ? 0 : 0.15, quiet)}
           >
             <Button
               buttonStyle="plain"
@@ -1563,6 +1730,8 @@ function Wheel(props: {
           </ZStack>
         ))}
       </ZStack>
+      {/* 完全に消すと、指を離して触り直したときに反応しないので、ごく薄く残す */}
+      <ZStack frame={{ width: HUB, height: HUB }} scaleEffect={quiet ? 0.6 : 1} opacity={quiet ? 0.02 : 1} animation={spring(0.24, 0, quiet)}>
       <Button buttonStyle="plain" action={onEdit}>
         <ZStack frame={{ width: HUB, height: HUB }}>
           <Disc size={HUB} color={C.hub} />
@@ -2251,22 +2420,34 @@ function Main({ group }: { group?: string }) {
   const pad = useRef((_: Partial<PadState>) => {})
   const cast = useRef({
     down: false, on: false, done: false, lingering: false, waited: false, endedAt: 0,
-    start: null as Spot | null, last: { x: 0, y: 0 } as Spot, hits: ["hub"] as NodeName[], timers: [] as any[],
+    start: null as Spot | null, last: { x: 0, y: 0 } as Spot, hits: ["hub"] as NodeName[], timers: [] as any[], exit: null as any,
   })
   const todayAt = groups.findIndex((g: Group) => g.kind === "weather")
   const commands = todayAt < 0 ? [] : COMMANDS.filter((c) => c.id !== "plan" || loadPlanOn())
   const padView = useMemo(
-    () => <CommandPad side={side} list={commands} pad={pad} />,
-    [side, theme, commands.length],
+    () => <CommandPad side={side} list={commands} ready={settled} pad={pad} />,
+    [side, theme, commands.length, settled],
   )
-  function shutPad() {
+  // through = 行き先が開く。広がりながら消えて、次の画面につながる
+  function shutPad(through = false) {
     const c = cast.current
+    clearTimeout(c.exit)
     c.timers.forEach(clearTimeout)
     c.timers = []
     if (c.on) c.endedAt = Date.now()
     c.on = c.done = c.lingering = false
-    pad.current(PAD_OFF)
+    if (through) {
+      pad.current({ stage: 4 })
+      c.exit = setTimeout(() => pad.current(PAD_OFF), 340)
+    } else pad.current(PAD_OFF)
     setCasting(false)
+  }
+  // 「今日」の記号が、いまダイヤルのどの角度にあるか。同じ記号が 2 つあれば、上に近い方
+  const flyFrom = () => {
+    const slots = slotsFor(n), way = side === "right" ? -1 : 1
+    const angles = Array.from({ length: slots }, (_, k) => k).filter((k) => k % n === todayAt)
+      .map((k) => ((((k - slot) * way * 360) / slots + 180) % 360 + 360) % 360 - 180)
+    return angles.sort((a, b) => Math.abs(a - UP) - Math.abs(b - UP))[0] ?? 0
   }
   // 画面の上の位置を、ホイールの中心からの位置に直す。真ん中は、上下の余白（時計と下の線）の差の分だけ下にある
   const fromHub = (p: any): Spot | null => {
@@ -2299,8 +2480,9 @@ function Main({ group }: { group?: string }) {
       if (c.on || !commands.length || !open || launching.current || drag.current.active) return
       if (Math.hypot(from.x, from.y) > HUB / 2) return
       c.timers.forEach(clearTimeout)
+      clearTimeout(c.exit)
       c.timers = [
-        setTimeout(() => pad.current({ ...PAD_OFF, stage: 1 }), CHARGE),
+        setTimeout(() => pad.current({ ...PAD_OFF, stage: 1, fly: flyFrom() }), CHARGE),
         setTimeout(() => {
           c.on = true
           c.waited = false
@@ -2331,9 +2513,9 @@ function Main({ group }: { group?: string }) {
     const command = finished(commands, hits)
     if (!command) return pad.current({ hits, tip: p })
     c.done = true
-    pad.current({ stage: 3, hits, tip: null, name: command.name })
+    pad.current({ stage: 3, hits, tip: null })
     c.timers = [setTimeout(() => {
-      shutPad()
+      shutPad(true)
       jump(command)
     }, 380)]
   }
@@ -2351,7 +2533,7 @@ function Main({ group }: { group?: string }) {
       c.waited = true
       c.lingering = true
       c.timers.forEach(clearTimeout)
-      c.timers = [setTimeout(shutPad, LINGER)]
+      c.timers = [setTimeout(() => shutPad(), LINGER)]
       return
     }
     shutPad()
