@@ -134,6 +134,11 @@ export function sceneArt(way: number): { far: Art; near: Art } {
   for (const [a, b, r0, r1] of [[-29, -24, 214, 226], [26, 32, 200, 208], [-12, -9, 284, 291], [40, 43, 293, 301]]) near.dot.push(...plate(O, r0, r1, a, b))
   return { far: mirror(far, way), near: mirror(near, way) }
 }
+// 奥へ引く間に、輪の側から順に光る弧。at = そこまで引いたら光る
+export function waves(way: number): { at: number; half: number; art: Art }[] {
+  return [[40, 192, 13, 45], [80, 213, 13, 40], [120, 292, 8, 48]].flatMap(([at, r, a, b]) =>
+    [-1, 1].map((m) => ({ at, half: m, art: mirror({ size: GATE, line: curve(O, r, m * a, m * b), dot: [] }, way) })))
+}
 // 扇の内側に沿う目盛り。上が電池、下が一日。part（0〜1）まで明るい
 export function arcGauge(m: number, part: number, way: number): { lit: Art; rest: Art } {
   const n = 18, on = Math.round(Math.max(0, Math.min(1, part)) * n)
@@ -256,12 +261,17 @@ export const trunkArt = (way: number): Branch => sprout(way, [at(46, 0), at(TRAC
 // 輪から外へ広がる扇。どの線も、角度と半径で置く。まっすぐ外へ伸び、途中で隣の角度へ折れる。
 // 明るいのは両端の針だけで、間の線は控えめにする
 type Turn = [angle: number, r: number]
-export function treeArt(way: number, plan: boolean): Branch[] {
-  const list: Branch[] = []
+// なぞったときに光る線。at = 指がこの角度（向きは half）を過ぎたら光る
+export type Ray = { at: number; half: number; width: number; art: Art }
+export function treeArt(way: number, plan: boolean): { list: Branch[]; rays: Ray[]; needles: Ray[] } {
+  const list: Branch[] = [], rays: Ray[] = [], needles: Ray[] = []
   const p = ([a, r]: Turn) => on(O, a, r)
   const ray = (points: Turn[], width: number, alpha: number, end: Cmd[] = [], dashed = 99) => {
     const a = points[0][0]
     if (!plan && a < 0) return
+    const line = points.slice(1).flatMap((q, i) => (dashed < 99 ? dashes(p(points[i]), p(q), 7, 5) : seg(p(points[i]), p(q))))
+    const side = a === UP || a === DOWN ? needles : rays
+    side.push({ at: Math.abs(a), half: Math.sign(a), width: Math.max(1.5, width), art: mirror({ size: GATE, line, dot: end }, way) })
     // 奥から上下へ、扇が開くように伸び始める
     list.push(...sprout(way, points.map(p), 0.08 + (Math.abs(a) / 60) * 0.2, 0.26, width, alpha, end, dashed).map((b) => ({ ...b, half: Math.sign(a) })))
   }
@@ -294,5 +304,5 @@ export function treeArt(way: number, plan: boolean): Branch[] {
   ray([[38, 188], [38, 236], [35.5, 250], [35.5, 322]], 1, 0.6, [dot(35.5, 328, 3.4)])
   ray([[41.5, 200], [41.5, 262]], 0.8, 0.35)
   ray([[46, 296], [46, 322], [43, 336], [43, 350]], 0.9, 0.5, cube(43, 354, 2))
-  return list
+  return { list, rays, needles }
 }
