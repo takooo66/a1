@@ -16,9 +16,9 @@
 
 ## 入れ方
 
-1. Scripting で「LilGuy」というスクリプトを作り、`index.tsx`、`widget.tsx`、`eyes.tsx`、`weather.ts` を置く
+1. Scripting で「LilGuyLock」というスクリプトを作り（ホーム画面用に手で作った「Lilguy」とは別）、`index.tsx`、`widget.tsx`、`eyes.tsx`、`weather.ts` を置く
 2. ロック画面を長押し →「カスタマイズ」→「ロック画面」→ 時計の下の枠で Scripting の横長を追加
-3. 追加したウィジェットをタップして、Script を LilGuy にする
+3. 追加したウィジェットをタップして、Script を LilGuyLock にする
 
 アプリ内で実行すると、ロック画面・ホーム画面のプレビューを出せます。
 ウィジェットのパラメータに「22時」「雨」などと入れると、その時刻・天気でためせます。
