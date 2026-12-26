@@ -12,6 +12,7 @@ export type App = {
   icon?: string // アイコン画像の URL（取得したら保存される）
   symbol?: string // アイコン画像がないときの SF Symbols
   color?: string // 同じく背景の色
+  relay?: boolean // 待っているショートカットに、開くのを頼む（signal.ts の askOpen）
   glyph?: string // 線画の記号（art.ts の GLYPHS の名前）。ショートカットやサイトで使う
 }
 
@@ -114,13 +115,13 @@ export const PRESETS: App[] = [
   { name: "KFC", url: "https://apps.apple.com/jp/app/id519131315", storeId: 519131315 },
   { name: "ホットペッパービューティー", url: "hotpepperbeauty://", storeId: 385724144 },
   { name: "Expedia", url: "expda://", storeId: 427916203 },
-  { name: "PASMO", url: "https://apps.apple.com/jp/app/id1489151487", storeId: 1489151487 },
+  { name: "PASMO", url: "com.pasmo.app://", storeId: 1489151487 },
   { name: "moviLink", url: "https://apps.apple.com/jp/app/id1544411161", storeId: 1544411161 },
   { name: "Simeji", url: "simeji://", storeId: 899997582 },
   { name: "雀魂", url: "https://apps.apple.com/jp/app/id1469186379", storeId: 1469186379 },
   { name: "Among Us", url: "https://apps.apple.com/jp/app/id1351168404", storeId: 1351168404 },
   { name: "リバーシZERO", url: "https://apps.apple.com/jp/app/id1126032958", storeId: 1126032958 },
-  { name: "StageCameraHD", url: "https://apps.apple.com/jp/app/id912177018", storeId: 912177018 },
+  { name: "StageCameraHD", url: "stagecamerahd://", storeId: 912177018 },
   { name: "Muse", url: "https://apps.apple.com/jp/app/id6760173601", storeId: 6760173601 },
   { name: "Claude Duet", url: "https://apps.apple.com/jp/app/id6803276000", storeId: 6803276000 },
   { name: "計算機", url: "calc://", symbol: "plus.forwardslash.minus", color: "#F09A37" },
@@ -163,8 +164,14 @@ export function loadGroups(): Group[] {
   return next
 }
 
+// App Store のページで登録したあとに URL が分かったものは、直接開くようにする
+function useFoundURL(app: App): App {
+  const url = isStorePage(app) ? presetURL(app) : ""
+  return url && url !== app.url ? { ...app, url } : app
+}
+
 function loadAppGroups(): Group[] {
-  let groups = readGroups()
+  let groups = readGroups().map((g) => ({ ...g, apps: g.apps.map(useFoundURL) }))
   if (G.Storage.get(ADD_KEY)) return groups
   for (const { group, symbol, apps } of ADD) {
     if (symbol && groups.length < MAX_GROUPS && !groups.some((g) => g.name === group)) {
@@ -350,6 +357,12 @@ export function shortcutName(app: App): string | null {
   if (!app.url.startsWith(RUN)) return null
   try { return decodeURIComponent(app.url.slice(RUN.length)) } catch { return app.url.slice(RUN.length) }
 }
+
+// 直接開く URL が分からず、App Store のページを開いている項目か
+export const isStorePage = (app: App) => !!app.storeId && (!app.url || app.url === storePage(app.storeId))
+
+// 同じアプリが「すぐ追加できるアプリ」にあれば、その URL（URL を変えたあとも同じ記号を出すため）
+export const presetURL = (app: App): string => (app.storeId && PRESETS.find((p) => p.storeId === app.storeId)?.url) || ""
 
 // 入力された文字を開ける URL にする。できなければ null
 export function toURL(input: string): string | null {

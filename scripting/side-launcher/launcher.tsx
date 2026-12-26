@@ -4,14 +4,15 @@
 // 終わり方は signal.ts で、裏で待っている intent.tsx に伝える
 
 import * as S from "scripting"
-import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadShow, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveShow, saveSide, saveTheme, searchStore, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
+import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadShow, loadSide, loadTheme, saveFont, playHaptic, presetURL, saveGroups, saveHaptic, saveHomeMode, saveShow, saveSide, saveTheme, searchStore, isStorePage, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { AIM, Art, Cmd, APP_GLYPHS, GLYPHS, aimMarks, appRing, boldArcs, crosses, debris, emblem, geometry, hatch, hubRing, iconRing, orbits, outerRing, pickRing, rimArcs, signal, sparkles, spoke, thorns, waveRing } from "./art"
 import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
-import { sendEnding } from "./signal"
+import { askOpen, lastAsk, sendEnding } from "./signal"
 import { SKY } from "./sky"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
+import { canRestoreOrder, countUse, keepOrder, restoreOrder, sortByUse, usesOf } from "./usage"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast } from "./weather"
 
 const {
@@ -119,7 +120,15 @@ function leave() {
   Navigation.dismiss()
 }
 
-async function openApp(app: App, finish: () => void): Promise<boolean> {
+const ask = (app: App) => (app.relay ? askOpen(shortcutName(app) ?? app.name) : undefined)
+
+// asked = 待っているショートカットに頼んだ結果。開けていれば、ここでは開かない
+async function openApp(app: App, finish: () => void, asked = ask(app)): Promise<boolean> {
+  if (asked && (await asked)) {
+    countUse(app)
+    finish()
+    return true
+  }
   let ok: any = false
   await sendEnding("app") // アプリが切り替わる前に、待っている側を終わらせる
   for (const url of urlsOf(app)) {
@@ -137,6 +146,7 @@ async function openApp(app: App, finish: () => void): Promise<boolean> {
     })
     return false
   }
+  countUse(app)
   finish()
   return true
 }
@@ -367,7 +377,7 @@ function Glyph({ symbol, on }: { symbol: string; on: boolean }) {
 
 // 銀・金の単色で描いたアプリの記号。用意がないアプリは本物のアイコンを丸く切り抜く
 function GoldIcon({ app }: { app: App }) {
-  const art = (app.glyph && GLYPHS[app.glyph]) || APP_GLYPHS[app.url]
+  const art = (app.glyph && GLYPHS[app.glyph]) || APP_GLYPHS[app.url] || APP_GLYPHS[presetURL(app)]
   if (art) return <Lines art={art} color={C.shine} width={1.5} />
   if (app.symbol) return <Image systemName={app.symbol} font={23} foregroundStyle={ink(1)} />
   if (!app.icon) return <Text font={22} fontWeight="light" foregroundStyle={ink(1)}>{app.name.slice(0, 1)}</Text>
@@ -1201,7 +1211,42 @@ function Editor(props: {
       onApps(next)
     }
     setMarking(-1)
+    const viaShortcut = {
+      label: "ショートカットで開くようにする",
+      run: async () => {
+        const name = (await G.Dialog.prompt({
+          title: "ショートカットの名前",
+          message: `このアプリには、直接開く URL が見つかっていません。代わりに、「アプリを開く」だけのショートカットを使います。${SAME_NAME}`,
+          defaultValue: app.name,
+        }))?.trim()
+        if (!name) return
+        put({ url: shortcutItem(name).url })
+        const pick = await G.Dialog.actionSheet({
+          title: `次に、ショートカット「${name}」を作ります`,
+          message: `① アクションの「アプリを開く」を追加\n② 「アプリ」を押して ${app.name} を選ぶ\n③ 名前を「${name}」にして完了\n\nもう作ってあれば、このまま使えます`,
+          actions: [{ label: "ショートカットを作りに行く" }],
+        })
+        if (pick === 0) await G.Safari.openURL("shortcuts://create-shortcut")
+      },
+    }
+    const relay = {
+      label: app.relay ? "ショートカットの画面を通して開く" : "ショートカットの画面を見せずに開く",
+      run: async () => {
+        if (app.relay) return put({ relay: undefined })
+        const word = shortcut ?? app.name
+        const pick = await G.Dialog.actionSheet({
+          title: `いつもの呼び出しショートカットに、${app.name} を開く「もし」を足します`,
+          message: `① 最後に「もし」を追加\n② 条件を「インテントスクリプト実行」の結果が「${word}」と「次と等しい」にする\n③ 「もし」の中に「アプリを開く」を入れ、${app.name} を選ぶ\n\n足す前や、出してから 24 秒を過ぎたときは、今までどおりショートカットの画面を通して開きます`,
+          actions: [{ label: `「${word}」をコピーして、この方法にする` }],
+        })
+        if (pick !== 0) return
+        put({ relay: true })
+        try { await G.Pasteboard.setString(word) } catch {}
+      },
+    }
     const choices: { label: string; destructive?: boolean; run: () => any }[] = [
+      ...(isStorePage(app) ? [viaShortcut] : []),
+      ...(shortcut !== null && app.storeId ? [relay] : []),
       { label: "上へ", run: () => swap(i - 1) },
       { label: "下へ", run: () => swap(i + 1) },
       {
@@ -1234,7 +1279,10 @@ function Editor(props: {
     ]
     const pick = await G.Dialog.actionSheet({
       title: app.name,
-      message: shortcut !== null ? `ショートカット「${shortcut}」を実行` : app.url,
+      message: shortcut === null ? app.url
+        : !app.storeId ? `ショートカット「${shortcut}」を実行`
+        : app.relay ? `画面を見せずに開く：オン\n前回：${lastAsk()}`
+        : `画面を見せずに開く：オフ\nショートカット「${shortcut}」を実行`,
       actions: choices.map(({ label, destructive }) => (destructive ? { label, destructive } : { label })),
     })
     await choices[pick ?? -1]?.run()
@@ -1311,12 +1359,45 @@ function Editor(props: {
       </HStack>
     ))
 
-  const row = (app: App, mark: string, action: () => void) => (
+  // よく使う順に並べ替える。only がなければ全部の分類
+  const [sorted, setSorted] = useState(canRestoreOrder())
+  const sortUse = async (only?: number) => {
+    const targets = groups.filter((g, i) => !g.kind && (only === undefined || i === only))
+    const top = targets.flatMap((g) => g.apps).filter((a) => usesOf(a) > 0).sort((a, b) => usesOf(b) - usesOf(a))
+    if (!top.length) {
+      await G.Dialog.alert({ title: "まだ記録がありません", message: "ランチャーからアプリを開くと、回数を数え始めます。何日か使ってから押してください" })
+      return
+    }
+    const pick = await G.Dialog.actionSheet({
+      title: only === undefined ? "全部の分類を、よく使う順に並べ替えますか？" : `「${groups[only].name}」を、よく使う順に並べ替えますか？`,
+      message: `よく使うものほど真ん中に来ます。多い順：${top.slice(0, 5).map((a) => `${a.name} ${usesOf(a)} 回`).join("、")}`,
+      actions: [{ label: "並べ替える" }],
+    })
+    if (pick !== 0) return
+    keepOrder(targets)
+    setSorted(true)
+    setMarking(-1)
+    onGroups(groups.map((g) => (targets.includes(g) ? { ...g, apps: sortByUse(g.apps, PAGE) } : g)))
+  }
+  const unsortUse = async () => {
+    const pick = await G.Dialog.actionSheet({
+      title: "並べ替える前の並びに戻しますか？",
+      message: "よく使う順にした分類を、すべて元の並びに戻します。アプリや回数の記録は消えません",
+      actions: [{ label: "元に戻す" }],
+    })
+    if (pick !== 0) return
+    onGroups(restoreOrder(groups))
+    setSorted(false)
+    setMarking(-1)
+  }
+
+  const row = (app: App, mark: string, action: () => void, uses = 0) => (
     <Button key={`${app.name}-${app.storeId ?? app.url}`} buttonStyle="plain" action={action}>
       <HStack spacing={12} contentShape="rect">
         <AppIcon app={app} size={34} />
         <Text>{app.name}</Text>
         <Spacer />
+        {uses ? <Text font="footnote" foregroundStyle="gray">{`${uses} 回`}</Text> : null}
         <Image systemName={mark} foregroundStyle="gray" />
       </HStack>
     </Button>
@@ -1434,7 +1515,7 @@ function Editor(props: {
           <Section header={<Text>{`「${groups[at].name}」の中身（${PAGE} 個ごとに 1 ページ・タップで並べ替えや変更）`}</Text>}>
             {apps.flatMap((a, i) => [
               ...(i > 0 && i % PAGE === 0 ? [<Text key={`page-${i}`} font="footnote">{`ここから ${i / PAGE + 1} ページ目`}</Text>] : []),
-              row(a, "ellipsis", () => edit(i)),
+              row(a, "ellipsis", () => edit(i), usesOf(a)),
             ])}
             {apps[marking] ? <Text font="footnote">{`「${apps[marking].name}」の記号を選んでください`}</Text> : null}
             {apps[marking]
@@ -1443,6 +1524,16 @@ function Editor(props: {
                   setMarking(-1)
                 })
               : null}
+          </Section>
+        )}
+        {weather ? null : (
+          <Section
+            header={<Text>よく使う順に並べ替え</Text>}
+            footer={<Text>ランチャーから開いた回数を数えています。勝手には並べ替えません。</Text>}
+          >
+            {apps.length > 1 ? <Button title={`「${groups[at].name}」を並べ替える`} action={() => sortUse(at)} /> : null}
+            <Button title="全部の分類を並べ替える" action={() => sortUse()} />
+            {sorted ? <Button title="元の並びに戻す" action={unsortUse} /> : null}
           </Section>
         )}
         {weather ? null : (
@@ -1598,18 +1689,21 @@ function Main({ group }: { group?: string }) {
       return
     }
     launching.current = true
+    const asked = ask(app) // 返事を待つ間に演出を進める
+    // 途中でほかの画面に移った。頼んだアプリが先に開いたのなら、回数だけ数える
+    const away = () => { asked?.then((ok) => { if (ok) countUse(app) }) }
     const at = { index, name: app.name, angle }
     setLaunch({ ...at, stage: 0 }) // 名前と位置を先に決める。動かすのと同時に変えると、動かずに急に出てしまう
     await wait(READY)
-    if (!launching.current) return
+    if (!launching.current) return away()
     setLaunch({ ...at, stage: 1 })
     await wait(LOCK - READY)
-    if (!launching.current) return // 途中でほかの画面に移った
+    if (!launching.current) return away()
     tick()
     setLaunch({ ...at, stage: 2 })
     await wait(LAUNCH - LOCK)
-    if (!launching.current) return
-    if (!(await openApp(app, finish))) endLaunch() // 開けなかったら元に戻す
+    if (!launching.current) return away()
+    if (!(await openApp(app, finish, asked))) endLaunch() // 開けなかったら元に戻す
   }
 
   // なぞった指を離したときに、下にあったボタンや背景が反応しないようにする
