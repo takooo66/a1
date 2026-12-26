@@ -1172,12 +1172,6 @@ const KNOB = knobArt()
 const LAP = markRing(26)
 const MONO = "Menlo"
 const DARK = "rgb(5, 7, 12)"
-// 弦を弾いたときの、ごく軽い振動。振動を切っているとき・使えない版では鳴らさない
-function pluck() {
-  if (!loadHaptic()) return
-  const light = ["selection", "lightImpact"].find((name) => availableHaptics().some((h) => h.name === name))
-  if (light) playHaptic(light)
-}
 const SLACK = 16 // 真ん中のどこを押しても、引き始めるまではつまみを動かさない
 const QUIET_TURN = 40 // コマンドの間に、ダイヤルの飾りが回る角度
 
@@ -1473,12 +1467,6 @@ function CommandPad({ side, list, ready, pad }: {
       </ZStack>
     )
   }, [up, side, canPlan, armLit, upLit, downLit, themeName])
-
-  const heard = useRef(0)
-  useEffect(() => {
-    if (bent && !done && passed !== heard.current) pluck()
-    heard.current = passed
-  }, [passed])
 
   // 真ん中の輪と曲がる所は、指に合わせて歯車のように回る（少しずつ、段で動かす）
   const turnHub = Math.round((across / TRACK) * 9) * 10 + Math.round(turned / 7) * 10
