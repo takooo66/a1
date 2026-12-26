@@ -12,6 +12,7 @@ import { sendEnding } from "./signal"
 import { SKY } from "./sky"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
+import { canRestoreOrder, countUse, keepOrder, restoreOrder, sortByUse, usesOf } from "./usage"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast } from "./weather"
 
 const {
@@ -137,6 +138,7 @@ async function openApp(app: App, finish: () => void): Promise<boolean> {
     })
     return false
   }
+  countUse(app)
   finish()
   return true
 }
@@ -1311,12 +1313,45 @@ function Editor(props: {
       </HStack>
     ))
 
-  const row = (app: App, mark: string, action: () => void) => (
+  // よく使う順に並べ替える。only がなければ全部の分類
+  const [sorted, setSorted] = useState(canRestoreOrder())
+  const sortUse = async (only?: number) => {
+    const targets = groups.filter((g, i) => !g.kind && (only === undefined || i === only))
+    const top = targets.flatMap((g) => g.apps).filter((a) => usesOf(a) > 0).sort((a, b) => usesOf(b) - usesOf(a))
+    if (!top.length) {
+      await G.Dialog.alert({ title: "まだ記録がありません", message: "ランチャーからアプリを開くと、回数を数え始めます。何日か使ってから押してください" })
+      return
+    }
+    const pick = await G.Dialog.actionSheet({
+      title: only === undefined ? "全部の分類を、よく使う順に並べ替えますか？" : `「${groups[only].name}」を、よく使う順に並べ替えますか？`,
+      message: `よく使うものほど真ん中に来ます。多い順：${top.slice(0, 5).map((a) => `${a.name} ${usesOf(a)} 回`).join("、")}`,
+      actions: [{ label: "並べ替える" }],
+    })
+    if (pick !== 0) return
+    keepOrder(targets)
+    setSorted(true)
+    setMarking(-1)
+    onGroups(groups.map((g) => (targets.includes(g) ? { ...g, apps: sortByUse(g.apps, PAGE) } : g)))
+  }
+  const unsortUse = async () => {
+    const pick = await G.Dialog.actionSheet({
+      title: "並べ替える前の並びに戻しますか？",
+      message: "よく使う順にした分類を、すべて元の並びに戻します。アプリや回数の記録は消えません",
+      actions: [{ label: "元に戻す" }],
+    })
+    if (pick !== 0) return
+    onGroups(restoreOrder(groups))
+    setSorted(false)
+    setMarking(-1)
+  }
+
+  const row = (app: App, mark: string, action: () => void, uses = 0) => (
     <Button key={`${app.name}-${app.storeId ?? app.url}`} buttonStyle="plain" action={action}>
       <HStack spacing={12} contentShape="rect">
         <AppIcon app={app} size={34} />
         <Text>{app.name}</Text>
         <Spacer />
+        {uses ? <Text font="footnote" foregroundStyle="gray">{`${uses} 回`}</Text> : null}
         <Image systemName={mark} foregroundStyle="gray" />
       </HStack>
     </Button>
@@ -1434,7 +1469,7 @@ function Editor(props: {
           <Section header={<Text>{`「${groups[at].name}」の中身（${PAGE} 個ごとに 1 ページ・タップで並べ替えや変更）`}</Text>}>
             {apps.flatMap((a, i) => [
               ...(i > 0 && i % PAGE === 0 ? [<Text key={`page-${i}`} font="footnote">{`ここから ${i / PAGE + 1} ページ目`}</Text>] : []),
-              row(a, "ellipsis", () => edit(i)),
+              row(a, "ellipsis", () => edit(i), usesOf(a)),
             ])}
             {apps[marking] ? <Text font="footnote">{`「${apps[marking].name}」の記号を選んでください`}</Text> : null}
             {apps[marking]
@@ -1443,6 +1478,16 @@ function Editor(props: {
                   setMarking(-1)
                 })
               : null}
+          </Section>
+        )}
+        {weather ? null : (
+          <Section
+            header={<Text>よく使う順に並べ替え</Text>}
+            footer={<Text>ランチャーから開いた回数を数えています。勝手には並べ替えません。</Text>}
+          >
+            {apps.length > 1 ? <Button title={`「${groups[at].name}」を並べ替える`} action={() => sortUse(at)} /> : null}
+            <Button title="全部の分類を並べ替える" action={() => sortUse()} />
+            {sorted ? <Button title="元の並びに戻す" action={unsortUse} /> : null}
           </Section>
         )}
         {weather ? null : (
