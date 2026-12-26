@@ -8,7 +8,7 @@ import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRE
 import { AIM, Art, Cmd, APP_GLYPHS, GLYPHS, aimMarks, appRing, boldArcs, crosses, debris, emblem, geometry, hatch, hubRing, iconRing, orbits, outerRing, pickRing, rimArcs, signal, sparkles, spoke, thorns, waveRing } from "./art"
 import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
-import { askOpen, sendEnding } from "./signal"
+import { askOpen, lastAsk, sendEnding } from "./signal"
 import { SKY } from "./sky"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
@@ -1240,8 +1240,8 @@ function Editor(props: {
           actions: [{ label: `「${word}」をコピーして、この方法にする` }],
         })
         if (pick !== 0) return
-        try { await G.Pasteboard.setString(word) } catch {}
         put({ relay: true })
+        try { await G.Pasteboard.setString(word) } catch {}
       },
     }
     const choices: { label: string; destructive?: boolean; run: () => any }[] = [
@@ -1279,7 +1279,10 @@ function Editor(props: {
     ]
     const pick = await G.Dialog.actionSheet({
       title: app.name,
-      message: shortcut !== null ? `ショートカット「${shortcut}」を実行` : app.url,
+      message: shortcut === null ? app.url
+        : !app.storeId ? `ショートカット「${shortcut}」を実行`
+        : app.relay ? `画面を見せずに開く：オン\n前回：${lastAsk()}`
+        : `画面を見せずに開く：オフ\nショートカット「${shortcut}」を実行`,
       actions: choices.map(({ label, destructive }) => (destructive ? { label, destructive } : { label })),
     })
     await choices[pick ?? -1]?.run()
@@ -1687,17 +1690,19 @@ function Main({ group }: { group?: string }) {
     }
     launching.current = true
     const asked = ask(app) // 返事を待つ間に演出を進める
+    // 途中でほかの画面に移った。頼んだアプリが先に開いたのなら、回数だけ数える
+    const away = () => { asked?.then((ok) => { if (ok) countUse(app) }) }
     const at = { index, name: app.name, angle }
     setLaunch({ ...at, stage: 0 }) // 名前と位置を先に決める。動かすのと同時に変えると、動かずに急に出てしまう
     await wait(READY)
-    if (!launching.current) return
+    if (!launching.current) return away()
     setLaunch({ ...at, stage: 1 })
     await wait(LOCK - READY)
-    if (!launching.current) return // 途中でほかの画面に移った
+    if (!launching.current) return away()
     tick()
     setLaunch({ ...at, stage: 2 })
     await wait(LAUNCH - LOCK)
-    if (!launching.current) return
+    if (!launching.current) return away()
     if (!(await openApp(app, finish, asked))) endLaunch() // 開けなかったら元に戻す
   }
 

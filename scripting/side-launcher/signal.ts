@@ -11,6 +11,7 @@ export type Ending = string
 
 const FILE = "side_launcher_signal.json"
 const REPLY = "side_launcher_reply.json" // 受け取ったという返事
+const REPLY_KEY = "side_launcher_reply"
 
 function paths(file: string): string[] {
   const dirs: string[] = []
@@ -52,6 +53,7 @@ export async function waitEnding(limit: number): Promise<Ending | "timeout"> {
   while (Date.now() - start < limit) {
     const e = await readEnding(start - 1000)
     if (e) {
+      try { G.Storage.set(REPLY_KEY, e.at) } catch {} // ファイルを書けない版のために、両方で返事をする
       await writeAll(REPLY, { at: e.at })
       return e.ending
     }
@@ -62,8 +64,18 @@ export async function waitEnding(limit: number): Promise<Ending | "timeout"> {
 
 // ---- 待っているショートカットに、アプリを開いてもらう ----
 
-const REPLY_WAIT = 600 // この間（ミリ秒）に返事がなければ、だれも待っていない
-const SWITCH_WAIT = 1800 // 返事のあと、この間にアプリが切り替わらなければ、開けなかったとみなす
+const REPLY_WAIT = 900 // この間（ミリ秒）に返事がなければ、だれも待っていない
+const SWITCH_WAIT = 2500 // 返事のあと、この間にアプリが切り替わらなければ、開けなかったとみなす
+
+// 前に頼んだときの結果。設定に出して、どこで止まったか分かるようにする
+const LAST_KEY = "side_launcher_ask_last"
+export const lastAsk = (): string => G.Storage.get(LAST_KEY) ?? "まだ使っていません"
+function done(ok: boolean, text: string): boolean {
+  const d = new Date()
+  const two = (n: number) => String(n).padStart(2, "0")
+  try { G.Storage.set(LAST_KEY, `${two(d.getHours())}:${two(d.getMinutes())} ${text}`) } catch {}
+  return ok
+}
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 
@@ -86,6 +98,7 @@ export async function askOpen(name: string): Promise<boolean> {
   const canSee = watch()
   await writeAll(FILE, { ending: name, at })
   const replied = async () => {
+    try { if (G.Storage.get(REPLY_KEY) === at) return true } catch {}
     for (const p of paths(REPLY)) {
       try {
         if (JSON.parse(await G.FileManager.readAsString(p)).at === at) return true
@@ -94,15 +107,16 @@ export async function askOpen(name: string): Promise<boolean> {
     return false
   }
   while (!(await replied())) {
-    if (leftAt >= at) return true
-    if (Date.now() - at > REPLY_WAIT) return false
+    if (leftAt >= at) return done(true, "開けました（返事より先に切り替わり）")
+    if (Date.now() - at > REPLY_WAIT) return done(false, "待っているショートカットから返事がありませんでした")
     await sleep(50)
   }
-  if (!canSee) return true // 切り替わったかを見られない版では、返事を信じる
   const from = Date.now()
+  const took = `返事 ${((from - at) / 1000).toFixed(2)} 秒`
+  if (!canSee) return done(true, `${took}。切り替わりは確かめられません`) // その版では、返事を信じる
   while (leftAt < at) {
-    if (Date.now() - from > SWITCH_WAIT) return false
+    if (Date.now() - from > SWITCH_WAIT) return done(false, `${took}。でもアプリが切り替わりませんでした（「もし」の条件か中身を確認）`)
     await sleep(50)
   }
-  return true
+  return done(true, `開けました（${took}）`)
 }
