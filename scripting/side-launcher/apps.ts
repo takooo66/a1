@@ -121,7 +121,7 @@ export const PRESETS: App[] = [
   { name: "雀魂", url: "https://apps.apple.com/jp/app/id1469186379", storeId: 1469186379 },
   { name: "Among Us", url: "https://apps.apple.com/jp/app/id1351168404", storeId: 1351168404 },
   { name: "リバーシZERO", url: "https://apps.apple.com/jp/app/id1126032958", storeId: 1126032958 },
-  { name: "StageCameraHD", url: "https://apps.apple.com/jp/app/id912177018", storeId: 912177018 },
+  { name: "StageCameraHD", url: "stagecamerahd://", storeId: 912177018 },
   { name: "Muse", url: "https://apps.apple.com/jp/app/id6760173601", storeId: 6760173601 },
   { name: "Claude Duet", url: "https://apps.apple.com/jp/app/id6803276000", storeId: 6803276000 },
   { name: "計算機", url: "calc://", symbol: "plus.forwardslash.minus", color: "#F09A37" },
@@ -164,8 +164,14 @@ export function loadGroups(): Group[] {
   return next
 }
 
+// App Store のページで登録したあとに URL が分かったものは、直接開くようにする
+function useFoundURL(app: App): App {
+  const url = isStorePage(app) ? presetURL(app) : ""
+  return url && url !== app.url ? { ...app, url } : app
+}
+
 function loadAppGroups(): Group[] {
-  let groups = readGroups()
+  let groups = readGroups().map((g) => ({ ...g, apps: g.apps.map(useFoundURL) }))
   if (G.Storage.get(ADD_KEY)) return groups
   for (const { group, symbol, apps } of ADD) {
     if (symbol && groups.length < MAX_GROUPS && !groups.some((g) => g.name === group)) {
