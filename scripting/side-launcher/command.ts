@@ -207,35 +207,60 @@ export function trackArt(m: number, way: number): Piece[] {
 }
 
 // ---- 枝 ----
-// 真ん中から幹が伸び、枝分かれしながら広がる。1 本ずつ、根元から先へ順に描く
+// 真ん中から幹が伸び、枝分かれしながら広がる。
+// 線はまっすぐな区間に分け、区間ごとに根元を箱の真ん中に置く。拡大するだけで、根元から先へ伸びて見える
 
 export type Branch = {
-  x: number; y: number; art: Art // art の線は、根元から先への順に並べる
+  x: number; y: number; art: Art
   delay: number; long: number // 伸び始めるまでと、伸びきるまで（秒）
   width: number; alpha: number // alpha 1 = いちばん明るい線
-  leaves: boolean // 先に点がともる
+  grows: boolean // false = 伸びずに、その場でともる（輪に沿った線と、先端の飾り）
 }
 
-const SLOW = 1.4 // 広がる速さ。大きいほどゆっくり
+const SLOW = 1.9 // 広がる速さ。大きいほどゆっくり
 
-// 図形の座標（真ん中が O）で描いた線を、ちょうどよい大きさの箱に入れる
-function grow(way: number, line: Cmd[], delay: number, long: number, width: number, alpha: number, dot: Cmd[] = []): Branch {
-  const xs: number[] = [], ys: number[] = []
+// 図形の座標（真ん中が O）で描いたものを、root が真ん中に来る箱に入れる
+function part(way: number, root: Spot, line: Cmd[], dot: Cmd[], rest: Pick<Branch, "delay" | "long" | "width" | "alpha" | "grows">): Branch {
+  let reach = 0
+  const see = (x: number, y: number, r = 0) => { reach = Math.max(reach, Math.abs(x - root.x) + r, Math.abs(y - root.y) + r) }
   for (const c of [...line, ...dot]) {
-    if (c.t === "M" || c.t === "L") { xs.push(c.x); ys.push(c.y) }
-    else if (c.t === "C") { xs.push(c.cx); ys.push(c.cy) }
-    else if (c.t === "A") for (const k of [0, 0.5, 1]) { xs.push(c.cx + c.r * Math.cos(c.a0 + c.da * k)); ys.push(c.cy + c.r * Math.sin(c.a0 + c.da * k)) }
+    if (c.t === "M" || c.t === "L") see(c.x, c.y)
+    else if (c.t === "C") see(c.cx, c.cy, c.r)
+    else if (c.t === "A") for (const k of [0, 0.5, 1]) see(c.cx + c.r * Math.cos(c.a0 + c.da * k), c.cy + c.r * Math.sin(c.a0 + c.da * k))
   }
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
-  const size = Math.ceil(Math.max(x1 - x0, y1 - y0)) + 24
-  const dx = size / 2 - (x0 + x1) / 2, dy = size / 2 - (y0 + y1) / 2
+  const size = Math.ceil(reach + 6) * 2
+  const dx = size / 2 - root.x, dy = size / 2 - root.y
   const move = (cmds: Cmd[]) => cmds.map((c): Cmd =>
     c.t === "M" || c.t === "L" ? { ...c, x: c.x + dx, y: c.y + dy }
       : c.t === "C" || c.t === "A" ? { ...c, cx: c.cx + dx, cy: c.cy + dy } : c)
   return {
-    x: ((x0 + x1) / 2 - O) * way, y: (y0 + y1) / 2 - O, art: mirror({ size, line: move(line), dot: move(dot) }, way),
-    delay: delay * SLOW, long: long * SLOW, width, alpha, leaves: dot.length > 0,
+    ...rest, x: (root.x - O) * way, y: root.y - O, art: mirror({ size, line: move(line), dot: move(dot) }, way),
+    delay: rest.delay * SLOW, long: rest.long * SLOW,
   }
+}
+
+// 折れ線を、根元の区間から順に伸ばす。end = 伸びきったときにともる飾り。dashed = 何番目の区間から破線にするか
+function sprout(way: number, points: Spot[], delay: number, long: number, width: number, alpha: number, end: Cmd[] = [], dashed = 99): Branch[] {
+  const lens = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y))
+  const all = lens.reduce((a, b) => a + b, 0)
+  let run = 0
+  const list = lens.map((len, i) => {
+    const line = i >= dashed ? dashes(points[i], points[i + 1], 7, 5) : seg(points[i], points[i + 1])
+    const b = part(way, points[i], line, [], { delay: delay + (long * run) / all, long: Math.max(0.04, (long * len) / all), width, alpha, grows: true })
+    run += len
+    return b
+  })
+  if (end.length) list.push(part(way, points[points.length - 1], [], end, { delay: delay + long * 0.9, long: 0.08, width, alpha, grows: false }))
+  return list
+}
+
+// 輪に沿った線。短く分けて、根元から順にともす
+function creep(way: number, from: number, to: number, delay: number, long: number, width: number, alpha: number): Branch[] {
+  const n = 6, step = (to - from) / n
+  return Array.from({ length: n }, (_, i) => {
+    const a = from + step * i
+    return part(way, on(O, a + step / 2, TRACK), curve(O, TRACK, a, a + step), [], { delay: delay + (long * i) / n, long: long / n + 0.02, width, alpha, grows: false })
+  })
 }
 
 // 枝の先に付ける飾り（真ん中を 0 とした場所で書く）
@@ -255,27 +280,24 @@ const needle = (a: number, side: number, r0: number, r1: number, w: number): Cmd
 }
 
 // 幹。長押しの間に、真ん中から輪まで伸びる
-export const trunkArt = (way: number): Branch => grow(way, seg(at(46, 0), at(TRACK, 0)), 0, 0.26 / SLOW, 2.2, 1)
+export const trunkArt = (way: number): Branch => sprout(way, [at(46, 0), at(TRACK, 0)], 0, 0.3 / SLOW, 2.2, 1)[0]
 
 // marks = 縦の文字の上の三角（左右を裏返す前の位置）
 export function treeArt(way: number, plan: boolean, marks: { main: Spot; dim: Spot }): Branch[] {
-  const top = on(O, UP, TRACK), bend = at(TRACK, 0), cell = at(CELL_AT.x, CELL_AT.y)
+  const top = on(0, UP, TRACK)
   const list: Branch[] = []
-  const line = (points: Spot[]): Cmd[] => points.map((p, i): Cmd => ({ t: i ? "L" : "M", ...p }))
-  const add = (cmds: Cmd[], delay: number, long: number, width: number, alpha: number) => list.push(grow(way, cmds, delay, long, width, alpha))
   // 回路のように、45 度で折れながら伸びる枝
-  const wire = (points: [number, number][], delay: number, long: number, width: number, alpha: number, end: Cmd[] = []) =>
-    list.push(grow(way, line(points.map(([x, y]) => at(x, y))), delay, long, width, alpha, end))
+  const wire = (points: [number, number][], delay: number, long: number, width: number, alpha: number, end: Cmd[] = [], dashed = 99) =>
+    list.push(...sprout(way, points.map(([x, y]) => at(x, y)), delay, long, width, alpha, end, dashed))
   const THICK = 2.4
 
   // 輪に沿って、上下に分かれる
-  if (plan) add(curve(O, TRACK, 0, UP), 0, 0.16, 1.4, 0.9)
-  add(curve(O, TRACK, 0, DOWN), 0, 0.16, 1.4, 0.9)
-  add(curve(O, TRACK, DOWN, 104), 0.16, 0.14, 1.2, 0.7)
+  if (plan) list.push(...creep(way, 0, UP, 0, 0.16, 1.4, 0.9))
+  list.push(...creep(way, 0, DOWN, 0, 0.16, 1.4, 0.9))
+  list.push(...creep(way, DOWN, 104, 0.16, 0.14, 1.2, 0.7))
 
   // 曲がる所から: 電池へ、三角へ
-  const knee = at(166, -37), elbow = at(196, -63)
-  add([...seg(bend, knee), ...dashes(knee, elbow, 7, 5), ...dashes(elbow, { x: cell.x - 19, y: cell.y + 23 }, 7, 5)], 0.08, 0.24, 1.1, 1)
+  wire([[TRACK, 0], [166, -37], [196, -63], [CELL_AT.x - 19, CELL_AT.y + 23]], 0.08, 0.24, 1.1, 1, [], 1)
   const mx = marks.main.x, dx = marks.dim.x, dy = marks.dim.y - 12
   wire([[TRACK, 0], [167, 22], [167, 40], [mx, 40 + mx - 167], [mx, marks.main.y - 14]], 0.08, 0.2, 1, 0.75)
   wire([[167, 22], [dx - (dy - 22), 22], [dx, dy]], 0.14, 0.16, 0.8, 0.5)
@@ -285,8 +307,8 @@ export function treeArt(way: number, plan: boolean, marks: { main: Spot; dim: Sp
 
   // 予定の関節から: 上へ伸びる、いちばん大きな木
   if (plan) {
-    add(seg(top, cell), 0.18, 0.18, 1.1, 1)
-    add(seg(top, at(-38, -135)), 0.18, 0.18, 0.8, 0.5)
+    wire([[top.x, top.y], [CELL_AT.x, CELL_AT.y]], 0.18, 0.18, 1.1, 1)
+    wire([[top.x, top.y], [-38, -135]], 0.18, 0.18, 0.8, 0.5)
     wire([[78, -168], [78, -196], [58, -216], [58, -354]], 0.2, 0.3, 1.5, 1, cube(58, -359))
     wire([[70, -168], [70, -192], [50, -212], [50, -304]], 0.22, 0.24, 0.8, 0.75, poly([50, -308], [50, -338], [41, -308]))
     wire([[66, -224], [66, -286]], 0.3, 0.14, THICK, 1, beads(66, -294, 0, -6, 2))

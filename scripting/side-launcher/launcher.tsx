@@ -1214,28 +1214,18 @@ function Plates({ cmds, size }: { cmds: Cmd[]; size: number }) {
   return <PathShape path={pathOf(cmds)} fill={C.shine} frame={{ width: size, height: size }} />
 }
 
-// 枝。shown のとき、根元から先へ伸びる。消えるときは、先の枝から順に縮む
+// 枝の 1 区間。shown のとき、根元から先へ伸びる。消えるときは、先の枝から順に縮む
 function BranchView({ branch: b, shown, back }: { branch: Branch; shown: boolean; back: number }) {
   const f = { width: b.art.size, height: b.art.size }
-  const color = b.alpha === 1 ? C.bright : ink(b.alpha)
   const wait = shown ? b.delay : back
   return (
     <ZStack frame={f} offset={{ x: b.x, y: b.y }}>
-      {/* 縮みきった線の端が、点として残らないように消す */}
-      <ZStack frame={f} opacity={shown ? 1 : 0} animation={spring(0.05, 0, shown, shown ? wait : wait + 0.1)}>
-        <PathShape
-          path={pathOf(b.art.line)}
-          trim={{ from: 0, to: shown ? 1 : 0 }}
-          stroke={stroke(color, b.width)}
-          frame={f}
-          animation={spring(shown ? b.long : 0.14, 0, shown, wait)}
-        />
-      </ZStack>
-      {b.leaves ? (
-        <ZStack frame={f} opacity={shown ? 1 : 0} animation={spring(0.16, 0, shown, shown ? b.delay + b.long * 0.75 : 0)}>
-          <PathShape path={pathOf(b.art.dot)} fill={C.bright} frame={f} />
+      {/* 縮みきった線が、点として残らないように消す */}
+      <ZStack frame={f} opacity={shown ? 1 : 0} animation={spring(b.grows ? 0.04 : shown ? b.long : 0.08, 0, shown, shown || !b.grows ? wait : wait + 0.08)}>
+        <ZStack frame={f} scaleEffect={shown || !b.grows ? 1 : 0.02} animation={spring(shown ? b.long * 1.3 : 0.12, 0, shown, wait)}>
+          <Lines art={b.art} color={b.alpha === 1 || !b.art.line.length ? C.bright : ink(b.alpha)} width={b.width} />
         </ZStack>
-      ) : null}
+      </ZStack>
     </ZStack>
   )
 }
@@ -1381,8 +1371,8 @@ function CommandPad({ side, list, ready, pad }: {
     return { list, last: Math.max(...list.map((b) => b.delay)) }
   }, [side, canPlan, far])
   const branches = useMemo(() => (
-    <ZStack frame={f}>
-      {tree.list.map((b, i) => <BranchView key={`branch-${i}`} branch={b} shown={up} back={(tree.last - b.delay) * 0.35} />)}
+    <ZStack frame={f} opacity={up ? 1 : 0} animation={spring(up ? 0.01 : 0.2, 0, up, up ? 0 : 0.3)}>
+      {tree.list.map((b, i) => <BranchView key={`branch-${i}`} branch={b} shown={up} back={(tree.last - b.delay) * 0.28} />)}
     </ZStack>
   ), [up, tree, themeName])
 
@@ -1456,23 +1446,23 @@ function CommandPad({ side, list, ready, pad }: {
       <ZStack frame={f}>
         <JointView joint={j.hub} at={{ x: 0, y: 0 }} up={up} spin={bent ? 30 * way : 0} delay={0} />
         <JointView joint={j.bend} at={spot(0, TRACK, way)} up={up} spin={bent ? 45 : 0} delay={0} />
-        {canPlan ? <JointView joint={j.plan} at={spot(UP, TRACK, way)} up={up} spin={end < 0 ? 60 * way : 0} delay={0.17} dim={aim > 0 ? 0.4 : 1} /> : null}
+        {canPlan ? <JointView joint={j.plan} at={spot(UP, TRACK, way)} up={up} spin={end < 0 ? 60 * way : 0} delay={0.24} dim={aim > 0 ? 0.4 : 1} /> : null}
         {canPlan ? (
           <ZStack frame={{ width: ART.pick.size, height: ART.pick.size }} offset={spot(UP, TRACK, way)}>
             <ZStack
               frame={{ width: ART.pick.size, height: ART.pick.size }}
               scaleEffect={up ? 1 : 0.2}
               opacity={up ? (aim > 0 ? 0.4 : 1) : 0}
-              animation={spring(up ? 0.42 : 0.24, up ? 0.18 : 0, `${up}${aim > 0}`, up && !aim ? 0.17 : 0)}
+              animation={spring(up ? 0.42 : 0.24, up ? 0.18 : 0, `${up}${aim > 0}`, up && !aim ? 0.24 : 0)}
             >
               <Lines art={ART.pick} color={C.bright} width={1.2} glow={end < 0} />
             </ZStack>
           </ZStack>
         ) : null}
-        <JointView joint={j.weather} at={spot(DOWN, TRACK, way)} up={up} spin={end > 0 ? 60 * way : 0} delay={0.17} dim={aim < 0 ? 0.4 : 1} />
-        <JointView joint={j.cell} at={{ x: CELL_AT.x * way, y: CELL_AT.y }} up={up} spin={0} delay={0.4} />
+        <JointView joint={j.weather} at={spot(DOWN, TRACK, way)} up={up} spin={end > 0 ? 60 * way : 0} delay={0.24} dim={aim < 0 ? 0.4 : 1} />
+        <JointView joint={j.cell} at={{ x: CELL_AT.x * way, y: CELL_AT.y }} up={up} spin={0} delay={0.56} />
         {cell ? (
-          <ZStack frame={{ width: cell.size, height: cell.size }} offset={{ x: CELL_AT.x * way, y: CELL_AT.y }} opacity={up ? 1 : 0} animation={fade(0.54)}>
+          <ZStack frame={{ width: cell.size, height: cell.size }} offset={{ x: CELL_AT.x * way, y: CELL_AT.y }} opacity={up ? 1 : 0} animation={fade(0.74)}>
             <Plates cmds={cell.dot} size={cell.size} />
           </ZStack>
         ) : null}
@@ -1504,7 +1494,7 @@ function CommandPad({ side, list, ready, pad }: {
     const code = `00-${bent ? "01" : "__"}-${done ? (end < 0 ? "02" : "03") : "__"}`
     const mark = { x: (far - 131) * way, y: 92 }, dimMark = { x: (far - 71) * way, y: 50 }
     return (
-      <ZStack frame={f} opacity={up ? 1 : 0} animation={fade(0.42)}>
+      <ZStack frame={f} opacity={up ? 1 : 0} animation={fade(0.6)}>
         {list.map(names)}
         <Bar x={(TRACK + 33) * way} y={0} w={12} h={1.2} color={C.bright} />
         <ZStack frame={{ width: 70, height: 16 }} offset={{ x: (TRACK + 80) * way, y: 0 }}><Seconds on={up} right={nearSide} /></ZStack>
