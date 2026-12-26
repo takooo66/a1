@@ -64,6 +64,7 @@ async function run() {
     if (lock) {
       // ひとまわり大きく描いて縮める。玉は小さくなりすぎないよう少し大きく
       FLOW.dot = LOCK.dot
+      FLOW.len = LOCK.len
       d = lockTheme(drawingNow(size.width * LOCK.draw, size.height * LOCK.draw, now, env, String(Widget.parameter ?? ""), LOCK.rows))
     } else {
       d = drawingNow(size.width, size.height, now, env, String(Widget.parameter ?? ""))

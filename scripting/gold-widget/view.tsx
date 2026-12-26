@@ -293,7 +293,9 @@ export function drawingNow(width: number, height: number, now = new Date(), env:
 // ロック画面の横長ウィジェット（accessoryRectangular）用
 // - ホーム画面より小さい枠なので、ひとまわり大きく描いてから縮め、線はそのぶん太くする
 // - ロック画面は iOS が白一色にするので、地を黒（＝透ける）、線を白にする
-export const LOCK = { draw: 1.45, rows: 2.4, line: 1.5, dot: 2.8 }
+// draw: 描く大きさの倍率（小さいほど図形が大きく見える）/ rows: 縦のマスの数 / line: 線の太さの倍率
+// dot: 玉の半径 / len: 玉の道のマスの数（マスが少ないので、ホーム画面の 8〜14 より短くしないと玉が出ない）
+export const LOCK = { draw: 1.2, rows: 2.0, line: 1.25, dot: 2.8, len: [4, 8] as [number, number] }
 
 export function lockTheme(d: Drawing): Drawing {
   d.theme = { ...d.theme, outer: "#000000", panel: "#000000", ink: "#FFFFFF", chrome: undefined }
