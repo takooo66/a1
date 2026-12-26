@@ -36,12 +36,9 @@ const SKY_MOD: Record<Sky, { upH: number; pupRy: number; label: string }> = {
 export const LIL = {
   lockBright: 0.8, // ロック画面の白目の明るさの倍率（1 より小さいと暗く。壁紙から浮かないように少し暗め）
   lockGlow: 0.06, // ロック画面の、目のまわりの光の濃さ（ホーム画面は 0.12）
-  // ふわふわ：周期のちがう 2 つの上下の揺れを重ねる（lil guy のページと同じ 2.8 秒・1.7 秒）
-  // 揺れ幅は目の横幅に対する割合（ページは横 320 に対して 10・4）
-  float: [
-    { duration: 2.8, ratio: 10 / 320 },
-    { duration: 1.7, ratio: 4 / 320 },
-  ],
+  // ふわふわの上下の揺れ（周期は lil guy のページと同じ 2.8 秒）。揺れ幅は目の横幅に対する割合
+  // 周期のちがう揺れを 2 つ重ねると、ロック画面でウィジェットが出なくなったので 1 つにしている
+  float: { duration: 2.8, ratio: 12 / 320 },
 }
 
 export function moodFor(hour: number, sky?: Sky, temp?: number, isDay = hour >= 6 && hour < 18): Mood {
@@ -246,14 +243,12 @@ export function FitEyes({ m, width, height, lock = false, margin = 0.04 }: { m: 
       {asleep ? (
         <Eyes state={m} width={w} lock={lock} />
       ) : (
-        <VStack swingAnimation={{ y: { duration: LIL.float[0].duration, distance: w * LIL.float[0].ratio } }}>
-          <VStack swingAnimation={{ y: { duration: LIL.float[1].duration, distance: w * LIL.float[1].ratio } }}>
-            <AnimatedFrames duration={LOOP_SECONDS}>
-              {LOOP.map(([blink, dir]) => (
-                <Eyes state={m} width={w} pose={{ blink, gaze: dir * gazeRange }} lock={lock} />
-              ))}
-            </AnimatedFrames>
-          </VStack>
+        <VStack swingAnimation={{ y: { duration: LIL.float.duration, distance: w * LIL.float.ratio } }}>
+          <AnimatedFrames duration={LOOP_SECONDS}>
+            {LOOP.map(([blink, dir]) => (
+              <Eyes state={m} width={w} pose={{ blink, gaze: dir * gazeRange }} lock={lock} />
+            ))}
+          </AnimatedFrames>
         </VStack>
       )}
     </ZStack>

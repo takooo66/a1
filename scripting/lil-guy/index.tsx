@@ -24,6 +24,8 @@ function Main() {
 }
 
 async function run() {
+  // 置いてあるウィジェットを描き直させる（更新したあと、すぐ新しい表示にするため）
+  try { await Widget.reloadUserWidgets() } catch {}
   await Navigation.present({ element: <Main /> })
   Script.exit()
 }
