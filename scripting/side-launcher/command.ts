@@ -125,18 +125,25 @@ export function knobArt(): Art {
 export const GATE = 720
 const O = GATE / 2
 const at = (x: number, y: number): Spot => ({ x: O + x, y: O + y })
-// 輪と中心が同じ、扇の下地。gauge = 電池と一日の目盛り
-const FAN = { from: -47, to: 52 } // 扇の、2 本の針より内側
-export function sceneArt(way: number): { far: Art; near: Art } {
-  const far: Art = { size: GATE, line: [], dot: [] }, near: Art = { size: GATE, line: [], dot: [] }
-  for (const [r, a, b] of [[213, -47, -13], [213, 13, 40], [292, -48, -8], [292, 8, 52], [330, -40, -24], [330, 30, 44]]) far.line.push(...curve(O, r, a, b))
-  for (let a = FAN.from; a <= FAN.to; a += 3) if (Math.abs(a) > 11) far.dot.push(ring(on(O, a, 252), 0.8))
-  for (const [a, b, r0, r1] of [[-29, -24, 214, 226], [26, 32, 200, 208], [-12, -9, 284, 291], [40, 43, 293, 301]]) near.dot.push(...plate(O, r0, r1, a, b))
-  return { far: mirror(far, way), near: mirror(near, way) }
+// 扇は、奥へ引いた分だけ 3 段で外へ広がる。OPENS = 段が開く所（引いた距離）
+export const OPENS = [40, 80, 120]
+const levelAt = (r: number) => (r < 232 ? 1 : r < 294 ? 2 : 3)
+
+// 輪と中心が同じ、扇の下地。1 段ずつ分けておく
+export function sceneArt(way: number): { line: Art; plates: Art }[] {
+  const arcs = [[213, -47, -13], [213, 13, 40], [292, -48, -8], [292, 8, 52], [330, -40, -24], [330, 30, 44]]
+  const plates = [[-29, -24, 214, 226], [26, 32, 200, 208], [-12, -9, 284, 291], [40, 43, 293, 301]]
+  return OPENS.map((_, i) => {
+    const line: Art = { size: GATE, line: [], dot: [] }, plate2: Art = { size: GATE, line: [], dot: [] }
+    for (const [r, a, b] of arcs) if (levelAt(r) === i + 1) line.line.push(...curve(O, r, a, b))
+    if (i === 1) for (let a = -47; a <= 52; a += 3) if (Math.abs(a) > 11) line.dot.push(ring(on(O, a, 252), 0.8))
+    for (const [a, b, r0, r1] of plates) if (levelAt(r0) === i + 1) plate2.dot.push(...plate(O, r0, r1, a, b))
+    return { line: mirror(line, way), plates: mirror(plate2, way) }
+  })
 }
 // 奥へ引く間に、輪の側から順に光る弧。at = そこまで引いたら光る
 export function waves(way: number): { at: number; half: number; art: Art }[] {
-  return [[40, 192, 13, 45], [80, 213, 13, 40], [120, 292, 8, 48]].flatMap(([at, r, a, b]) =>
+  return [[OPENS[0], 192, 13, 45], [OPENS[1], 213, 13, 40], [OPENS[2], 292, 8, 48]].flatMap(([at, r, a, b]) =>
     [-1, 1].map((m) => ({ at, half: m, art: mirror({ size: GATE, line: curve(O, r, m * a, m * b), dot: [] }, way) })))
 }
 // 扇の内側に沿う目盛り。上が電池、下が一日。part（0〜1）まで明るい
@@ -195,13 +202,14 @@ export type Branch = {
   delay: number; long: number // 伸び始めるまでと、伸びきるまで（秒）
   width: number; alpha: number // alpha 1 = いちばん明るい線
   half: number // 予定の側 -1、天気の側 1
+  level: number // 0 = 長押しで出る、1〜3 = 奥へ引いた分だけ順に出る
   grows: boolean // false = 伸びずに、その場でともる（輪に沿った線と、先端の飾り）
 }
 
 const SLOW = 1.9 // 広がる速さ。大きいほどゆっくり
 
 // 図形の座標（真ん中が O）で描いたものを、root が真ん中に来る箱に入れる
-function part(way: number, root: Spot, line: Cmd[], dot: Cmd[], rest: Pick<Branch, "delay" | "long" | "width" | "alpha" | "grows" | "half">): Branch {
+function part(way: number, root: Spot, line: Cmd[], dot: Cmd[], rest: Pick<Branch, "delay" | "long" | "width" | "alpha" | "grows" | "half" | "level">): Branch {
   let reach = 0
   const see = (x: number, y: number, r = 0) => { reach = Math.max(reach, Math.abs(x - root.x) + r, Math.abs(y - root.y) + r) }
   for (const c of [...line, ...dot]) {
@@ -227,11 +235,11 @@ function sprout(way: number, points: Spot[], delay: number, long: number, width:
   let run = 0
   const list = lens.map((len, i) => {
     const line = i >= dashed ? dashes(points[i], points[i + 1], 7, 5) : seg(points[i], points[i + 1])
-    const b = part(way, points[i], line, [], { delay: delay + (long * run) / all, long: Math.max(0.04, (long * len) / all), width, alpha, half: 0, grows: true })
+    const b = part(way, points[i], line, [], { delay: delay + (long * run) / all, long: Math.max(0.04, (long * len) / all), width, alpha, half: 0, level: 0, grows: true })
     run += len
     return b
   })
-  if (end.length) list.push(part(way, points[points.length - 1], [], end, { delay: delay + long * 0.9, long: 0.08, width, alpha, half: 0, grows: false }))
+  if (end.length) list.push(part(way, points[points.length - 1], [], end, { delay: delay + long * 0.9, long: 0.08, width, alpha, half: 0, level: 0, grows: false }))
   return list
 }
 
@@ -240,7 +248,7 @@ function creep(way: number, from: number, to: number, delay: number, long: numbe
   const n = 6, step = (to - from) / n
   return Array.from({ length: n }, (_, i) => {
     const a = from + step * i
-    return part(way, on(O, a + step / 2, TRACK), curve(O, TRACK, a, a + step), [], { delay: delay + (long * i) / n, long: long / n + 0.02, width, alpha, half: 0, grows: false })
+    return part(way, on(O, a + step / 2, TRACK), curve(O, TRACK, a, a + step), [], { delay: delay + (long * i) / n, long: long / n + 0.02, width, alpha, half: 0, level: 0, grows: false })
   })
 }
 
@@ -272,8 +280,14 @@ export function treeArt(way: number, plan: boolean): { list: Branch[]; rays: Ray
     const line = points.slice(1).flatMap((q, i) => (dashed < 99 ? dashes(p(points[i]), p(q), 7, 5) : seg(p(points[i]), p(q))))
     const side = a === UP || a === DOWN ? needles : rays
     side.push({ at: Math.abs(a), half: Math.sign(a), width: Math.max(1.5, width), art: mirror({ size: GATE, line, dot: end }, way) })
-    // 奥から上下へ、扇が開くように伸び始める
-    list.push(...sprout(way, points.map(p), 0.08 + (Math.abs(a) / 60) * 0.2, 0.26, width, alpha, end, dashed).map((b) => ({ ...b, half: Math.sign(a) })))
+    const grown = sprout(way, points.map(p), 0.02 + (Math.abs(a) / 60) * (side === needles ? 0.2 : 0.06), 0.26, width, alpha, end, dashed)
+    if (side === needles) return void list.push(...grown.map((b) => ({ ...b, half: Math.sign(a) })))
+    // 段ごとに、開いた時点から数え直す
+    const levels = grown.map((b) => levelAt(Math.hypot(b.x, b.y)))
+    grown.forEach((b, i) => {
+      const first = grown[levels.indexOf(levels[i])]
+      list.push({ ...b, half: Math.sign(a), level: levels[i], delay: b.delay - first.delay + grown[0].delay })
+    })
   }
   const dot = (a: number, r: number, k: number) => ring(p([a, r]), k)
   const cube = (a: number, r: number, k = 2.4): Cmd[] => [[-45, 1], [45, 1], [135, 1], [225, 1]].map(([t], i): Cmd => {

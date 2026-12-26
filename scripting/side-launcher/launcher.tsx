@@ -6,7 +6,7 @@
 import * as S from "scripting"
 import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadShow, loadSide, loadTheme, saveFont, playHaptic, presetURL, saveGroups, saveHaptic, saveHomeMode, saveShow, saveSide, saveTheme, searchStore, isStorePage, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { AIM, Art, Cmd, APP_GLYPHS, GLYPHS, aimMarks, appRing, boldArcs, crosses, debris, emblem, geometry, hatch, hubRing, iconRing, orbits, outerRing, pickRing, rimArcs, signal, sparkles, spoke, thorns, waveRing } from "./art"
-import { ARM, Branch, CHARGE, COMMANDS, Command, DOWN, GATE, HOLD, Joint, LINGER, NodeName, Piece, Ray, Spot, TRACK, UP, arcGauge, armArt, finished, joints, knobArt, sceneArt, spot, trace, trackArt, treeArt, trunkArt, waves } from "./command"
+import { ARM, Branch, CHARGE, COMMANDS, Command, DOWN, GATE, HOLD, Joint, LINGER, NodeName, OPENS, Piece, Ray, Spot, TRACK, UP, arcGauge, armArt, finished, joints, knobArt, sceneArt, spot, trace, trackArt, treeArt, trunkArt, waves } from "./command"
 import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { askOpen, lastAsk, sendEnding } from "./signal"
@@ -1369,6 +1369,8 @@ function CommandPad({ side, list, ready, pad }: {
     return placed(key, { x: p.x - Math.sin(t) * d, y: p.y + Math.cos(t) * d }, 110, 18, a * way, body)
   }
 
+  const spread = up ? OPENS.filter((x) => across >= x).length : 0 // 扇が何段まで開いたか
+
   // 長押しの間に、真ん中から奥へ伸びる幹。なぞり始めると、腕に変わる
   const trunk = useMemo(() => (
     <ZStack frame={f} opacity={up ? 0 : 1} animation={spring(up ? 0.2 : 0.01, 0, up, up ? 0.06 : 0)}>
@@ -1380,8 +1382,8 @@ function CommandPad({ side, list, ready, pad }: {
   const tree = useMemo(() => treeArt(way, canPlan), [side, canPlan])
   // 扇の上半分と下半分。向かっていない側は薄くする
   const halves = useMemo(() => [-1, 1].map((m) => ({
-    m, body: tree.list.filter((b) => b.half === m).map((b, i) => <BranchView key={`branch-${i}`} branch={b} shown={up} back={0} />),
-  })), [up, tree, themeName])
+    m, body: tree.list.filter((b) => b.half === m).map((b, i) => <BranchView key={`branch-${i}`} branch={b} shown={up && spread >= b.level} back={0} />),
+  })), [up, spread, tree, themeName])
   const branches = useMemo(() => (
     <ZStack frame={f} opacity={up ? 1 : 0} animation={spring(up ? 0.01 : 0.14, 0, up)}>
       {halves.map((h) => (
@@ -1391,21 +1393,28 @@ function CommandPad({ side, list, ready, pad }: {
   ), [up, halves, aim])
   // 扇の下地と、電池・一日の目盛り。輪の側から外へ広がる
   const scene = useMemo(() => {
-    const art = sceneArt(way)
     const gauges = [facts.level === null || !canPlan ? null : arcGauge(-1, facts.level, way), arcGauge(1, facts.day, way)]
     return (
-      <ZStack frame={f} scaleEffect={up ? 1 : 0.8} opacity={up ? 1 : 0} animation={spring(up ? 0.5 : 0.14, 0, up, up ? 0.2 : 0)}>
-        <Lines art={art.far} color={ink(0.2)} width={0.9} />
-        <PathShape path={pathOf(art.near.dot)} fill={ink(0.3)} frame={f} />
-        {gauges.map((g, i) => g ? (
-          <ZStack key={`gauge-${i}`} frame={f} opacity={aim === (i ? -1 : 1) ? 0.3 : 1} animation={spring(0.24, 0, aim)}>
-            <PathShape path={pathOf(g.rest.dot)} fill={ink(0.2)} frame={f} />
-            <PathShape path={pathOf(g.lit.dot)} fill={ink(0.8)} frame={f} />
-          </ZStack>
-        ) : null)}
+      <ZStack frame={f}>
+        {sceneArt(way).map((art, i) => {
+          const shown = spread > i
+          return (
+            <ZStack key={`scene-${i}`} frame={f} scaleEffect={shown ? 1 : 0.88} opacity={shown ? 1 : 0} animation={spring(shown ? 0.36 : 0.16, shown ? 0.2 : 0, shown)}>
+              <Lines art={art.line} color={ink(0.2)} width={0.9} />
+              <PathShape path={pathOf(art.plates.dot)} fill={ink(0.3)} frame={f} />
+              {i === 0 ? gauges.map((g, k) => g ? (
+                <ZStack key={`gauge-${k}`} frame={f} opacity={aim === (k ? -1 : 1) ? 0.3 : 1} animation={spring(0.24, 0, aim)}>
+                  <PathShape path={pathOf(g.rest.dot)} fill={ink(0.2)} frame={f} />
+                  <PathShape path={pathOf(g.lit.dot)} fill={ink(0.8)} frame={f} />
+                </ZStack>
+              ) : null) : null}
+            </ZStack>
+          )
+        })}
       </ZStack>
     )
-  }, [up, side, canPlan, facts, aim, themeName])
+  }, [spread, side, canPlan, facts, aim, themeName])
+
   // なぞりに合わせて光るもの。光る本数が変わったときだけ描き直す
   const wave = up ? gate.waves.filter((w) => across >= w.at).length : 0
   const passed = up ? tree.rays.filter((ray) => turned * ray.half >= ray.at).length : 0
@@ -1518,7 +1527,7 @@ function CommandPad({ side, list, ready, pad }: {
     return (
       <ZStack frame={f} opacity={up ? 1 : 0} animation={fade(0.5)}>
         {list.map(names)}
-        {level === null || !canPlan ? null : tag("battery", -9.5, 233, 0, <Line text={`${Math.round(level * 100)}%`} size={9} color={ink(0.8)} width={110} right={nearSide} />)}
+        {level === null || !canPlan ? null : tag("battery", -9.5, 233, 0, <ZStack frame={{ width: 110, height: 18 }} opacity={spread ? 1 : 0} animation={spring(0.2, 0, spread > 0)}><Line text={`${Math.round(level * 100)}%`} size={9} color={ink(0.8)} width={110} right={nearSide} /></ZStack>)}
         <ZStack frame={{ width: 120, height: 18 }} offset={{ x, y: -7 }}>
           <Line text={done ? "ACCESS GRANTED" : "COMMAND INPUT"} size={11} color={C.bright} width={120} right={nearSide} bold />
         </ZStack>
@@ -1548,7 +1557,7 @@ function CommandPad({ side, list, ready, pad }: {
         ) : null}
       </ZStack>
     )
-  }, [up, side, facts, aim, bent, done, end, canPlan, list, themeName])
+  }, [up, side, facts, aim, bent, done, end, spread > 0, canPlan, list, themeName])
 
   if (!placedAll) return <ZStack frame={{ width: WHEEL, height: WHEEL }}>{trunk}</ZStack>
   const hand = spot(turned, TRACK + 48, way), dot = spot(turned, TRACK + 50, way)
