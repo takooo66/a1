@@ -6,14 +6,16 @@
 import * as S from "scripting"
 import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadShow, loadSide, loadTheme, saveFont, playHaptic, presetURL, saveGroups, saveHaptic, saveHomeMode, saveShow, saveSide, saveTheme, searchStore, isStorePage, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { AIM, Art, Cmd, APP_GLYPHS, GLYPHS, aimMarks, appRing, boldArcs, crosses, debris, emblem, geometry, hatch, hubRing, iconRing, orbits, outerRing, pickRing, rimArcs, signal, sparkles, spoke, thorns, waveRing } from "./art"
+import { BEND, CELL, CHARGE, COMMANDS, Command, GATE, HOLD, LEAD, LINGER, NODE_NAMES, NodeName, REACH, Spot, cellArt, cornerArt, dustArt, finished, knobArt, leadArt, nodeAt, tickArt, trace } from "./command"
 import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { askOpen, lastAsk, sendEnding } from "./signal"
 import { SKY } from "./sky"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
+import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
 import { canRestoreOrder, countUse, keepOrder, restoreOrder, sortByUse, usesOf } from "./usage"
-import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast } from "./weather"
+import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast, tempNow } from "./weather"
 
 const {
   Button, Circle, HStack, Image, List, Navigation, NavigationStack, PathShape, RoundedRectangle,
@@ -328,6 +330,16 @@ function Background({ backdrop, onTap }: { backdrop: Backdrop; onTap: () => void
 }
 
 // ---- ホイール ----
+
+// 場所 at に、angle だけ傾けて置く。offset と rotationEffect を同じ部品に付けると、
+// iPhone では「ずらしてから、元の場所を中心に回す」ことになり、別の場所へ飛んでしまう
+function placed(key: string, at: { x: number; y: number }, width: number, height: number, angle: number, body: any) {
+  return (
+    <ZStack key={key} frame={{ width, height }} offset={at}>
+      <ZStack frame={{ width, height }} rotationEffect={angle}>{body}</ZStack>
+    </ZStack>
+  )
+}
 
 function Disc({ size, color }: { size: number; color: string }) {
   return <Circle fill={color} frame={{ width: size, height: size }} />
@@ -770,10 +782,10 @@ const NO_PANEL: Panel = { label: "", sub: "", temp: "", icon: null, sky: "none" 
 
 // 扇形に並ぶ予報のパネル。daily = 曜日ごと
 const WORD_AT = [-36, 36] // 正面から何度のところに文字を置くか
-const PIECES = 1 + WORD_AT.length + 7 // 点線の輪・文字・パネル
+const WEATHER_PIECES = 1 + WORD_AT.length + 7 // 点線の輪・文字・パネル
 
 // 一度に全部置くと、その間ダイヤルの回転が引っかかる。見えないうちに 1 つずつ置いて、そろってから開く
-function usePieces() {
+function usePieces(total: number) {
   const [count, setCount] = useState(1)
   const reached = useRef(1)
   const reach = (n: number) => {
@@ -782,7 +794,7 @@ function usePieces() {
     setCount(n)
   }
   useEffect(() => {
-    if (count > PIECES) return
+    if (count > total) return
     const t = setTimeout(() => reach(count + 1), 150) // onAppear が来ないときの備え
     return () => clearTimeout(t)
   }, [count])
@@ -794,8 +806,8 @@ function usePieces() {
 function WeatherFan({ side, front, dir, daily: wanted, open, active, onTouch }: {
   side: Side; front: number; dir: number; daily: boolean; open: boolean; active: boolean; onTouch: () => boolean
 }) {
-  const { count, onAppear } = usePieces()
-  const out = open && active && count > PIECES
+  const { count, onAppear } = usePieces(WEATHER_PIECES)
+  const out = open && active && count > WEATHER_PIECES
   const [daily, setDaily] = useState(wanted)
   useEffect(() => {
     if (active) return setDaily(wanted)
@@ -898,12 +910,516 @@ function WeatherFan({ side, front, dir, daily: wanted, open, active, onTouch }: 
   )
 }
 
+// ---- 今日の予定 ----
+
+const PLAN_SEATS = 10 // 板の数の上限（plan.ts の MOST と同じ）
+const SCALE_BOX = { width: SCALE, height: SCALE }
+
+// 内側が明るく、外へ向かって消える金属の色
+function sheen(angle: number, alphas: number[]): any {
+  const p = polar(angle, 0.5)
+  return {
+    gradient: alphas.map((a, i) => ({ color: ink(a), location: i / (alphas.length - 1) })),
+    startPoint: { x: 0.5 - p.x, y: 0.5 - p.y },
+    endPoint: { x: 0.5 + p.x, y: 0.5 + p.y },
+  }
+}
+
+// width に収まるように、長い文字を … で切る
+function fit(text: string, size: number, width: number): string {
+  let room = width / size
+  let out = ""
+  for (const c of text) {
+    room -= c.charCodeAt(0) < 256 ? 0.6 : 1
+    if (room < 0) return `${out.slice(0, -1)}…`
+    out += c
+  }
+  return out
+}
+
+// 予定 1 件の板。out = 針が通って開いた / on = 光っている
+function PlanBlock({ block, side, turn, now, out, on, delay, onTap }: {
+  block: Block; side: Side; turn: (a: number) => number; now: number; out: boolean; on: boolean; delay: number; onTap: () => void
+}) {
+  const { plan, a, b, lanes } = block
+  const art = useMemo(() => blockArt(block, turn), [a, b, block.lane, lanes, side])
+  const f = { width: art.size, height: art.size }
+  const angle = turn((a + b) / 2)
+  const past = now >= block.to
+  const going = on && now >= block.from && !past
+  const done = useMemo(() => art.done(now), [art, Math.floor(now / 60000)])
+  const color = on ? C.bright : ink(past ? 0.42 : 0.86)
+  const width = art.r1 - art.r0 - 18
+  const roomy = b - a > 11 // 2 行入る
+  const inner = polar(angle, -26)
+  const row = (text: string, size: number, bold: boolean) => (
+    <HStack spacing={0} frame={{ width }}>
+      {side === "right" ? <Spacer minLength={0} /> : null}
+      <Text font={size} fontWeight={bold ? "semibold" : "regular"} lineLimit={1} foregroundStyle={color}>{fit(text, size, width)}</Text>
+      {side === "left" ? <Spacer minLength={0} /> : null}
+    </HStack>
+  )
+  return (
+    <ZStack
+      frame={f}
+      offset={{ x: art.x + (out ? 0 : inner.x), y: art.y + (out ? 0 : inner.y) }}
+      scaleEffect={out ? 1 : 0.82}
+      opacity={out ? 1 : 0}
+      animation={out ? spring(0.4, 0.2, out, delay) : spring(0.18, 0, out)}
+    >
+      <Button buttonStyle="plain" action={onTap}>
+        <ZStack frame={f}>
+          <PathShape path={pathOf(art.shape)} fill={GLASS} frame={f} />
+          <PathShape path={pathOf(art.shape)} fill={sheen(angle, [0.16, 0.05])} frame={f} opacity={past ? 0.3 : 1} />
+          <PathShape path={pathOf(art.shape)} fill={sheen(angle, [0.62, 0.3, 0.06])} frame={f} opacity={on ? 1 : 0} animation={spring(0.5, 0, on)} />
+          <PathShape path={pathOf(art.grid)} stroke={stroke(ink(past ? 0.05 : 0.1), 0.5)} frame={f} />
+          {going && done.length ? <PathShape path={pathOf(done)} fill="rgba(5, 7, 14, 0.5)" frame={f} /> : null}
+          <PathShape path={pathOf(art.shape)} stroke={stroke(on ? C.bright : ink(past ? 0.2 : 0.45), on ? 1.4 : 0.8)} frame={f} />
+          <VStack spacing={1} rotationEffect={side === "left" ? angle : angle - 180}>
+            {row(plan.title, roomy ? 14 : 12, on)}
+            {roomy ? row(lanes > 1 ? clock(plan.start) : `${clock(plan.start)} – ${clock(plan.end)}`, 10, false) : null}
+          </VStack>
+        </ZStack>
+      </Button>
+    </ZStack>
+  )
+}
+
+// 右上（右に出しているときは左上）の、次の予定までの時間
+function PlanHead({ side, on, label, big, unit, title, note, extra, onTap }: {
+  side: Side; on: boolean; label: string; big: string; unit: string; title: string; note: string; extra: string; onTap?: () => void
+}) {
+  const screen = Device?.screen
+  const wide = typeof screen?.width === "number" && screen.width > 0 ? screen.width : 390
+  const tall = typeof screen?.height === "number" && screen.height > 0 ? screen.height : 846
+  if (tall < 740) return <ZStack frame={{ width: 1, height: 1 }} /> // 背の低い画面では板と重なる
+  const way = side === "right" ? -1 : 1
+  const width = Math.min(184, wide - 170)
+  const row = (inside: any, delay: number, slide = 14) => (
+    <HStack
+      spacing={5}
+      alignment="lastTextBaseline"
+      frame={{ width }}
+      offset={{ x: on ? 0 : way * slide, y: 0 }}
+      opacity={on ? 1 : 0}
+      animation={on ? spring(0.4, 0.1, on, delay) : spring(0.15, 0, on)}
+    >
+      {way > 0 ? <Spacer minLength={0} /> : null}
+      {inside}
+      {way < 0 ? <Spacer minLength={0} /> : null}
+    </HStack>
+  )
+  return (
+    <ZStack
+      frame={{ width, height: 110 }}
+      offset={{ x: way * (wide - EDGE - 24 - width / 2), y: -Math.min(322, tall / 2 - 101) }}
+      {...(onTap ? { onTapGesture: onTap } : {})}
+    >
+      <VStack spacing={3} frame={{ width, height: 110 }}>
+        {row([
+          extra ? <Text key="extra" font={10} lineLimit={1} foregroundStyle={ink(0.65)}>{fit(extra, 10, width - 58)}</Text> : null,
+          extra ? <Spacer key="gap" minLength={0} /> : null,
+          <Text key="label" font={10} foregroundStyle={ink(0.7)}>{[...label].join(" ")}</Text>,
+        ], 0)}
+        {big ? row([
+          <Text key="big" font={42} fontWeight="thin" lineLimit={1} foregroundStyle={C.bright}>{big}</Text>,
+          <Text key="unit" font={13} lineLimit={1} foregroundStyle={C.bright}>{unit}</Text>,
+        ], 0.06) : row(<Text font={14} lineLimit={1} foregroundStyle={C.bright}>{unit}</Text>, 0.06)}
+        <Rectangle fill={ink(0.5)} frame={{ width, height: 0.8 }} opacity={on ? 1 : 0} animation={spring(0.45, 0, on, on ? 0.05 : 0)} />
+        {title ? row(<Text font={12.5} lineLimit={1} foregroundStyle={ink(0.95)}>{fit(title, 12.5, width)}</Text>, 0.12) : null}
+        {note ? row(<Text font={10} lineLimit={1} foregroundStyle={ink(0.65)}>{fit(note, 10, width)}</Text>, 0.16) : null}
+        <Spacer minLength={0} />
+      </VStack>
+    </ZStack>
+  )
+}
+
+// 今日 1 日を扇形の時間軸に並べる。針が朝から今まで走り、板が上から順に開いて、最後に次の予定が光る
+const SWEEP = 0.7 // 針が走る時間（秒）
+function PlanFan({ side, front, dir, open, active, onTouch }: {
+  side: Side; front: number; dir: number; open: boolean; active: boolean; onTouch: () => boolean
+}) {
+  const [plans, setPlans] = useState(null as Plan[] | null)
+  const [error, setError] = useState("")
+  const [tries, setTries] = useState(0)
+  const [phase, setPhase] = useState(0) // 1 = 針が走り、板が開く / 2 = 光って、数字が出る
+  const [picked, setPicked] = useState(-1)
+  const [now, setNow] = useState(Date.now())
+  const { count, onAppear } = usePieces(3)
+  const turn = (a: number) => front - dir * a
+
+  useEffect(() => {
+    if (!active) return
+    let stale = false
+    setNow(Date.now())
+    loadPlans()
+      .then((next) => {
+        if (stale) return
+        setPlans(next)
+        setError("")
+      })
+      .catch((e: any) => { if (!stale) setError(String(e?.message ?? e)) })
+    return () => { stale = true }
+  }, [active, tries])
+
+  // 出している間は、針と残り時間を進める
+  useEffect(() => {
+    if (!open) return
+    const t = setTimeout(() => setNow(Date.now()), 20000)
+    return () => clearTimeout(t)
+  }, [open, now])
+
+  const ready = !!plans || !!error
+  const out = open && active && count > 3
+  useEffect(() => {
+    setPhase(0)
+    setPicked(-1)
+    if (!out || !ready) return
+    const a = setTimeout(() => setPhase(1), 60) // 見えないまま置いてから動かす
+    const b = setTimeout(() => setPhase(2), 60 + SWEEP * 1000)
+    return () => { clearTimeout(a); clearTimeout(b) }
+  }, [out, ready])
+
+  const minute = Math.floor(now / 60000)
+  const day = useMemo(() => dayPlan(plans ?? [], now), [plans, minute])
+  const { hours, blocks } = day
+  const range = `${hours[0].hour}-${hours[hours.length - 1].hour}`
+  const scale = useMemo(() => scaleArt(hours, turn), [side, range])
+  const level = useMemo(() => batteryLevel(), [active, minute])
+  const gauge = useMemo(() => (level === null ? null : gaugeArt(level, turn)), [side, level])
+  const started = out && phase >= 1, lit = out && phase >= 2
+  const main = blocks[picked] ? picked : mainBlock(blocks, now)
+  const head = error && !plans
+    ? { label: "ERROR", big: "", unit: "予定を読めません", title: "タップでもう一度", note: error, extra: "" }
+    : headOf(day, main, now)
+
+  const top = hours[0].angle
+  const hand = turn(started ? day.angleOf(now) : top)
+  const during = blocks.some((b) => b.from <= now && now < b.to)
+  const tip = polar(front, 1).x // 針は正面向きに描いて、回す
+  const fade = (delay: number) => ({ opacity: started ? 1 : 0, animation: started ? spring(0.5, 0, started, delay) : spring(0.18, 0, started) })
+  const percent = level === null ? [] : [...`${Math.round(level * 100)}%`]
+
+  return (
+    <ZStack frame={{ width: WHEEL, height: WHEEL }}>
+      <ZStack frame={SCALE_BOX} {...fade(0)} onAppear={() => onAppear(0)}>
+        <PathShape path={pathOf(scale.ends)} stroke={stroke(ink(0.55), 1)} frame={SCALE_BOX} />
+        <PathShape path={pathOf(scale.strong)} stroke={stroke(ink(0.8), 1.1)} frame={SCALE_BOX} />
+        <PathShape path={pathOf(scale.faint)} stroke={stroke(ink(0.26), 0.7)} frame={SCALE_BOX} />
+      </ZStack>
+      {count > 1 ? (
+        <ZStack frame={SCALE_BOX} {...fade(0.15)} onAppear={() => onAppear(1)}>
+          {gauge ? <PathShape path={pathOf(gauge.empty)} fill={ink(0.2)} frame={SCALE_BOX} /> : null}
+          {gauge ? <PathShape path={pathOf(gauge.full)} fill={C.bright} frame={SCALE_BOX} /> : null}
+          {percent.map((c, i) => {
+            const a = turn(-GAUGE_END - 5 - (side === "left" ? percent.length - 1 - i : i) * 4)
+            return (
+              placed(`level-${i}`, polar(a, GAUGE), 16, 16, a - dir * 90 + (side === "left" ? 0 : 180), <Text font={10} foregroundStyle={ink(0.9)}>{c}</Text>)
+            )
+          })}
+          {hours.filter((h) => h.hour % 2 === 0 && !blocks.some((b) => h.angle > b.a - 3 && h.angle < b.b + 3)
+            && Math.abs(h.angle - day.angleOf(now)) > 3).map((h) => (
+            placed(`hour-${h.hour}`, polar(turn(h.angle), 197), 24, 16, side === "left" ? turn(h.angle) : turn(h.angle) - 180, <Text font={10} foregroundStyle={ink(0.65)}>{String(h.hour)}</Text>)
+          ))}
+        </ZStack>
+      ) : null}
+      {blocks.slice(0, PLAN_SEATS).map((b, i) => (
+        <PlanBlock
+          key={`plan-${i}`}
+          block={b}
+          side={side}
+          turn={turn}
+          now={now}
+          out={started}
+          on={lit && i === main}
+          delay={0.1 + (i / Math.max(1, blocks.length)) * SWEEP * 0.7}
+          onTap={() => { if (lit && onTouch()) setPicked(i) }}
+        />
+      ))}
+      {count > 2 ? (
+        <ZStack
+          frame={SCALE_BOX}
+          opacity={started ? 1 : 0}
+          rotationEffect={hand - front}
+          onAppear={() => onAppear(2)}
+          animation={started ? spring(SWEEP, 0, hand) : spring(0.15, 0, hand)}
+        >
+          {/* 予定の最中は、文字に重ならないように両端だけ出す */}
+          <Rectangle fill={C.bright} frame={{ width: during ? 22 : 156, height: 1.4 }} offset={{ x: tip * (during ? 179 : 246), y: 0 }} />
+          {during ? <Rectangle fill={C.bright} frame={{ width: 14, height: 1.4 }} offset={{ x: tip * 317, y: 0 }} /> : null}
+          {placed("hand-mark", { x: tip * 168, y: 0 }, 7, 7, 45, <Rectangle fill={C.bright} frame={{ width: 7, height: 7 }} />)}
+          <ZStack frame={{ width: 5, height: 5 }} offset={{ x: tip * 324, y: 0 }}><Disc size={5} color={C.bright} /></ZStack>
+        </ZStack>
+      ) : null}
+      <PlanHead
+        side={side}
+        on={lit}
+        {...head}
+        onTap={error && !plans ? () => { if (onTouch()) { setError(""); setTries(tries + 1) } } : undefined}
+      />
+    </ZStack>
+  )
+}
+
+// ---- コマンド ----
+// 真ん中を長押しすると溝が出て、奥へ引いて上か下へ曲げると、どの分類からでも予定や天気が開く
+
+const GATES = [1, -1].map((way) => ({
+  ticks: tickArt(way), dust: dustArt(way), top: leadArt("top", way), bottom: leadArt("bottom", way), cell: cellArt(way),
+}))
+const KNOB = knobArt()
+const HOLD_MARK = cornerArt(HUB / 2 + 2, 16)
+const DONE_MARK = cornerArt(20, 9)
+const MONO = "Menlo"
+const NODE_SIZE = 15
+
+// 指の動きは速いので、ここだけを描き直す。Main からは pad.current を通して伝える
+type PadState = { stage: number; hits: NodeName[]; tip: Spot | null; name: string } // stage: 0 なし / 1 ためている / 2 なぞる / 3 完成
+const PAD_OFF: PadState = { stage: 0, hits: ["hub"], tip: null, name: "" }
+
+// 幅を決めて、左か右に寄せた 1 行の文字
+function Line({ text, size, color, width, right = false, bold = false }: {
+  text: string; size: number; color: string; width: number; right?: boolean; bold?: boolean
+}) {
+  return (
+    <HStack spacing={0} frame={{ width, height: size * 1.5 }}>
+      {right ? <Spacer /> : null}
+      <Text font={{ name: bold ? `${MONO}-Bold` : `${MONO}-Regular`, size }} lineLimit={1} foregroundStyle={color}>{text}</Text>
+      {right ? null : <Spacer />}
+    </HStack>
+  )
+}
+
+function Bar({ x, y, w, h, color }: { x: number; y: number; w: number; h: number; color: string }) {
+  return (
+    <ZStack frame={{ width: w, height: h }} offset={{ x, y }}>
+      <Rectangle fill={color} frame={{ width: w, height: h }} />
+    </ZStack>
+  )
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0")
+
+// 次の予定。short = 行き先の名前に添える短い残り時間
+function nextPlan(plans: Plan[] | null, now: number): { label: string; title: string; left: string; short: string } | null {
+  if (!plans) return null
+  const day = dayPlan(plans, now)
+  const b = day.blocks[mainBlock(day.blocks, now)]
+  if (!b) {
+    const t = day.tomorrow
+    return t ? { label: "TOMORROW", title: t.title, left: clock(t.start), short: "" } : { label: "TODAY", title: "予定なし", left: "", short: "" }
+  }
+  const during = b.from <= now
+  const m = Math.max(0, Math.ceil(((during ? b.to : b.from) - now) / 60000))
+  return {
+    label: during ? "NOW" : "NEXT PLAN",
+    title: b.plan.title,
+    left: `${pad2(Math.floor(m / 60))}:${pad2(m % 60)} ${during ? "のこり" : "後"}`,
+    short: during ? "NOW" : m < 60 ? `${m}M` : `${Math.floor(m / 60)}H${pad2(m % 60)}`,
+  }
+}
+
+function CommandPad({ side, list, pad }: { side: Side; list: Command[]; pad: { current: (next: Partial<PadState>) => void } }) {
+  const [state, setState] = useState(PAD_OFF)
+  const kept = useRef(PAD_OFF as PadState)
+  pad.current = (next) => {
+    kept.current = { ...kept.current, ...next }
+    setState(kept.current)
+  }
+  const { stage, hits, tip } = state as PadState
+  const way = side === "right" ? -1 : 1
+  const up = stage >= 2, done = stage === 3
+  const gate = GATES[way > 0 ? 0 : 1]
+  const f = { width: GATE, height: GATE }
+
+  // 出すときの時刻・電池・予定・気温。前に読めていれば、長押しの間に予定を読み直しておく
+  const [plans, setPlans] = useState(null as Plan[] | null)
+  const live = stage > 0
+  useEffect(() => {
+    if (!live) return
+    let stale = false
+    setPlans(lastPlans())
+    if (list.some((c) => c.id === "plan") && planReadable()) {
+      loadPlans().then((next) => { if (!stale) setPlans(next) }).catch(() => {})
+    }
+    return () => { stale = true }
+  }, [live])
+  const facts = useMemo(() => {
+    const now = Date.now()
+    return { time: clock(now), level: batteryLevel(), temp: tempNow(), next: nextPlan(plans, now) }
+  }, [live, plans])
+  const { time, level, temp, next } = facts
+
+  // つまみは溝から外れない。奥まで引くと曲がり、そこからは上下に動く
+  const bent = hits.includes("bend")
+  const end = done ? (hits.includes("top") ? -1 : 1) : 0
+  const reach = (m: number) => list.some((c) => c.path[2] === (m < 0 ? "top" : "bottom"))
+  const across = bent ? BEND : Math.max(0, Math.min(BEND, (tip?.x ?? 0) * way))
+  const raw = Math.max(reach(-1) ? -REACH : 0, Math.min(reach(1) ? REACH : 0, tip?.y ?? 0))
+  const along = end ? end * REACH : bent ? raw : 0
+  const aim = end || (along < -14 ? -1 : along > 14 ? 1 : 0) // 向かっている方
+  const amount = Math.round((bent ? Math.abs(along) / REACH : across / BEND) * 100)
+  const click = spring(0.14, 0, `${hits.length}${done}`) // 曲がる所と行き先では、かちっとはまる
+  const show = (delay: number) => spring(up ? 0.22 : 0.15, 0, up, up ? delay : 0)
+
+  const screen = Device?.screen
+  const w = screen?.width > 0 ? screen.width : 393
+  const far = w - EDGE // 向こう側の画面の端
+  const code = `00-${bent ? "01" : "__"}-${done ? (end < 0 ? "02" : "03") : "__"}`
+
+  return (
+    <ZStack frame={{ width: WHEEL, height: WHEEL }}>
+      <ZStack
+        frame={{ width: HOLD_MARK.size, height: HOLD_MARK.size }}
+        scaleEffect={stage === 1 ? 1 : up ? 0.3 : 1.35}
+        opacity={stage === 1 ? 1 : 0}
+        animation={spring(stage === 1 ? (HOLD - CHARGE) / 1000 : 0.18, 0, stage)}
+      >
+        <Lines art={HOLD_MARK} color={C.bright} width={1.8} />
+      </ZStack>
+
+      <ZStack frame={f} opacity={up ? 1 : 0} animation={spring(0.16, 0, up)}>
+        <Rectangle fill="rgba(2, 3, 6, 0.3)" frame={{ width: 1600, height: 2400 }} />
+      </ZStack>
+
+      {/* 溝。真ん中から奥へ、そこから上下へ伸びる */}
+      <ZStack frame={f} opacity={up ? 1 : 0} animation={show(0)}>
+        <ZStack frame={{ width: up ? BEND + 96 : 1, height: 1 }} offset={{ x: (up ? (BEND + 96) / 2 : 0) * way, y: 0 }} animation={show(0)}>
+          <Rectangle fill={ink(0.26)} frame={{ width: up ? BEND + 96 : 1, height: 1 }} />
+        </ZStack>
+        <ZStack frame={{ width: 1, height: up ? REACH * 2 + 88 : 1 }} offset={{ x: BEND * way, y: 0 }} animation={show(0.08)}>
+          <Rectangle fill={ink(0.26)} frame={{ width: 1, height: up ? REACH * 2 + 88 : 1 }} />
+        </ZStack>
+      </ZStack>
+      <ZStack frame={f} opacity={up ? 1 : 0} animation={show(0.14)}>
+        <Lines art={gate.ticks.faint} color={ink(0.36)} />
+        <Lines art={gate.ticks.strong} color={ink(0.7)} />
+        <Lines art={gate.dust.near} color={C.bright} />
+        <Lines art={gate.dust.far} color={ink(0.4)} />
+      </ZStack>
+
+      {/* なぞった所 */}
+      <ZStack frame={f} opacity={up ? 1 : 0}>
+        <ZStack frame={{ width: Math.max(1, across), height: 2.2 }} offset={{ x: (across / 2) * way, y: 0 }} animation={click}>
+          <Rectangle fill={C.bright} frame={{ width: Math.max(1, across), height: 2.2 }} />
+        </ZStack>
+        <ZStack frame={{ width: 2.2, height: Math.max(1, Math.abs(along)) }} offset={{ x: BEND * way, y: along / 2 }} opacity={bent ? 1 : 0} animation={click}>
+          <Rectangle fill={C.bright} frame={{ width: 2.2, height: Math.max(1, Math.abs(along)) }} />
+        </ZStack>
+      </ZStack>
+
+      {NODE_NAMES.map((n, i) => {
+        const hit = hits.includes(n), at = nodeAt(n, way)
+        if ((n === "top" && !reach(-1)) || (n === "bottom" && !reach(1))) return <ZStack key={`node-${n}`} />
+        const faint = !hit && ((n === "top" && aim > 0) || (n === "bottom" && aim < 0))
+        return (
+          <ZStack key={`node-${n}`} frame={{ width: NODE_SIZE + 3, height: NODE_SIZE + 3 }} offset={at}>
+            <ZStack
+              frame={{ width: NODE_SIZE + 3, height: NODE_SIZE + 3 }}
+              scaleEffect={up ? 1 : 0.2}
+              opacity={up ? (faint ? 0.4 : 1) : 0}
+              animation={spring(0.2, 0.2, `${up}${hit}${faint}`, up && !hit ? 0.04 * i : 0)}
+            >
+              <Rectangle fill={C.bright} frame={{ width: NODE_SIZE + 2.6, height: NODE_SIZE + 2.6 }} />
+              <Rectangle fill="rgb(2, 3, 6)" frame={{ width: NODE_SIZE, height: NODE_SIZE }} opacity={hit ? 0 : 1} />
+            </ZStack>
+          </ZStack>
+        )
+      })}
+
+      {/* つまみと、どこまで引いたか */}
+      <ZStack frame={f} opacity={up && !done ? 1 : 0} animation={spring(0.12, 0, `${up}${done}`)}>
+        <ZStack frame={{ width: KNOB.size, height: KNOB.size }} offset={{ x: across * way, y: along }} animation={click}>
+          <ZStack frame={{ width: KNOB.size, height: KNOB.size }} rotationEffect={bent ? 0 : 90} animation={click}>
+            <PathShape path={pathOf(KNOB.dot)} fill="rgb(2, 3, 6)" frame={{ width: KNOB.size, height: KNOB.size }} />
+            <PathShape path={pathOf(KNOB.line)} stroke={stroke(C.bright, 1.8)} frame={{ width: KNOB.size, height: KNOB.size }} />
+          </ZStack>
+          <Disc size={5} color={C.bright} />
+          <ZStack frame={{ width: 140, height: 30 }} offset={bent ? { x: -78 * way, y: 0 } : { x: 0, y: -32 }}>
+            {bent ? <Bar x={42 * way} y={0} w={44} h={1.2} color={C.bright} /> : null}
+            <Text font={{ name: `${MONO}-Bold`, size: 10 }} foregroundStyle={C.bright} offset={bent ? { x: 6 * way, y: 0 } : { x: 0, y: 0 }}>{pad2(amount)}</Text>
+          </ZStack>
+        </ZStack>
+      </ZStack>
+
+      {/* 行き先に届いた印 */}
+      <ZStack frame={{ width: DONE_MARK.size, height: DONE_MARK.size }} offset={{ x: BEND * way, y: end * REACH }}>
+        <ZStack
+          frame={{ width: DONE_MARK.size, height: DONE_MARK.size }}
+          scaleEffect={done ? 1 : 2.2}
+          opacity={done ? 1 : 0}
+          animation={spring(0.2, 0, done)}
+        >
+          <Lines art={DONE_MARK} color={C.bright} width={1.6} />
+        </ZStack>
+      </ZStack>
+
+      {/* 行き先の名前 */}
+      {list.map((c) => {
+        const m = c.path[2] === "top" ? -1 : 1
+        const d = m < 0 ? way : -way
+        const x = BEND * way + (LEAD + 43) * d, y = (REACH + LEAD) * m
+        const note = c.id === "plan" ? next?.short : temp
+        return (
+          <ZStack key={`to-${c.id}`} frame={f} opacity={up ? (aim && aim !== m ? 0.3 : 1) : 0} animation={spring(0.2, 0, `${up}${aim}`, up && !aim ? 0.16 : 0)}>
+            <Lines art={m < 0 ? gate.top : gate.bottom} color={C.bright} width={1.2} />
+            <ZStack frame={{ width: 78, height: 20 }} offset={{ x, y: y - 11 }}>
+              <Line text={c.id === "plan" ? "PLAN" : "WEATHER"} size={12} color={C.bright} width={78} right={d < 0} />
+            </ZStack>
+            <ZStack frame={{ width: 78, height: 20 }} offset={{ x, y: y + 12 }}>
+              <Line text={`${c.name}${note ? ` ${note}` : ""}`} size={10.5} color={C.bright} width={78} right={d < 0} />
+            </ZStack>
+          </ZStack>
+        )
+      })}
+
+      {/* 縦の大きな文字と、電池の目盛り */}
+      <ZStack frame={f} opacity={up ? 1 : 0} animation={show(0.18)}>
+        {placed("big-text", { x: (far - 67) * way - 11, y: 178 }, 220, 24, -90, <Line text={done ? "ACCESS GRANTED" : "COMMAND INPUT"} size={16} color={C.bright} width={220} />)}
+        {placed("big-code", { x: (far - 67) * way + 11, y: 178 }, 220, 24, -90, <Line text={code} size={16} color={C.bright} width={220} />)}
+        <ZStack frame={{ width: gate.cell.size, height: gate.cell.size }} offset={{ x: (far - 20) * way, y: 178 }}>
+          <Lines art={gate.cell} color={ink(0.9)} width={1.2} />
+          {level === null ? null : (
+            <ZStack frame={{ width: KNOB.size, height: KNOB.size }} offset={{ x: 0, y: CELL * (0.5 - level) }}>
+              <ZStack frame={{ width: KNOB.size, height: KNOB.size }} scaleEffect={0.5}>
+                <PathShape path={pathOf(KNOB.dot)} fill="rgb(2, 3, 6)" frame={{ width: KNOB.size, height: KNOB.size }} />
+                <PathShape path={pathOf(KNOB.line)} stroke={stroke(C.bright, 2.4)} frame={{ width: KNOB.size, height: KNOB.size }} />
+              </ZStack>
+            </ZStack>
+          )}
+        </ZStack>
+
+        <ZStack frame={{ width: 60, height: 20 }} offset={{ x: -12 * way, y: -124 }}>
+          <Line text={time} size={10} color={ink(0.6)} width={60} right={way < 0} />
+        </ZStack>
+        <Bar x={-21 * way} y={-114} w={42} h={1} color={ink(0.45)} />
+        <ZStack frame={{ width: 30, height: 16 }} offset={{ x: 0, y: -22 }} opacity={across > 2 ? 1 : 0}>
+          <Text font={{ name: `${MONO}-Bold`, size: 9 }} foregroundStyle={C.bright}>00</Text>
+        </ZStack>
+        <ZStack frame={{ width: 30, height: 16 }} offset={{ x: (BEND + 24) * way, y: aim > 0 ? -16 : 17 }}>
+          <Text font={{ name: `${MONO}-Bold`, size: 9 }} foregroundStyle={bent ? C.bright : ink(0.5)}>01</Text>
+        </ZStack>
+
+        {next ? (
+          <ZStack frame={{ width: 170, height: 80 }} offset={{ x: (85 - EDGE + 20) * way, y: 264 }}>
+            <VStack spacing={3}>
+              <Line text={next.label} size={11} color={ink(0.75)} width={170} right={way < 0} />
+              <Line text={next.title} size={16} color={C.bright} width={170} right={way < 0} bold />
+              <Line text={next.left} size={11} color={C.bright} width={170} right={way < 0} />
+            </VStack>
+          </ZStack>
+        ) : null}
+      </ZStack>
+    </ZStack>
+  )
+}
+
 // index = 選んだアプリの席、angle = その向き / stage = 0 何もしていない、1 照準が合う途中、2 光った
 type Launch = { index: number; name: string; angle: number; stage: number }
 
 // アプリが多い分類は、PAGE 個ずつに分けて出す
 function pagesOf(group?: Group): number {
-  if (group?.kind === "weather") return 2 // 時間ごとと曜日ごと
+  if (group?.kind === "weather") return loadPlanOn() ? 3 : 2 // 予定・時間ごと・曜日ごと
   return Math.max(1, Math.ceil((group?.apps.length ?? 0) / PAGE))
 }
 
@@ -927,9 +1443,11 @@ function Wheel(props: {
   onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App, index: number, angle: number) => void
   launch: Launch // 起動の演出
   settled: boolean // 動きが止まっている。天気の部品を先に用意してよい
+  quiet: boolean // コマンドを打っている
+  pad: any // コマンドの画面
   onTouch: () => boolean // 天気のパネルをタップした。なぞった直後なら false
 }) {
-  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, launch, onSlot, onEdit, onOpen, onTouch } = props
+  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, launch, quiet, pad, onSlot, onEdit, onOpen, onTouch } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
@@ -950,16 +1468,28 @@ function Wheel(props: {
     () => <LaunchShow name={launch.name} angle={launch.angle} side={side} stage={launch.stage} />,
     [launch.name, launch.angle, side, launch.stage],
   )
-  const weather = groups[shown]?.kind === "weather"
-  const daily = weather && at === 1
+  const today = groups[shown]?.kind === "weather"
+  const plan = today && loadPlanOn() && at === 0
+  const weather = today && !plan
+  const daily = weather && at === pages - 1
   // ダイヤルが動くたびに作り直さないよう、天気に関わるものが変わったときだけ作る
-  const early = groups[picked % n].kind === "weather" || (settled && groups.some((g) => g.kind === "weather"))
+  const coming = groups[picked % n].kind === "weather"
+  const waiting = settled && groups.some((g) => g.kind === "weather")
+  const early = waiting || (coming && !loadPlanOn())
   const spread = fan && weather
   const weatherFan = useMemo(
     () => weather || early
       ? <WeatherFan side={side} front={front} dir={dir} daily={daily} open={spread} active={weather} onTouch={onTouch} />
       : null,
     [side, weather, early, daily, spread],
+  )
+  const planEarly = loadPlanOn() && (coming || waiting)
+  const planOpen = fan && plan
+  const planFan = useMemo(
+    () => plan || planEarly
+      ? <PlanFan side={side} front={front} dir={dir} open={planOpen} active={plan} onTouch={onTouch} />
+      : null,
+    [side, plan, planEarly, planOpen],
   )
 
   return (
@@ -968,8 +1498,11 @@ function Wheel(props: {
       offset={{ x: dir * (open ? WHEEL / 2 - EDGE : WHEEL + 20), y: 0 }}
       animation={spring(0.7, 0.22, open)}
     >
+      {/* コマンドを打っている間は、線が混ざらないようにダイヤルだけを薄くする */}
+      <ZStack frame={{ width: WHEEL, height: WHEEL }} opacity={quiet ? 0.12 : 1} animation={spring(0.2, 0, quiet)}>
       <Rings turn={turn} />
       {weatherFan}
+      {planFan}
       {launchShow}
       {/* 席はいつも PAGE 個。あとから増やすと、増えた分だけ動かずに急に出てしまう */}
       {Array.from({ length: PAGE }, (_, i) => (
@@ -1038,6 +1571,8 @@ function Wheel(props: {
           <Image systemName="gearshape" font={10} foregroundStyle={ink(0.7)} offset={{ x: 0, y: 19 }} />
         </ZStack>
       </Button>
+      </ZStack>
+      {pad}
     </ZStack>
   )
 }
@@ -1186,11 +1721,12 @@ function Editor(props: {
   }
 
   const weather = groups[at].kind === "weather"
+  const [planOn, setPlanOn] = useState(loadPlanOn())
   const removeGroup = async () => {
     const g = groups[at]
     const pick = await G.Dialog.actionSheet({
       title: `「${g.name}」を削除しますか？`,
-      message: g.kind ? "「＋ 天気」でまた追加できます" : g.apps.length ? `中の ${g.apps.length} 個のアプリも一覧から外れます（アプリ自体は消えません）` : "中身は空です",
+      message: g.kind ? "「＋ 今日（予定と天気）」でまた追加できます" : g.apps.length ? `中の ${g.apps.length} 個のアプリも一覧から外れます（アプリ自体は消えません）` : "中身は空です",
       actions: [{ label: "削除する", destructive: true }],
     })
     if (pick !== 0) return
@@ -1495,7 +2031,7 @@ function Editor(props: {
           ))}
           {appGroups(groups).length < MAX_GROUPS ? <Button title="＋ 新しい分類" action={addGroup} /> : null}
           {groups.some((g) => g.kind === "weather") ? null : (
-            <Button title="＋ 天気" action={() => { onGroups([...groups, WEATHER_GROUP]); setAt(groups.length); setMarking(-1) }} />
+            <Button title="＋ 今日（予定と天気）" action={() => { onGroups([...groups, WEATHER_GROUP]); setAt(groups.length); setMarking(-1) }} />
           )}
         </Section>
         <Section header={<Text>{`「${groups[at].name}」の設定`}</Text>}>
@@ -1507,8 +2043,11 @@ function Editor(props: {
           {groups.length > 1 ? <Button title="この分類を削除" role="destructive" action={removeGroup} /> : null}
         </Section>
         {weather ? (
-          <Section header={<Text>天気の見方</Text>}>
-            <Text font="footnote">正面の記号をもう一度タップすると、時間ごとと曜日ごとが切り替わります。位置情報の許可が必要です。</Text>
+          <Section
+            header={<Text>予定と天気</Text>}
+            footer={<Text>{`正面の記号をもう一度タップすると、${planOn ? "予定・" : ""}時間ごとの天気・曜日ごとの天気の順に切り替わります。予定は iPhone の「カレンダー」から読むだけで、書き換えません。${planOn ? "カレンダーと" : ""}位置情報の許可が必要です。\n\n真ん中の丸を長押しして、指を離さずに奥へ引き、${planOn ? "上へ曲げると予定、" : ""}下へ曲げると天気が、どの分類からでも開きます。`}</Text>}
+          >
+            <Button title={`今日の予定：${planOn ? "出す" : "出さない"}（タップで変更）`} action={() => { savePlanOn(!planOn); setPlanOn(!planOn) }} />
           </Section>
         ) : null}
         {weather ? null : (
@@ -1643,6 +2182,7 @@ function Main({ group }: { group?: string }) {
     setLaunch((l: Launch) => ({ ...l, stage: 0 }))
   }
   const fold = () => {
+    shutPad()
     setFan(false)
     setOpen(false)
     endLaunch()
@@ -1706,8 +2246,123 @@ function Main({ group }: { group?: string }) {
     if (!(await openApp(app, finish, asked))) endLaunch() // 開けなかったら元に戻す
   }
 
+  // ---- コマンド ----
+  const [casting, setCasting] = useState(false) // コマンドの画面が出ている
+  const pad = useRef((_: Partial<PadState>) => {})
+  const cast = useRef({
+    down: false, on: false, done: false, lingering: false, waited: false, endedAt: 0,
+    start: null as Spot | null, last: { x: 0, y: 0 } as Spot, hits: ["hub"] as NodeName[], timers: [] as any[],
+  })
+  const todayAt = groups.findIndex((g: Group) => g.kind === "weather")
+  const commands = todayAt < 0 ? [] : COMMANDS.filter((c) => c.id !== "plan" || loadPlanOn())
+  const padView = useMemo(
+    () => <CommandPad side={side} list={commands} pad={pad} />,
+    [side, theme, commands.length],
+  )
+  function shutPad() {
+    const c = cast.current
+    c.timers.forEach(clearTimeout)
+    c.timers = []
+    if (c.on) c.endedAt = Date.now()
+    c.on = c.done = c.lingering = false
+    pad.current(PAD_OFF)
+    setCasting(false)
+  }
+  // 画面の上の位置を、ホイールの中心からの位置に直す。真ん中は、上下の余白（時計と下の線）の差の分だけ下にある
+  const fromHub = (p: any): Spot | null => {
+    if (typeof p?.x !== "number" || typeof p?.y !== "number") return null
+    const screen = Device?.screen
+    const w = screen?.width > 0 ? screen.width : 393, h = screen?.height > 0 ? screen.height : 852
+    return { x: p.x - (side === "right" ? w - EDGE : EDGE), y: p.y - (h / 2 + 12) }
+  }
+  // どの分類からでも開く。もう開いているときは、そのまま開く動きをやり直す（コマンドが閉じると、ひとりでに開き直す）
+  const jump = (command: Command) => {
+    const to = command.id === "plan" || !loadPlanOn() ? 0 : 1
+    if (((slot % n) + n) % n === todayAt && page === to) return
+    const slots = slotsFor(n)
+    let d = (((todayAt - slot) % slots) + slots) % slots
+    if (d > slots / 2) d -= slots
+    setFan(false)
+    setSnap(false)
+    setPage(to)
+    setSlot(slot + d)
+  }
+  const onPress = (d: any) => {
+    const p = fromHub(d?.location), from = fromHub(d?.startLocation) ?? p
+    if (!p || !from) return
+    const c = cast.current
+    if (!c.down || !c.start || Math.hypot(from.x - c.start.x, from.y - c.start.y) > 1) {
+      // 指を置いた
+      c.down = true
+      c.start = from
+      c.last = p
+      if (c.on || !commands.length || !open || launching.current || drag.current.active) return
+      if (Math.hypot(from.x, from.y) > HUB / 2) return
+      c.timers.forEach(clearTimeout)
+      c.timers = [
+        setTimeout(() => pad.current({ ...PAD_OFF, stage: 1 }), CHARGE),
+        setTimeout(() => {
+          c.on = true
+          c.waited = false
+          c.timers = []
+          c.hits = ["hub"]
+          pad.current({ ...PAD_OFF, stage: 2 })
+          setCasting(true)
+          tick()
+        }, HOLD),
+      ]
+      return
+    }
+    if (!c.on) {
+      if (Math.hypot(p.x - from.x, p.y - from.y) > GRAB && c.timers.length) shutPad() // 長押しではなく、ダイヤルを回している
+      return
+    }
+    if (c.done) return
+    if (c.lingering) {
+      c.lingering = false
+      c.timers.forEach(clearTimeout)
+      c.timers = []
+    }
+    const way = side === "right" ? -1 : 1
+    const hits = trace(commands, c.hits, c.last, p, way)
+    c.last = p
+    if (hits.length > c.hits.length) tick()
+    c.hits = hits
+    const command = finished(commands, hits)
+    if (!command) return pad.current({ hits, tip: p })
+    c.done = true
+    pad.current({ stage: 3, hits, tip: null, name: command.name })
+    c.timers = [setTimeout(() => {
+      shutPad()
+      jump(command)
+    }, 380)]
+  }
+  const onRelease = () => {
+    const c = cast.current
+    const still = !!c.start && Math.hypot(c.last.x - c.start.x, c.last.y - c.start.y) <= GRAB
+    c.down = false
+    if (!c.on) {
+      if (c.timers.length) shutPad()
+      return
+    }
+    if (c.done) return
+    // 長押ししただけで離したら、もう一度触ってなぞるのを少し待つ
+    if (still && c.hits.length === 1 && !c.lingering && c.start && Math.hypot(c.start.x, c.start.y) <= HUB / 2 && !c.waited) {
+      c.waited = true
+      c.lingering = true
+      c.timers.forEach(clearTimeout)
+      c.timers = [setTimeout(shutPad, LINGER)]
+      return
+    }
+    shutPad()
+  }
+  // 外側に、ほかの操作と同時に働く形で付ける。中に付けると、回す動きが優先されて、指を離すまで届かない
+  const press = DragGesture
+    ? { simultaneousGesture: DragGesture({ minDistance: 0, coordinateSpace: "global" }).onChanged(onPress).onEnded(onRelease) }
+    : {}
+
   // なぞった指を離したときに、下にあったボタンや背景が反応しないようにする
-  const justDragged = () => launching.current || drag.current.active || Date.now() - drag.current.endedAt < 250
+  const justDragged = () => cast.current.on || Date.now() - cast.current.endedAt < 250 || launching.current || drag.current.active || Date.now() - drag.current.endedAt < 250
 
   const along = (move: any) => (move?.height ?? move?.y ?? 0) * (side === "right" ? 1 : -1)
 
@@ -1742,7 +2397,7 @@ function Main({ group }: { group?: string }) {
     const y = along(d.translation)
     const now = Date.now()
     if (!g.active) {
-      if (!open || launching.current) return
+      if (!open || launching.current || cast.current.on) return
       // 動き出しで跳ねないよう、ここを 0 とする
       Object.assign(g, { active: true, base: slot, pos: slot, near: slot, from: y, beganAt: now, drawnAt: 0, trail: [] })
       setFan(false)
@@ -1854,6 +2509,7 @@ function Main({ group }: { group?: string }) {
   }
 
   return (
+    <ZStack {...press}>
     <ZStack {...swipe}>
       <Background backdrop={backdrop} onTap={close} />
       <HStack>
@@ -1866,7 +2522,9 @@ function Main({ group }: { group?: string }) {
           slot={slot}
           shown={shown}
           page={shownPage}
-          fan={fan}
+          fan={fan && !casting}
+          quiet={casting}
+          pad={padView}
           rest={rest}
           dragging={dragging}
           snap={snap}
@@ -1887,6 +2545,7 @@ function Main({ group }: { group?: string }) {
         />
         {side === "left" ? <Spacer /> : null}
       </HStack>
+    </ZStack>
     </ZStack>
   )
 }
