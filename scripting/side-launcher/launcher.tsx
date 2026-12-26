@@ -4,7 +4,7 @@
 // 終わり方は signal.ts で、裏で待っている intent.tsx に伝える
 
 import * as S from "scripting"
-import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadShow, loadSide, loadTheme, saveFont, playHaptic, saveGroups, saveHaptic, saveHomeMode, saveShow, saveSide, saveTheme, searchStore, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
+import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadShow, loadSide, loadTheme, saveFont, playHaptic, presetURL, saveGroups, saveHaptic, saveHomeMode, saveShow, saveSide, saveTheme, searchStore, isStorePage, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { AIM, Art, Cmd, APP_GLYPHS, GLYPHS, aimMarks, appRing, boldArcs, crosses, debris, emblem, geometry, hatch, hubRing, iconRing, orbits, outerRing, pickRing, rimArcs, signal, sparkles, spoke, thorns, waveRing } from "./art"
 import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
@@ -369,7 +369,7 @@ function Glyph({ symbol, on }: { symbol: string; on: boolean }) {
 
 // 銀・金の単色で描いたアプリの記号。用意がないアプリは本物のアイコンを丸く切り抜く
 function GoldIcon({ app }: { app: App }) {
-  const art = (app.glyph && GLYPHS[app.glyph]) || APP_GLYPHS[app.url]
+  const art = (app.glyph && GLYPHS[app.glyph]) || APP_GLYPHS[app.url] || APP_GLYPHS[presetURL(app)]
   if (art) return <Lines art={art} color={C.shine} width={1.5} />
   if (app.symbol) return <Image systemName={app.symbol} font={23} foregroundStyle={ink(1)} />
   if (!app.icon) return <Text font={22} fontWeight="light" foregroundStyle={ink(1)}>{app.name.slice(0, 1)}</Text>
@@ -1203,7 +1203,26 @@ function Editor(props: {
       onApps(next)
     }
     setMarking(-1)
+    const viaShortcut = {
+      label: "ショートカットで開くようにする",
+      run: async () => {
+        const name = (await G.Dialog.prompt({
+          title: "ショートカットの名前",
+          message: `このアプリには、直接開く URL が見つかっていません。代わりに、「アプリを開く」だけのショートカットを使います。${SAME_NAME}`,
+          defaultValue: app.name,
+        }))?.trim()
+        if (!name) return
+        put({ url: shortcutItem(name).url })
+        const pick = await G.Dialog.actionSheet({
+          title: `次に、ショートカット「${name}」を作ります`,
+          message: `① アクションの「アプリを開く」を追加\n② 「アプリ」を押して ${app.name} を選ぶ\n③ 名前を「${name}」にして完了\n\nもう作ってあれば、このまま使えます`,
+          actions: [{ label: "ショートカットを作りに行く" }],
+        })
+        if (pick === 0) await G.Safari.openURL("shortcuts://create-shortcut")
+      },
+    }
     const choices: { label: string; destructive?: boolean; run: () => any }[] = [
+      ...(isStorePage(app) ? [viaShortcut] : []),
       { label: "上へ", run: () => swap(i - 1) },
       { label: "下へ", run: () => swap(i + 1) },
       {

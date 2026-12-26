@@ -351,6 +351,12 @@ export function shortcutName(app: App): string | null {
   try { return decodeURIComponent(app.url.slice(RUN.length)) } catch { return app.url.slice(RUN.length) }
 }
 
+// 直接開く URL が分からず、App Store のページを開いている項目か
+export const isStorePage = (app: App) => !!app.storeId && (!app.url || app.url === storePage(app.storeId))
+
+// 同じアプリが「すぐ追加できるアプリ」にあれば、その URL（URL を変えたあとも同じ記号を出すため）
+export const presetURL = (app: App): string => (app.storeId && PRESETS.find((p) => p.storeId === app.storeId)?.url) || ""
+
 // 入力された文字を開ける URL にする。できなければ null
 export function toURL(input: string): string | null {
   const text = input.trim()
