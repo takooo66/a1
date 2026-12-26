@@ -77,9 +77,6 @@ const gem = (p: Spot, r: number): Cmd[] => [
 const star = (c: number, r: number, k: number): Cmd[] => [
   ...Array.from({ length: 8 }, (_, i): Cmd => ({ t: i ? "L" : "M", ...on(c, -90 + i * 45, i % 2 ? r * k : r) })), { t: "Z" },
 ]
-const box = (x: number, y: number, w: number, h: number): Cmd[] => [
-  { t: "M", x, y }, { t: "L", x: x + w, y }, { t: "L", x: x + w, y: y + h }, { t: "L", x, y: y + h }, { t: "Z" },
-]
 function dashes(a: Spot, b: Spot, on: number, off: number): Cmd[] {
   const long = Math.hypot(b.x - a.x, b.y - a.y), out: Cmd[] = []
   const at = (d: number) => ({ x: a.x + ((b.x - a.x) * d) / long, y: a.y + ((b.y - a.y) * d) / long })
@@ -101,8 +98,8 @@ function joint(way: number, size: number, back: number, plates: Cmd[], line: Cmd
 }
 const QUARTERS = [0, 90, 180, 270]
 
-export function joints(way: number): { hub: Joint; bend: Joint; plan: Joint; weather: Joint; cell: Joint } {
-  const h = 45, b = 24, p = 50, w = 26, s = 36
+export function joints(way: number): { hub: Joint; bend: Joint; plan: Joint; weather: Joint } {
+  const h = 45, b = 24, p = 36, w = 26
   const four = (c: number, r0: number, r1: number, from: number, long: number) =>
     QUARTERS.flatMap((a) => plate(c, r0, r1, a + from, a + from + long))
   return {
@@ -112,23 +109,12 @@ export function joints(way: number): { hub: Joint; bend: Joint; plan: Joint; wea
       QUARTERS.flatMap((a) => gem(on(h, a, 34), 2.4))),
     bend: joint(way, b * 2, 40, four(b, 12, 15.5, 22, 46), [ring({ x: b, y: b }, 18)],
       [...star(b, 11, 0.13), ...QUARTERS.flatMap((a) => gem(on(b, a, 18), 1.9))]),
-    plan: joint(way, p * 2, 70, [...four(p, 22, 26, 10, 70), ...plate(p, 39, 44, 182, 266)],
-      [...[188, 196, 204].flatMap((a) => seg(on(p, a, 35), on(p, a, 39))),
-        ...Array.from({ length: 36 }, (_, i) => i * 10).filter((a) => a < 180 || a > 268).flatMap((a) => curve(p, 41.5, a, a + 3))], []),
+    plan: joint(way, p * 2, 66, [...four(p, 22, 25.5, 10, 70)], [ring({ x: p, y: p }, 30)],
+      QUARTERS.flatMap((a) => gem(on(p, a, 30), 2.2))),
     weather: joint(way, w * 2, 46, [...plate(w, 16, 18.5, -60, 60), ...plate(w, 16, 18.5, 120, 240)], [ring({ x: w, y: w }, 21)],
       QUARTERS.flatMap((a) => gem(on(w, a, 21), 1.9))),
-    // 電池。輪の板の長さは残りに合わせて別に描く
-    cell: joint(way, s * 2, 42, plate(s, 27, 30, -78, -28),
-      [ring({ x: s, y: s }, 19), ring({ x: s, y: s }, 14.2), ...[-72, -61, -50, -39].flatMap((a) => seg(on(s, a, 19), on(s, a, 27)))],
-      [...star(s, 6.5, 0.2), ...gem(on(s, -142, 19), 3)]),
   }
 }
-export const CELL_AT: Spot = { x: 270, y: -143 } // 電池の関節の場所
-export function cellPlate(level: number, way: number): Art {
-  const size = 40, plates = plate(size / 2, 12.5, 16, -90, -90 + Math.max(0.02, Math.min(0.999, level)) * 360)
-  return mirror({ size, line: [], dot: plates }, way)
-}
-
 // つまみ。輪と四つ星
 export function knobArt(): Art {
   const size = 44, c = size / 2
@@ -139,31 +125,20 @@ export function knobArt(): Art {
 export const GATE = 720
 const O = GATE / 2
 const at = (x: number, y: number): Spot => ({ x: O + x, y: O + y })
-export function sceneArt(way: number, plan: boolean): { far: Art; mid: Art; near: Art } {
-  const top = on(O, UP, TRACK), cell = at(CELL_AT.x, CELL_AT.y)
-  const far: Art = { size: GATE, dot: [], line: [
-    ...(plan ? [ring(top, 88)] : []), ring(at(220, 125), 118), ring(at(-22, 157), 82), ring(cell, 62),
-    ...seg(at(52, -267), at(256, -267)), ...seg(at(256, -267), at(154, -91)), ...seg(at(154, -91), at(52, -267)),
-  ] }
-  const mid: Art = { size: GATE, line: [], dot: [] }, near: Art = { size: GATE, line: [], dot: [] }
-  mid.line.push(ring(at(-38, -135), 10))
-  mid.line.push(...seg(at(184, -221), at(180, -238)), ...seg(at(184, -221), at(193, -236)), ...seg(at(184, -221), at(201, -225)))
-  // 小さな球の印
-  for (const [x, y] of [[198, -113], [-36, 85]]) for (const m of [-4, 4]) {
-    const c = at(x + 4, y + m)
-    mid.line.push(ring(c, 5), ...seg({ x: c.x - 5, y: c.y }, { x: c.x + 5, y: c.y }), ...seg({ x: c.x, y: c.y - 5 }, { x: c.x, y: c.y + 5 }))
-    if (m > 0) near.line.push(...box(c.x - 18, c.y - 14, 5, 20))
-  }
-  for (const [x, y] of [[-6, -173], [18, -195], [44, -209], [-26, -155]]) mid.dot.push(ring(at(x, y), 1.3))
-  near.line.push(ring(at(166, -37), 3), ring(at(-36, 155), 2.6))
-  near.dot.push(...gem(at(-38, -135), 5), ...gem(at(26, 187), 4))
-  for (const [x, y, k] of [[-40, -113, 2], [-44, -99, 2], [-46, -85, 2], [40, -66, 1.9], [-14, 96, 1.9]]) near.dot.push(ring(at(x, y), k))
-  for (const [x, y, k] of [[96, -40, 1.1], [-34, 30, 0.7]]) {
-    const c = at(x - 5 * k, y - 5 * k)
-    near.dot.push(...box(c.x + 5 * k, c.y, 5 * k, 5 * k), ...box(c.x, c.y + 5 * k, 10 * k, 5 * k), ...box(c.x + 1.2 * k, c.y + 1.2 * k, 1.6 * k, 1.6 * k), ...box(c.x + 3 * k, c.y + 3 * k, 1.5 * k, 1.5 * k))
-    near.line.push(...seg(c, { x: c.x + 5 * k, y: c.y }), ...seg(c, { x: c.x, y: c.y + 5 * k }))
-  }
-  return { far: mirror(far, way), mid: mirror(mid, way), near: mirror(near, way) }
+// 輪と中心が同じ、扇の下地。gauge = 電池と一日の目盛り
+const FAN = { from: -47, to: 52 } // 扇の、2 本の針より内側
+export function sceneArt(way: number): { far: Art; near: Art } {
+  const far: Art = { size: GATE, line: [], dot: [] }, near: Art = { size: GATE, line: [], dot: [] }
+  for (const [r, a, b] of [[213, -47, -13], [213, 13, 40], [292, -48, -8], [292, 8, 52], [330, -40, -24], [330, 30, 44]]) far.line.push(...curve(O, r, a, b))
+  for (let a = FAN.from; a <= FAN.to; a += 3) if (Math.abs(a) > 11) far.dot.push(ring(on(O, a, 252), 0.8))
+  for (const [a, b, r0, r1] of [[-29, -24, 214, 226], [26, 32, 200, 208], [-12, -9, 284, 291], [40, 43, 293, 301]]) near.dot.push(...plate(O, r0, r1, a, b))
+  return { far: mirror(far, way), near: mirror(near, way) }
+}
+// 扇の内側に沿う目盛り。上が電池、下が一日。part（0〜1）まで明るい
+export function arcGauge(m: number, part: number, way: number): { lit: Art; rest: Art } {
+  const n = 18, on = Math.round(Math.max(0, Math.min(1, part)) * n)
+  const cells = (a: number, b: number) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i).flatMap((i) => plate(O, 176, 182, m * (13 + i * 1.8), m * (14.1 + i * 1.8)))
+  return { lit: mirror({ size: GATE, line: [], dot: cells(0, on) }, way), rest: mirror({ size: GATE, line: [], dot: cells(on, n) }, way) }
 }
 
 // 真ん中から奥へ伸びる腕。骨組みと、なぞると白くなる部品（at = そこまで引いたら白くなる場所）
@@ -214,13 +189,14 @@ export type Branch = {
   x: number; y: number; art: Art
   delay: number; long: number // 伸び始めるまでと、伸びきるまで（秒）
   width: number; alpha: number // alpha 1 = いちばん明るい線
+  half: number // 予定の側 -1、天気の側 1
   grows: boolean // false = 伸びずに、その場でともる（輪に沿った線と、先端の飾り）
 }
 
 const SLOW = 1.9 // 広がる速さ。大きいほどゆっくり
 
 // 図形の座標（真ん中が O）で描いたものを、root が真ん中に来る箱に入れる
-function part(way: number, root: Spot, line: Cmd[], dot: Cmd[], rest: Pick<Branch, "delay" | "long" | "width" | "alpha" | "grows">): Branch {
+function part(way: number, root: Spot, line: Cmd[], dot: Cmd[], rest: Pick<Branch, "delay" | "long" | "width" | "alpha" | "grows" | "half">): Branch {
   let reach = 0
   const see = (x: number, y: number, r = 0) => { reach = Math.max(reach, Math.abs(x - root.x) + r, Math.abs(y - root.y) + r) }
   for (const c of [...line, ...dot]) {
@@ -246,11 +222,11 @@ function sprout(way: number, points: Spot[], delay: number, long: number, width:
   let run = 0
   const list = lens.map((len, i) => {
     const line = i >= dashed ? dashes(points[i], points[i + 1], 7, 5) : seg(points[i], points[i + 1])
-    const b = part(way, points[i], line, [], { delay: delay + (long * run) / all, long: Math.max(0.04, (long * len) / all), width, alpha, grows: true })
+    const b = part(way, points[i], line, [], { delay: delay + (long * run) / all, long: Math.max(0.04, (long * len) / all), width, alpha, half: 0, grows: true })
     run += len
     return b
   })
-  if (end.length) list.push(part(way, points[points.length - 1], [], end, { delay: delay + long * 0.9, long: 0.08, width, alpha, grows: false }))
+  if (end.length) list.push(part(way, points[points.length - 1], [], end, { delay: delay + long * 0.9, long: 0.08, width, alpha, half: 0, grows: false }))
   return list
 }
 
@@ -259,16 +235,10 @@ function creep(way: number, from: number, to: number, delay: number, long: numbe
   const n = 6, step = (to - from) / n
   return Array.from({ length: n }, (_, i) => {
     const a = from + step * i
-    return part(way, on(O, a + step / 2, TRACK), curve(O, TRACK, a, a + step), [], { delay: delay + (long * i) / n, long: long / n + 0.02, width, alpha, grows: false })
+    return part(way, on(O, a + step / 2, TRACK), curve(O, TRACK, a, a + step), [], { delay: delay + (long * i) / n, long: long / n + 0.02, width, alpha, half: 0, grows: false })
   })
 }
 
-// 枝の先に付ける飾り（真ん中を 0 とした場所で書く）
-const poly = (...p: [number, number][]): Cmd[] => [...p.map(([x, y], i): Cmd => ({ t: i ? "L" : "M", ...at(x, y) })), { t: "Z" }]
-const cube = (x: number, y: number, r = 2.6): Cmd[] => poly([x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r])
-const drop = (x: number, y: number, m: number): Cmd[] => poly([x, y], [x + 2.4, y + 7 * m], [x, y + 10 * m], [x - 2.4, y + 7 * m])
-const beads = (x: number, y: number, dx: number, dy: number, count: number, r = 1.5): Cmd[] =>
-  Array.from({ length: count }, (_, i) => ring(at(x + dx * i, y + dy * i), r))
 // 輪の外へ向いた針。角度 a の線から横へ side ずらし、r0 で始まり、太い所を通って r1 へ細くなる
 const beside = (a: number, r: number, side: number): [number, number] => {
   const p = on(0, a, r)
@@ -276,84 +246,53 @@ const beside = (a: number, r: number, side: number): [number, number] => {
 }
 const needle = (a: number, side: number, r0: number, r1: number, w: number): Cmd[] => {
   const fat = r0 + (r1 - r0) * 0.24
-  return poly(beside(a, r0, side), beside(a, fat - 3, side - w), beside(a, fat + 3, side - w), beside(a, r1, side), beside(a, fat + 3, side + w), beside(a, fat - 3, side + w))
+  const shape = (...p: [number, number][]): Cmd[] => [...p.map(([x, y], i): Cmd => ({ t: i ? "L" : "M", ...at(x, y) })), { t: "Z" }]
+  return shape(beside(a, r0, side), beside(a, fat - 3, side - w), beside(a, fat + 3, side - w), beside(a, r1, side), beside(a, fat + 3, side + w), beside(a, fat - 3, side + w))
 }
 
 // 幹。長押しの間に、真ん中から輪まで伸びる
 export const trunkArt = (way: number): Branch => sprout(way, [at(46, 0), at(TRACK, 0)], 0, 0.3 / SLOW, 2.2, 1)[0]
 
-// marks = 縦の文字の上の三角（左右を裏返す前の位置）
-export function treeArt(way: number, plan: boolean, marks: { main: Spot; dim: Spot }): Branch[] {
-  const top = on(0, UP, TRACK)
+// 輪から外へ広がる扇。どの線も、角度と半径で置く。まっすぐ外へ伸び、途中で隣の角度へ折れる。
+// 明るいのは両端の針だけで、間の線は控えめにする
+type Turn = [angle: number, r: number]
+export function treeArt(way: number, plan: boolean): Branch[] {
   const list: Branch[] = []
-  // 回路のように、45 度で折れながら伸びる枝
-  const wire = (points: [number, number][], delay: number, long: number, width: number, alpha: number, end: Cmd[] = [], dashed = 99) =>
-    list.push(...sprout(way, points.map(([x, y]) => at(x, y)), delay, long, width, alpha, end, dashed))
-  const THICK = 2.4
-
-  // 輪に沿って、上下に分かれる
-  if (plan) list.push(...creep(way, 0, UP, 0, 0.16, 1.4, 0.9))
-  list.push(...creep(way, 0, DOWN, 0, 0.16, 1.4, 0.9))
-  list.push(...creep(way, DOWN, 104, 0.16, 0.14, 1.2, 0.7))
-
-  // 曲がる所から: 電池へ、三角へ
-  wire([[TRACK, 0], [166, -37], [196, -63], [CELL_AT.x - 19, CELL_AT.y + 23]], 0.08, 0.24, 1.1, 1, [], 1)
-  const mx = marks.main.x, dx = marks.dim.x, dy = marks.dim.y - 12
-  wire([[TRACK, 0], [167, 22], [167, 40], [mx, 40 + mx - 167], [mx, marks.main.y - 14]], 0.08, 0.2, 1, 0.75)
-  wire([[167, 22], [dx - (dy - 22), 22], [dx, dy]], 0.14, 0.16, 0.8, 0.5)
-  wire([[177, 28], [dx - 26, 28]], 0.2, 0.12, THICK, 0.9, beads(dx - 18, 28, 5, 0, 2, 1.3))
-  wire([[dx - 8, 14], [300, 14], [312, 2], [312, -34]], 0.24, 0.18, 0.9, 0.6, cube(312, -38))
-  wire([[148, -52], [172, -76], [198, -76]], 0.12, 0.14, 1, 0.7, [ring(at(202, -76), 2.2)])
-
-  // 予定の関節から: 上へ伸びる、いちばん大きな木
-  if (plan) {
-    wire([[top.x, top.y], [CELL_AT.x, CELL_AT.y]], 0.18, 0.18, 1.1, 1)
-    wire([[top.x, top.y], [-38, -135]], 0.18, 0.18, 0.8, 0.5)
-    wire([[78, -168], [78, -196], [58, -216], [58, -354]], 0.2, 0.3, 1.5, 1, cube(58, -359))
-    wire([[70, -168], [70, -192], [50, -212], [50, -304]], 0.22, 0.24, 0.8, 0.75, poly([50, -308], [50, -338], [41, -308]))
-    wire([[66, -224], [66, -286]], 0.3, 0.14, THICK, 1, beads(66, -294, 0, -6, 2))
-    wire([[50, -232], [28, -254], [28, -284], [14, -298], [14, -320]], 0.3, 0.2, 1.1, 0.8, beads(14, -326, 0, -6, 2, 2))
-    wire([[42, -232], [20, -254], [20, -278]], 0.32, 0.16, 0.7, 0.5, beads(20, -284, 0, -5, 3, 1.1))
-    wire([[58, -268], [80, -290], [80, -318], [96, -334], [96, -346]], 0.34, 0.18, 1.1, 0.8, beads(96, -353, 0, -7, 2, 2.2))
-    wire([[88, -288], [88, -312], [110, -334]], 0.38, 0.14, 0.7, 0.55, drop(110, -334, -1))
-    wire([[74, -232], [74, -262]], 0.36, 0.1, 0.7, 0.4, [0, 1, 2, 3, 4].flatMap((i) => cube(79, -234 - i * 6, 1.3)))
-    // 左の小さな木
-    wire([[-38, -146], [-38, -188], [-22, -204], [-22, -244]], 0.32, 0.2, 1.1, 0.8, cube(-22, -249, 2.2))
-    wire([[-45, -152], [-45, -184], [-57, -196], [-57, -220]], 0.34, 0.16, 0.7, 0.5, beads(-57, -226, 0, -5, 3, 1.1))
-    wire([[-30, -164], [-30, -182], [-8, -204]], 0.36, 0.12, THICK, 0.9, beads(-3, -209, 4, -4, 2, 1.3))
-    // 名前の線を太い針にし、並んでもう 1 本
-    wire([beside(UP, 200, -22), beside(UP, 392, -22)], 0.24, 0.26, 1, 0.85, [...needle(UP, 0, 194, 246, 4), ...needle(UP, -22, 286, 356, 3.4)])
+  const p = ([a, r]: Turn) => on(O, a, r)
+  const ray = (points: Turn[], width: number, alpha: number, end: Cmd[] = [], dashed = 99) => {
+    const a = points[0][0]
+    if (!plan && a < 0) return
+    // 奥から上下へ、扇が開くように伸び始める
+    list.push(...sprout(way, points.map(p), 0.08 + (Math.abs(a) / 60) * 0.2, 0.26, width, alpha, end, dashed).map((b) => ({ ...b, half: Math.sign(a) })))
   }
-
-  // 天気の関節から: 下の根
-  wire([[72, 126], [26, 172], [-19, 172], [-36, 155]], 0.18, 0.22, 1, 0.75)
-  wire([[26, 172], [26, 187]], 0.3, 0.06, 0.9, 0.75)
-  wire([[46, 166], [36, 176], [36, 196]], 0.3, 0.12, THICK, 0.9, drop(36, 199, 1))
-  wire([[16, 179], [-24, 179], [-42, 197]], 0.34, 0.16, 0.7, 0.5, beads(-46, 201, -4, 4, 2, 1.2))
-  wire([beside(DOWN, 178, -23), beside(DOWN, 270, -23)], 0.24, 0.2, THICK, 0.9, [...needle(DOWN, 0, 173, 187, 2.6), ...needle(DOWN, 0, 187, 217, 3.6), ...cube(...beside(DOWN, 280, -23), 1.6)])
-
-  // 電池の関節から: 右の木
-  wire([[274, -182], [274, -212], [288, -226], [288, -322]], 0.34, 0.24, 1.3, 1, cube(288, -327))
-  wire([[266, -182], [266, -208], [250, -224], [250, -256]], 0.36, 0.18, 0.9, 0.7, [ring(at(250, -261), 2.4)])
-  wire([[280, -232], [280, -288]], 0.42, 0.14, THICK, 1, poly([280, -293], [280, -314], [273, -293]))
-  wire([[288, -248], [304, -264], [304, -298]], 0.42, 0.14, 0.9, 0.7, beads(304, -304, 0, -6, 3, 1.4))
-  wire([[293, -132], [308, -117], [308, -78], [296, -66]], 0.38, 0.16, 0.9, 0.6, [ring(at(293, -63), 2), ...[0, 1, 2, 3].flatMap((i) => cube(314, -110 + i * 6, 1.3))])
+  const dot = (a: number, r: number, k: number) => ring(p([a, r]), k)
+  const cube = (a: number, r: number, k = 2.4): Cmd[] => [[-45, 1], [45, 1], [135, 1], [225, 1]].map(([t], i): Cmd => {
+    const c = p([a, r]), v = on(0, a + t, k * 1.41)
+    return { t: i ? "L" : "M", x: c.x + v.x, y: c.y + v.y }
+  }).concat([{ t: "Z" }])
+  const THICK = 2.6
+  if (plan) list.push(...creep(way, 0, UP, 0, 0.16, 1.4, 0.9).map((b) => ({ ...b, half: -1 })))
+  list.push(...creep(way, 0, DOWN, 0, 0.16, 1.4, 0.9).map((b) => ({ ...b, half: 1 })))
+  // 両端の針
+  ray([[UP, 184], [UP, 408]], 1.4, 1, needle(UP, 0, 296, 384, 5))
+  ray([[DOWN, 178], [DOWN, 322]], 1.4, 1, [...needle(DOWN, 0, 184, 206, 3), ...needle(DOWN, 0, 236, 306, 5)])
+  // 上半分
+  ray([[-44.5, 294], [-44.5, 330], [-47, 344], [-47, 378]], 0.9, 0.5, [dot(-47, 383, 2)])
+  ray([[-38, 188], [-38, 258], [-41, 272], [-41, 350]], 1, 0.6, [dot(-41, 355, 2), dot(-41, 361, 1.4)])
+  ray([[-35, 188], [-35, 244], [-38, 258 + 10], [-38, 312]], 0.8, 0.32)
+  ray([[-31, 196], [-31, 236]], THICK, 0.6)
+  ray([[-27, 188], [-27, 286], [-30, 300], [-30, 352]], 1.1, 0.75, cube(-30, 356))
+  ray([[-23.5, 230], [-23.5, 322]], 0.8, 0.35, [dot(-23.5, 326, 1.6)], 0)
+  ray([[-19, 188], [-19, 232], [-16, 246], [-16, 306]], 1, 0.6, [dot(-16, 312, 4.2)])
+  ray([[-14, 188], [-14, 222]], 0.8, 0.35, [dot(-14, 227, 1.6)])
+  // 下半分
+  ray([[14, 188], [14, 238], [17, 252], [17, 310]], 1, 0.6, cube(17, 314))
+  ray([[19, 188], [19, 226]], THICK, 0.6)
+  ray([[23, 216], [23, 318]], 0.8, 0.35, [dot(23, 322, 1.6)], 0)
+  ray([[29, 214], [29, 270], [26, 284], [26, 332]], 1.1, 0.75, [dot(26, 337, 2), dot(26, 343, 1.4)])
+  ray([[33, 188], [33, 296]], 0.8, 0.32, [dot(33, 301, 1.6)])
+  ray([[38, 188], [38, 236], [35.5, 250], [35.5, 322]], 1, 0.6, [dot(35.5, 328, 3.4)])
+  ray([[41.5, 200], [41.5, 262]], 0.8, 0.35)
+  ray([[46, 296], [46, 322], [43, 336], [43, 350]], 0.9, 0.5, cube(43, 354, 2))
   return list
-}
-
-// 縦の文字の上に置く三角
-export function markArt(r: number): Art {
-  const size = 56, c = size / 2
-  return { size, dot: [], line: [
-    { t: "M", x: c - r, y: c - r * 0.58 }, { t: "L", x: c + r, y: c - r * 0.58 }, { t: "L", x: c, y: c + r * 1.15 }, { t: "Z" },
-  ] }
-}
-
-// 目盛り。長さは 200
-export const CELL = 200
-export function gaugeLine(way: number): Art {
-  const size = CELL + 20, c = size / 2, top = c - CELL / 2
-  const art: Art = { size, line: seg({ x: c, y: top }, { x: c, y: top + CELL }), dot: [ring({ x: c - 6, y: top + 4 }, 1.8)] }
-  for (const k of [0, 0.17, 0.4, 0.66, 0.86, 1]) art.line.push(...seg({ x: c, y: top + CELL * k }, { x: c - 6, y: top + CELL * k }))
-  return mirror(art, way)
 }

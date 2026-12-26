@@ -6,7 +6,7 @@
 import * as S from "scripting"
 import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadShow, loadSide, loadTheme, saveFont, playHaptic, presetURL, saveGroups, saveHaptic, saveHomeMode, saveShow, saveSide, saveTheme, searchStore, isStorePage, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { AIM, Art, Cmd, APP_GLYPHS, GLYPHS, aimMarks, appRing, boldArcs, crosses, debris, emblem, geometry, hatch, hubRing, iconRing, orbits, outerRing, pickRing, rimArcs, signal, sparkles, spoke, thorns, waveRing } from "./art"
-import { ARM, Branch, CELL_AT, CHARGE, COMMANDS, Command, DOWN, GATE, HOLD, Joint, LINGER, NodeName, Piece, Spot, TRACK, UP, armArt, cellPlate, finished, gaugeLine, joints, knobArt, markArt, sceneArt, spot, trace, trackArt, treeArt, trunkArt } from "./command"
+import { ARM, Branch, CHARGE, COMMANDS, Command, DOWN, GATE, HOLD, Joint, LINGER, NodeName, Piece, Spot, TRACK, UP, arcGauge, armArt, finished, joints, knobArt, sceneArt, spot, trace, trackArt, treeArt, trunkArt } from "./command"
 import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { askOpen, lastAsk, sendEnding } from "./signal"
@@ -1166,14 +1166,13 @@ function PlanFan({ side, front, dir, open, active, onTouch }: {
 // 奥へ引き、輪に沿って上か下へ曲げると、どの分類からでも予定や天気が開く
 
 const GATES = [1, -1].map((way) => ({
-  joints: joints(way), arm: armArt(way), up: trackArt(-1, way), down: trackArt(1, way), trunk: trunkArt(way), gauge: gaugeLine(way),
+  joints: joints(way), arm: armArt(way), up: trackArt(-1, way), down: trackArt(1, way), trunk: trunkArt(way),
 }))
 const KNOB = knobArt()
-const MARK = markArt(20)
-const MARK_DIM = markArt(18)
 const LAP = markRing(26)
 const MONO = "Menlo"
 const DARK = "rgb(5, 7, 12)"
+const SLACK = 16 // 真ん中のどこを押しても、引き始めるまではつまみを動かさない
 const QUIET_TURN = 40 // コマンドの間に、ダイヤルの飾りが回る角度
 
 // 指の動きは速いので、ここだけを描き直す。Main からは pad.current を通して伝える
@@ -1253,7 +1252,7 @@ function JointView({ joint, at, up, spin, delay, dim = 1 }: { joint: Joint; at: 
 const pad2 = (n: number) => String(n).padStart(2, "0")
 
 // 次の予定。short = 短い残り時間、near = 近づき具合（0〜1）
-type Next = { label: string; title: string; left: string; short: string; rest: string; near: number }
+type Next = { label: string; title: string; left: string; short: string; near: number }
 function nextPlan(plans: Plan[] | null, now: number): Next | null {
   if (!plans) return null
   const day = dayPlan(plans, now)
@@ -1261,15 +1260,14 @@ function nextPlan(plans: Plan[] | null, now: number): Next | null {
   if (!b) {
     const t = day.tomorrow
     return t
-      ? { label: "TOMORROW", title: t.title, left: clock(t.start), short: "", rest: clock(t.start), near: 0 }
-      : { label: "TODAY", title: "予定なし", left: "", short: "", rest: "", near: 0 }
+      ? { label: "TOMORROW", title: t.title, left: clock(t.start), short: "", near: 0 }
+      : { label: "TODAY", title: "予定なし", left: "", short: "", near: 0 }
   }
   const during = b.from <= now
   const m = Math.max(0, Math.ceil(((during ? b.to : b.from) - now) / 60000))
   const rest = m < 60 ? `${m}M` : `${Math.floor(m / 60)}H${pad2(m % 60)}`
   return {
     label: during ? "NOW" : "NEXT PLAN",
-    rest,
     title: b.plan.title,
     left: `${pad2(Math.floor(m / 60))}:${pad2(m % 60)} ${during ? "のこり" : "後"}`,
     short: during ? "NOW" : rest,
@@ -1287,7 +1285,7 @@ function Seconds({ on, right }: { on: boolean; right: boolean }) {
   }, [on, now])
   useEffect(() => { if (on) setNow(Date.now()) }, [on])
   const s = new Date(now)
-  return <Line text={`${s.getHours()}:${pad2(s.getMinutes())}:${pad2(s.getSeconds())}`} size={10} color={C.bright} width={70} right={right} />
+  return <Line text={`${s.getHours()}:${pad2(s.getMinutes())}:${pad2(s.getSeconds())}`} size={9} color={ink(0.8)} width={60} right={right} />
 }
 
 function CommandPad({ side, list, ready, pad }: {
@@ -1338,7 +1336,7 @@ function CommandPad({ side, list, ready, pad }: {
   // つまみは道から外れない。奥まで引くと曲がり、そこからは輪に沿って動く
   const bent = hits.includes("bend")
   const end = done ? (hits.includes("top") ? -1 : 1) : 0
-  const across = bent ? TRACK : Math.max(0, Math.min(TRACK, (tip?.x ?? 0) * way))
+  const across = bent ? TRACK : Math.max(0, Math.min(TRACK, ((tip?.x ?? 0) * way - SLACK) * (TRACK / (TRACK - SLACK))))
   const finger = tip ? (Math.atan2(tip.y, Math.max(1, tip.x * way)) * 180) / Math.PI : 0
   const turned = end ? (end < 0 ? UP : DOWN) : bent ? Math.max(canPlan ? UP : 0, Math.min(DOWN, finger)) : 0
   const aim = end || (turned < -5 ? -1 : turned > 5 ? 1 : 0) // 向かっている方
@@ -1349,13 +1347,11 @@ function CommandPad({ side, list, ready, pad }: {
   const upLit = gate.up.filter((p) => -turned >= p.at).length
   const downLit = gate.down.filter((p) => turned >= p.at).length
 
-  const screen = Device?.screen
-  const far = (screen?.width > 0 ? screen.width : 393) - EDGE // 向こう側の画面の端
   const fade = (delay: number) => spring(up ? 0.22 : 0.15, 0, up, up ? delay : 0)
   // 輪の外へ伸びる名前。角度 a の向きに傾け、r の所に置く。down = 下の行
   const tag = (key: string, a: number, r: number, down: number, body: any) => {
-    const p = spot(a, r, way), t = (a * way * Math.PI) / 180
-    return placed(key, { x: p.x - Math.sin(t) * down, y: p.y + Math.cos(t) * down }, 90, 18, a * way, body)
+    const p = spot(a, r, way), t = (a * way * Math.PI) / 180, d = down
+    return placed(key, { x: p.x - Math.sin(t) * d, y: p.y + Math.cos(t) * d }, 110, 18, a * way, body)
   }
 
   // 長押しの間に、真ん中から奥へ伸びる幹。なぞり始めると、腕に変わる
@@ -1366,28 +1362,35 @@ function CommandPad({ side, list, ready, pad }: {
   ), [wanted, gone, up, side, themeName])
 
   // 枝。幹の先から分かれて、関節と文字まで広がる
-  const tree = useMemo(() => {
-    const list = treeArt(way, canPlan, { main: { x: far - 131, y: 92 }, dim: { x: far - 71, y: 50 } })
-    return { list, last: Math.max(...list.map((b) => b.delay)) }
-  }, [side, canPlan, far])
+  const tree = useMemo(() => treeArt(way, canPlan), [side, canPlan])
+  // 扇の上半分と下半分。向かっていない側は薄くする
+  const halves = useMemo(() => [-1, 1].map((m) => ({
+    m, body: tree.filter((b) => b.half === m).map((b, i) => <BranchView key={`branch-${i}`} branch={b} shown={up} back={0} />),
+  })), [up, tree, themeName])
   const branches = useMemo(() => (
-    <ZStack frame={f} opacity={up ? 1 : 0} animation={spring(up ? 0.01 : 0.2, 0, up, up ? 0 : 0.3)}>
-      {tree.list.map((b, i) => <BranchView key={`branch-${i}`} branch={b} shown={up} back={(tree.last - b.delay) * 0.28} />)}
+    <ZStack frame={f} opacity={up ? 1 : 0} animation={spring(up ? 0.01 : 0.14, 0, up)}>
+      {halves.map((h) => (
+        <ZStack key={`half-${h.m}`} frame={f} opacity={aim === -h.m ? 0.28 : 1} animation={spring(0.24, 0, aim)}>{h.body}</ZStack>
+      ))}
     </ZStack>
-  ), [up, tree, themeName])
-
-  // 後ろの図形
+  ), [up, halves, aim])
+  // 扇の下地と、電池・一日の目盛り。輪の側から外へ広がる
   const scene = useMemo(() => {
-    const art = sceneArt(way, canPlan)
+    const art = sceneArt(way)
+    const gauges = [facts.level === null || !canPlan ? null : arcGauge(-1, facts.level, way), arcGauge(1, facts.day, way)]
     return (
-      <ZStack frame={f} scaleEffect={up ? 1 : 0.9} opacity={up ? 1 : 0} animation={spring(up ? 0.45 : 0.18, 0, up, up ? 0.26 : 0)}>
-        <Lines art={art.far} color={ink(0.16)} width={1.1} />
-        <Lines art={art.mid} color={ink(0.46)} width={0.8} />
-        <Lines art={art.near} color={C.bright} width={1.1} />
+      <ZStack frame={f} scaleEffect={up ? 1 : 0.8} opacity={up ? 1 : 0} animation={spring(up ? 0.5 : 0.14, 0, up, up ? 0.2 : 0)}>
+        <Lines art={art.far} color={ink(0.2)} width={0.9} />
+        <PathShape path={pathOf(art.near.dot)} fill={ink(0.3)} frame={f} />
+        {gauges.map((g, i) => g ? (
+          <ZStack key={`gauge-${i}`} frame={f} opacity={aim === (i ? -1 : 1) ? 0.3 : 1} animation={spring(0.24, 0, aim)}>
+            <PathShape path={pathOf(g.rest.dot)} fill={ink(0.2)} frame={f} />
+            <PathShape path={pathOf(g.lit.dot)} fill={ink(0.8)} frame={f} />
+          </ZStack>
+        ) : null)}
       </ZStack>
     )
-  }, [up, side, canPlan, themeName])
-
+  }, [up, side, canPlan, facts, aim, themeName])
   // 腕と、輪に沿った板。骨組みの上に、なぞった分だけ銀の板がはまる
   const track = useMemo(() => {
     const lit = (key: string, p: Piece, on: boolean, body?: any) => (
@@ -1441,89 +1444,46 @@ function CommandPad({ side, list, ready, pad }: {
         </ZStack>
       </ZStack>
     )
-    const cell = facts.level === null ? null : cellPlate(facts.level, way)
     return (
       <ZStack frame={f}>
         <JointView joint={j.hub} at={{ x: 0, y: 0 }} up={up} spin={bent ? 30 * way : 0} delay={0} />
         <JointView joint={j.bend} at={spot(0, TRACK, way)} up={up} spin={bent ? 45 : 0} delay={0} />
         {canPlan ? <JointView joint={j.plan} at={spot(UP, TRACK, way)} up={up} spin={end < 0 ? 60 * way : 0} delay={0.24} dim={aim > 0 ? 0.4 : 1} /> : null}
-        {canPlan ? (
-          <ZStack frame={{ width: ART.pick.size, height: ART.pick.size }} offset={spot(UP, TRACK, way)}>
-            <ZStack
-              frame={{ width: ART.pick.size, height: ART.pick.size }}
-              scaleEffect={up ? 1 : 0.2}
-              opacity={up ? (aim > 0 ? 0.4 : 1) : 0}
-              animation={spring(up ? 0.42 : 0.24, up ? 0.18 : 0, `${up}${aim > 0}`, up && !aim ? 0.24 : 0)}
-            >
-              <Lines art={ART.pick} color={C.bright} width={1.2} glow={end < 0} />
-            </ZStack>
-          </ZStack>
-        ) : null}
         <JointView joint={j.weather} at={spot(DOWN, TRACK, way)} up={up} spin={end > 0 ? 60 * way : 0} delay={0.24} dim={aim < 0 ? 0.4 : 1} />
-        <JointView joint={j.cell} at={{ x: CELL_AT.x * way, y: CELL_AT.y }} up={up} spin={0} delay={0.56} />
-        {cell ? (
-          <ZStack frame={{ width: cell.size, height: cell.size }} offset={{ x: CELL_AT.x * way, y: CELL_AT.y }} opacity={up ? 1 : 0} animation={fade(0.74)}>
-            <Plates cmds={cell.dot} size={cell.size} />
-          </ZStack>
-        ) : null}
-        {canPlan ? glyph("fly-plan", "calendar", spot(UP, TRACK, way), 0.9, aim > 0 ? 0.4 : 1) : null}
+        {canPlan ? glyph("fly-plan", "calendar", spot(UP, TRACK, way), 0.82, aim > 0 ? 0.4 : 1) : null}
         {glyph("fly-weather", "cloud.sun.fill", spot(DOWN, TRACK, way), 0.72, aim < 0 ? 0.4 : 1)}
       </ZStack>
     )
   }, [up, gone, side, canPlan, bent, end, aim, fly, facts, themeName])
 
-  // 文字
+  // 文字。扇の線と同じ向きに置く
   const words = useMemo(() => {
-    const { next, temp, level, day } = facts
-    const nearSide = way > 0 ? false : true // 寄せる向き。文字はホイールのある側にそろえる
-    const lead = (a: number, from: number, long: number, dim: number) =>
-      placed(`lead-${a}`, spot(a, TRACK + from + long / 2, way), long, 1.2, a * way, <Rectangle fill={ink(dim)} frame={{ width: long, height: 1.2 }} />)
+    const { next, temp, level } = facts
+    const nearSide = way < 0 // 寄せる向き。文字はホイールのある側にそろえる
     const names = (c: Command) => {
-      const plan = c.id === "plan", a = plan ? UP : DOWN, r = TRACK + (plan ? 152 : 122)
+      const plan = c.id === "plan", a = plan ? UP : DOWN, m = plan ? 1 : -1
       const note = plan ? next?.short : temp
       return (
         <ZStack key={`to-${c.id}`} frame={f} opacity={aim && aim !== (plan ? -1 : 1) ? 0.32 : 1} animation={spring(0.2, 0, aim)}>
-          {lead(a, plan ? 47 : 27, plan ? 54 : 44, 1)}
-          {tag(`en-${c.id}`, a, r, -8, <Line text={plan ? "PLAN" : "WEATHER"} size={10.5} color={C.bright} width={90} right={nearSide} />)}
-          {tag(`ja-${c.id}`, a, r, 8, <Line text={`${c.name}${note ? ` ${note}` : ""}`} size={10} color={C.bright} width={90} right={nearSide} />)}
+          {tag(`en-${c.id}`, a, 247, m * (plan ? 13 : 28), <Line text={plan ? "PLAN" : "WEATHER"} size={13} color={C.bright} width={110} right={nearSide} bold />)}
+          {tag(`ja-${c.id}`, a, 247, m * (plan ? 28 : 13), <Line text={`${c.name}${note ? ` ${note}` : ""}`} size={10} color={ink(0.8)} width={110} right={nearSide} />)}
         </ZStack>
       )
     }
-    const tall = (key: string, x: number, bottom: number, text: string, color: string) =>
-      placed(key, { x, y: bottom + 110 }, 220, 24, -90, <Line text={text} size={16} color={color} width={220} right />)
     const code = `00-${bent ? "01" : "__"}-${done ? (end < 0 ? "02" : "03") : "__"}`
-    const mark = { x: (far - 131) * way, y: 92 }, dimMark = { x: (far - 71) * way, y: 50 }
+    const x = (TRACK + 27 + 60) * way
     return (
-      <ZStack frame={f} opacity={up ? 1 : 0} animation={fade(0.6)}>
+      <ZStack frame={f} opacity={up ? 1 : 0} animation={fade(0.5)}>
         {list.map(names)}
-        <Bar x={(TRACK + 33) * way} y={0} w={12} h={1.2} color={C.bright} />
-        <ZStack frame={{ width: 70, height: 16 }} offset={{ x: (TRACK + 80) * way, y: 0 }}><Seconds on={up} right={nearSide} /></ZStack>
-        {level === null ? null : (
-          <ZStack frame={{ width: 50, height: 16 }} offset={{ x: CELL_AT.x * way, y: CELL_AT.y + 33 }}>
-            <Text font={{ name: `${MONO}-Bold`, size: 9 }} foregroundStyle={C.bright}>{`${Math.round(level * 100)}%`}</Text>
-          </ZStack>
-        )}
-
-        <ZStack frame={{ width: MARK.size, height: MARK.size }} offset={mark}>
-          {done ? <PathShape path={pathOf(MARK.line)} fill={C.shine} frame={{ width: MARK.size, height: MARK.size }} /> : <Disc size={4} color={C.bright} />}
-          <Lines art={MARK} color={C.bright} width={2} />
+        {level === null || !canPlan ? null : tag("battery", -9.5, 233, 0, <Line text={`${Math.round(level * 100)}%`} size={9} color={ink(0.8)} width={110} right={nearSide} />)}
+        <ZStack frame={{ width: 120, height: 18 }} offset={{ x, y: -7 }}>
+          <Line text={done ? "ACCESS GRANTED" : "COMMAND INPUT"} size={11} color={C.bright} width={120} right={nearSide} bold />
         </ZStack>
-        {tall("big-text", mark.x - 11, mark.y + 34, done ? "ACCESS GRANTED" : "COMMAND INPUT", C.bright)}
-        {tall("big-code", mark.x + 11, mark.y + 34, code, C.bright)}
-        {next ? (
-          <ZStack frame={{ width: MARK.size, height: MARK.size }} offset={dimMark}>
-            <Disc size={4} color={C.bright} />
-            <Lines art={MARK_DIM} color={ink(0.55)} width={1.5} />
-          </ZStack>
-        ) : null}
-        {next ? tall("dim-text", dimMark.x - 11, dimMark.y + 32, next.label, ink(0.5)) : null}
-        {next ? tall("dim-code", dimMark.x + 11, dimMark.y + 32, next.rest ? `..${next.rest}` : "", ink(0.5)) : null}
-
-        <ZStack frame={{ width: gate.gauge.size, height: gate.gauge.size }} offset={{ x: (far - 18) * way, y: 166 }}>
-          <Lines art={gate.gauge} color={ink(0.9)} width={1.2} />
-          {/* 上の端が 0 時、下の端が 24 時 */}
-          <Bar x={0} y={(day - 0.5) * 200} w={7.6} h={20} color={C.bright} />
-          <Bar x={0} y={(day - 0.5) * 200} w={5} h={17.4} color={DARK} />
+        <ZStack frame={{ width: 120, height: 16 }} offset={{ x, y: 8 }}>
+          <HStack spacing={0} frame={{ width: 120, height: 16 }}>
+            {nearSide ? <Line text={code} size={9} color={ink(0.6)} width={60} right /> : <Seconds on={up} right={false} />}
+            {nearSide ? <Seconds on={up} right /> : <Line text={code} size={9} color={ink(0.6)} width={60} />}
+          </HStack>
         </ZStack>
 
         {next ? (
@@ -1545,7 +1505,7 @@ function CommandPad({ side, list, ready, pad }: {
         ) : null}
       </ZStack>
     )
-  }, [up, side, facts, aim, bent, done, end, far, list, themeName])
+  }, [up, side, facts, aim, bent, done, end, canPlan, list, themeName])
 
   if (!placedAll) return <ZStack frame={{ width: WHEEL, height: WHEEL }}>{trunk}</ZStack>
   const hand = spot(turned, TRACK + 48, way), dot = spot(turned, TRACK + 50, way)
@@ -1558,8 +1518,8 @@ function CommandPad({ side, list, ready, pad }: {
         animation={spring(gone ? 0.3 : 0.01, 0, gone)}
       >
         {scene}
-        {trunk}
         {branches}
+        {trunk}
         {track}
         {nodes}
         {words}
