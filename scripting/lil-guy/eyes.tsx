@@ -257,20 +257,16 @@ const LOOP: [number, number][] = [
 // 枠（width×height）に合わせて、ふわふわ揺れながらコマ送りする目を置く
 // side：両目（both）か、片目だけ（left / right）
 export function FitEyes({ m, width, height, lock = false, margin = 0.04, side = "both" }: { m: Mood; width: number; height: number; lock?: boolean; margin?: number; side?: Side }) {
-  // 左の目を右端に寄せて描くと、なぜかロック画面でウィジェットが出なかった（右の目を左端に寄せるのは出る）。
-  // そこで左のときは、出ている「右の目を左端に寄せた絵」を左右反転して使う（左の目は右の目の鏡うつしなので同じ形になる）
-  const mirror = side === "left" && LIL.inward
-  const view = side === "both" ? BOTH : oneEye(mirror ? "right" : side, LIL.inward ? width / height : undefined)
+  const view = side === "both" ? BOTH : oneEye(side, LIL.inward ? width / height : undefined)
   const w = Math.min(width, (height * view.w) / view.h) * (1 - margin)
   const k = w / view.w // 1 単位あたりの pt
   // 目がさめている時間帯ほど、視線を大きく動かす（Lilguy と同じ）
-  // 反転すると視線も逆になるので、向きを逆にしておく（両方の目が同じ方を見るように）
-  const gazeRange = (m.glow ? 9 : 5) * (mirror ? -1 : 1)
+  const gazeRange = m.glow ? 9 : 5
   const asleep = view.eyes.every((e) => eyeLayers(e, m) === null)
   // 揺れ幅は、両目のときの横幅（300 単位）に対する割合で決める（片目にしても同じ動きの大きさに見える）
   const amp = (i: number) => k * VIEW_W * LIL.float[i].ratio
   return (
-    <ZStack frame={{ width, height }} scaleEffect={mirror ? { x: -1, y: 1 } : 1}>
+    <ZStack frame={{ width, height }}>
       {asleep ? (
         <Eyes state={m} width={w} lock={lock} view={view} />
       ) : (
