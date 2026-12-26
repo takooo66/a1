@@ -6,6 +6,7 @@
 import * as S from "scripting"
 import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadShow, loadSide, loadTheme, saveFont, playHaptic, presetURL, saveGroups, saveHaptic, saveHomeMode, saveShow, saveSide, saveTheme, searchStore, isStorePage, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { AIM, Art, Cmd, APP_GLYPHS, GLYPHS, aimMarks, appRing, boldArcs, crosses, debris, emblem, geometry, hatch, hubRing, iconRing, orbits, outerRing, pickRing, rimArcs, signal, sparkles, spoke, thorns, waveRing } from "./art"
+import { CHARGE, CIRCLE, COMMANDS, Command, HOLD, LINGER, NODE_NAMES, NodeName, Spot, circleArt, finished, nodeArt, nodeAt, sealArt, trace } from "./command"
 import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { askOpen, lastAsk, sendEnding } from "./signal"
@@ -1158,6 +1159,110 @@ function PlanFan({ side, front, dir, open, active, onTouch }: {
   )
 }
 
+// ---- コマンド ----
+// 真ん中を長押しすると魔法陣が出て、4 つの点を順になぞると、どの分類からでも予定や天気が開く
+
+const MAGIC = circleArt()
+const SEAL = sealArt()
+const NODE_ART = nodeArt()
+const CHARGE_ART: Art = { size: HUB + 30, line: [{ t: "C", cx: HUB / 2 + 15, cy: HUB / 2 + 15, r: HUB / 2 + 4 }], dot: [] }
+const TRACE_BOX = { width: 720, height: 720 } // 指までの線を描く範囲
+
+// 指の動きは速いので、ここだけを描き直す。Main からは pad.current を通して伝える
+type PadState = { stage: number; hits: NodeName[]; tip: Spot | null; name: string } // stage: 0 なし / 1 ためている / 2 なぞる / 3 完成
+const PAD_OFF: PadState = { stage: 0, hits: ["hub"], tip: null, name: "" }
+
+function CommandPad({ side, list, pad }: { side: Side; list: Command[]; pad: { current: (next: Partial<PadState>) => void } }) {
+  const [state, setState] = useState(PAD_OFF)
+  const kept = useRef(PAD_OFF as PadState)
+  pad.current = (next) => {
+    kept.current = { ...kept.current, ...next }
+    setState(kept.current)
+  }
+  const { stage, hits, tip, name } = state as PadState
+  const way = side === "right" ? -1 : 1
+  const up = stage >= 2, done = stage === 3
+  const box = { width: MAGIC.outer.size, height: MAGIC.outer.size }
+  const middle = { x: CIRCLE * way, y: 0 }
+  const half = TRACE_BOX.width / 2
+  const line = (points: Spot[]): Cmd[] => points.map((p, i) => ({ t: i ? "L" : "M", x: half + p.x, y: half + p.y }))
+  const spots = hits.map((h) => nodeAt(h, way))
+  // 完成したら、最後の点から真ん中へひとりでに閉じる
+  const drawn = line(done ? [...spots, spots[0]] : tip ? [...spots, tip] : spots)
+  const path = useMemo(() => (drawn.length > 1 ? toPath(drawn) : null), [stage, hits.length, tip?.x, tip?.y, side])
+
+  return (
+    <ZStack frame={{ width: WHEEL, height: WHEEL }}>
+      <ZStack
+        frame={{ width: HUB + 30, height: HUB + 30 }}
+        scaleEffect={stage === 1 ? 1 : up ? 1.25 : 1.3}
+        opacity={stage === 1 ? 1 : 0}
+        animation={spring(stage === 1 ? (HOLD - CHARGE) / 1000 : 0.2, 0, stage)}
+      >
+        <Lines art={CHARGE_ART} color={C.bright} width={2.2} />
+      </ZStack>
+
+      <ZStack
+        frame={box}
+        offset={middle}
+        scaleEffect={up ? 1 : 0.55}
+        opacity={up ? 1 : 0}
+        animation={spring(up ? 0.38 : 0.2, up ? 0.25 : 0, stage)}
+      >
+        <Disc size={(CIRCLE + 34) * 2} color="rgba(5, 7, 14, 0.8)" />
+        <ZStack frame={box} rotationEffect={up ? 0 : way * -120} animation={spring(0.6, 0.1, up)}>
+          <Lines art={MAGIC.outer} color={ink(0.6)} />
+        </ZStack>
+        <Lines art={MAGIC.inner} color={ink(0.38)} />
+        <ZStack frame={box} opacity={done ? 1 : 0} animation={spring(0.14, 0, done)}>
+          <Lines art={SEAL} color={C.bright} width={1.4} glow />
+        </ZStack>
+        <Text font={done ? 20 : 10} fontWeight="light" lineLimit={1} foregroundStyle={done ? C.bright : ink(0.8)}>
+          {done ? name : "COMMAND"}
+        </Text>
+        {/* 初めの点のそばに、行き先の名前を出す */}
+        {list.map((c) => {
+          const p = nodeAt(c.path[1], way)
+          return (
+            <Text
+              key={`to-${c.id}`}
+              font={11.5}
+              lineLimit={1}
+              foregroundStyle={ink(0.9)}
+              offset={{ x: p.x - middle.x, y: p.y * 1.4 }}
+              opacity={hits.length === 1 || hits[1] === c.path[1] ? 1 : 0.25}
+            >{c.name}</Text>
+          )
+        })}
+      </ZStack>
+
+      {path && up ? (
+        <ZStack frame={TRACE_BOX}>
+          <PathShape path={path} stroke={stroke(ink(0.16), 14)} frame={TRACE_BOX} />
+          <PathShape path={path} stroke={stroke(ink(0.4), 6)} frame={TRACE_BOX} />
+          <PathShape path={path} stroke={stroke(C.bright, 2.2)} frame={TRACE_BOX} />
+        </ZStack>
+      ) : null}
+      {NODE_NAMES.map((n, i) => {
+        const hit = hits.includes(n)
+        return (
+          <ZStack
+            key={`node-${n}`}
+            frame={{ width: NODE_ART.size, height: NODE_ART.size }}
+            offset={up ? nodeAt(n, way) : { x: 0, y: 0 }}
+            scaleEffect={up ? (hit ? 1.25 : 1) : 0.3}
+            opacity={up ? 1 : 0}
+            animation={spring(up ? 0.35 : 0.18, up ? 0.35 : 0, `${up}${hit}`, up && !hit ? i * 0.03 : 0)}
+          >
+            <Disc size={28} color={hit ? ink(0.35) : "rgba(8, 11, 20, 0.95)"} />
+            <Lines art={NODE_ART} color={hit ? C.bright : ink(0.75)} width={1.3} glow={hit} />
+          </ZStack>
+        )
+      })}
+    </ZStack>
+  )
+}
+
 // index = 選んだアプリの席、angle = その向き / stage = 0 何もしていない、1 照準が合う途中、2 光った
 type Launch = { index: number; name: string; angle: number; stage: number }
 
@@ -1187,9 +1292,10 @@ function Wheel(props: {
   onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App, index: number, angle: number) => void
   launch: Launch // 起動の演出
   settled: boolean // 動きが止まっている。天気の部品を先に用意してよい
+  pad: any // コマンドの魔法陣
   onTouch: () => boolean // 天気のパネルをタップした。なぞった直後なら false
 }) {
-  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, launch, onSlot, onEdit, onOpen, onTouch } = props
+  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, launch, pad, onSlot, onEdit, onOpen, onTouch } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
@@ -1311,6 +1417,7 @@ function Wheel(props: {
           <Image systemName="gearshape" font={10} foregroundStyle={ink(0.7)} offset={{ x: 0, y: 19 }} />
         </ZStack>
       </Button>
+      {pad}
     </ZStack>
   )
 }
@@ -1783,7 +1890,7 @@ function Editor(props: {
         {weather ? (
           <Section
             header={<Text>予定と天気</Text>}
-            footer={<Text>{`正面の記号をもう一度タップすると、${planOn ? "予定・" : ""}時間ごとの天気・曜日ごとの天気の順に切り替わります。予定は iPhone の「カレンダー」から読むだけで、書き換えません。${planOn ? "カレンダーと" : ""}位置情報の許可が必要です。`}</Text>}
+            footer={<Text>{`正面の記号をもう一度タップすると、${planOn ? "予定・" : ""}時間ごとの天気・曜日ごとの天気の順に切り替わります。予定は iPhone の「カレンダー」から読むだけで、書き換えません。${planOn ? "カレンダーと" : ""}位置情報の許可が必要です。\n\n真ん中の丸を長押しして、出てきた点を${planOn ? "上 → 奥 → 下の順になぞると予定、" : ""}下 → 奥 → 上の順になぞると天気が、どの分類からでも開きます。もう一度なぞると元の分類に戻ります。`}</Text>}
           >
             <Button title={`今日の予定：${planOn ? "出す" : "出さない"}（タップで変更）`} action={() => { savePlanOn(!planOn); setPlanOn(!planOn) }} />
           </Section>
@@ -1920,6 +2027,7 @@ function Main({ group }: { group?: string }) {
     setLaunch((l: Launch) => ({ ...l, stage: 0 }))
   }
   const fold = () => {
+    shutPad()
     setFan(false)
     setOpen(false)
     endLaunch()
@@ -1983,8 +2091,133 @@ function Main({ group }: { group?: string }) {
     if (!(await openApp(app, finish, asked))) endLaunch() // 開けなかったら元に戻す
   }
 
+  // ---- コマンド ----
+  const [casting, setCasting] = useState(false) // 魔法陣が出ている
+  const pad = useRef((_: Partial<PadState>) => {})
+  const cast = useRef({
+    down: false, on: false, done: false, lingering: false, waited: false, endedAt: 0, back: null as number | null,
+    start: null as Spot | null, last: { x: 0, y: 0 } as Spot, hits: ["hub"] as NodeName[], timers: [] as any[],
+  })
+  const todayAt = groups.findIndex((g: Group) => g.kind === "weather")
+  const commands = todayAt < 0 ? [] : COMMANDS.filter((c) => c.id !== "plan" || loadPlanOn())
+  const padView = useMemo(
+    () => <CommandPad side={side} list={commands} pad={pad} />,
+    [side, theme, commands.length],
+  )
+  function shutPad() {
+    const c = cast.current
+    c.timers.forEach(clearTimeout)
+    c.timers = []
+    if (c.on) c.endedAt = Date.now()
+    c.on = c.done = c.lingering = false
+    pad.current(PAD_OFF)
+    setCasting(false)
+  }
+  // 画面の上の位置を、ホイールの中心からの位置に直す。真ん中は、上下の余白（時計と下の線）の差の分だけ下にある
+  const fromHub = (p: any): Spot | null => {
+    if (typeof p?.x !== "number" || typeof p?.y !== "number") return null
+    const screen = Device?.screen
+    const w = screen?.width > 0 ? screen.width : 393, h = screen?.height > 0 ? screen.height : 852
+    return { x: p.x - (side === "right" ? w - EDGE : EDGE), y: p.y - (h / 2 + 12) }
+  }
+  // どの分類からでも開く。もう開いているときは、元の分類に戻る
+  const jump = (command: Command) => {
+    const to = command.id === "plan" || !loadPlanOn() ? 0 : 1
+    const c = cast.current
+    const slots = slotsFor(n)
+    const here = ((slot % n) + n) % n
+    const go = (target: number) => {
+      let d = (((target - slot) % slots) + slots) % slots
+      if (d > slots / 2) d -= slots
+      setSlot(slot + d)
+    }
+    setFan(false)
+    setSnap(false)
+    if (here === todayAt && page === to) {
+      setPage(0)
+      go(c.back !== null && c.back < n && c.back !== todayAt ? c.back : (todayAt + 1) % n)
+    } else {
+      if (here !== todayAt) c.back = here
+      setPage(to)
+      go(todayAt)
+    }
+  }
+  const onPress = (d: any) => {
+    const p = fromHub(d?.location), from = fromHub(d?.startLocation) ?? p
+    if (!p || !from) return
+    const c = cast.current
+    if (!c.down || !c.start || Math.hypot(from.x - c.start.x, from.y - c.start.y) > 1) {
+      // 指を置いた
+      c.down = true
+      c.start = from
+      c.last = p
+      if (c.on || !commands.length || !open || launching.current || drag.current.active) return
+      if (Math.hypot(from.x, from.y) > HUB / 2) return
+      c.timers.forEach(clearTimeout)
+      c.timers = [
+        setTimeout(() => pad.current({ ...PAD_OFF, stage: 1 }), CHARGE),
+        setTimeout(() => {
+          c.on = true
+          c.waited = false
+          c.timers = []
+          c.hits = ["hub"]
+          pad.current({ ...PAD_OFF, stage: 2 })
+          setCasting(true)
+          tick()
+        }, HOLD),
+      ]
+      return
+    }
+    if (!c.on) {
+      if (Math.hypot(p.x - from.x, p.y - from.y) > GRAB && c.timers.length) shutPad() // 長押しではなく、ダイヤルを回している
+      return
+    }
+    if (c.done) return
+    if (c.lingering) {
+      c.lingering = false
+      c.timers.forEach(clearTimeout)
+      c.timers = []
+    }
+    const way = side === "right" ? -1 : 1
+    const hits = trace(commands, c.hits, c.last, p, way)
+    c.last = p
+    if (hits.length > c.hits.length) tick()
+    c.hits = hits
+    const command = finished(commands, hits)
+    if (!command) return pad.current({ hits, tip: p })
+    c.done = true
+    pad.current({ stage: 3, hits, tip: null, name: command.name })
+    c.timers = [setTimeout(() => {
+      shutPad()
+      jump(command)
+    }, 320)]
+  }
+  const onRelease = () => {
+    const c = cast.current
+    const still = !!c.start && Math.hypot(c.last.x - c.start.x, c.last.y - c.start.y) <= GRAB
+    c.down = false
+    if (!c.on) {
+      if (c.timers.length) shutPad()
+      return
+    }
+    if (c.done) return
+    // 長押ししただけで離したら、もう一度触ってなぞるのを少し待つ
+    if (still && c.hits.length === 1 && !c.lingering && c.start && Math.hypot(c.start.x, c.start.y) <= HUB / 2 && !c.waited) {
+      c.waited = true
+      c.lingering = true
+      c.timers.forEach(clearTimeout)
+      c.timers = [setTimeout(shutPad, LINGER)]
+      return
+    }
+    shutPad()
+  }
+  // 外側に、ほかの操作と同時に働く形で付ける。中に付けると、回す動きが優先されて、指を離すまで届かない
+  const press = DragGesture
+    ? { simultaneousGesture: DragGesture({ minDistance: 0, coordinateSpace: "global" }).onChanged(onPress).onEnded(onRelease) }
+    : {}
+
   // なぞった指を離したときに、下にあったボタンや背景が反応しないようにする
-  const justDragged = () => launching.current || drag.current.active || Date.now() - drag.current.endedAt < 250
+  const justDragged = () => cast.current.on || Date.now() - cast.current.endedAt < 250 || launching.current || drag.current.active || Date.now() - drag.current.endedAt < 250
 
   const along = (move: any) => (move?.height ?? move?.y ?? 0) * (side === "right" ? 1 : -1)
 
@@ -2019,7 +2252,7 @@ function Main({ group }: { group?: string }) {
     const y = along(d.translation)
     const now = Date.now()
     if (!g.active) {
-      if (!open || launching.current) return
+      if (!open || launching.current || cast.current.on) return
       // 動き出しで跳ねないよう、ここを 0 とする
       Object.assign(g, { active: true, base: slot, pos: slot, near: slot, from: y, beganAt: now, drawnAt: 0, trail: [] })
       setFan(false)
@@ -2131,6 +2364,7 @@ function Main({ group }: { group?: string }) {
   }
 
   return (
+    <ZStack {...press}>
     <ZStack {...swipe}>
       <Background backdrop={backdrop} onTap={close} />
       <HStack>
@@ -2143,7 +2377,8 @@ function Main({ group }: { group?: string }) {
           slot={slot}
           shown={shown}
           page={shownPage}
-          fan={fan}
+          fan={fan && !casting}
+          pad={padView}
           rest={rest}
           dragging={dragging}
           snap={snap}
@@ -2164,6 +2399,7 @@ function Main({ group }: { group?: string }) {
         />
         {side === "left" ? <Spacer /> : null}
       </HStack>
+    </ZStack>
     </ZStack>
   )
 }
