@@ -21,7 +21,7 @@ export type Group = {
   name: string
   symbol: string // SF Symbols
   apps: App[]
-  kind?: "weather" // 天気。アプリの代わりに予報のパネルを出す
+  kind?: "weather" // 「今日」。アプリの代わりに予定と天気を出す
 }
 
 export type Side = "right" | "left"
@@ -150,12 +150,24 @@ const ADD: { group: string; symbol?: string; apps: string[] }[] = [
 export const MAX_GROUPS = 10 // アプリの分類の数。これより多いと、輪の上で記号どうしが重なる（天気だけは 11 個目に置ける）
 
 const WEATHER_KEY = "side_launcher_weather_added"
-export const WEATHER_GROUP: Group = { name: "天気", symbol: "cloud.sun.fill", apps: [], kind: "weather" }
+const TODAY_KEY = "side_launcher_today_named"
+export const WEATHER_GROUP: Group = { name: "今日", symbol: "calendar", apps: [], kind: "weather" }
 export const appGroups = (groups: Group[]) => groups.filter((g) => !g.kind)
+
+// 天気だけだったころの「天気」を、1 回だけ「今日」にする。自分で変えた名前や記号はそのまま
+function nameToday(groups: Group[]): Group[] {
+  if (G.Storage.get(TODAY_KEY)) return groups
+  G.Storage.set(TODAY_KEY, true)
+  const old = (g: Group) => g.kind === "weather" && g.name === "天気" && g.symbol === "cloud.sun.fill"
+  if (!groups.some(old) || groups.some((g) => g.name === WEATHER_GROUP.name)) return groups
+  const next = groups.map((g) => (old(g) ? { ...g, name: WEATHER_GROUP.name, symbol: WEATHER_GROUP.symbol } : g))
+  saveGroups(next)
+  return next
+}
 
 // 天気の分類は 1 回だけ足す。消したら戻さない
 export function loadGroups(): Group[] {
-  const groups = loadAppGroups()
+  const groups = nameToday(loadAppGroups())
   if (G.Storage.get(WEATHER_KEY)) return groups
   G.Storage.set(WEATHER_KEY, true)
   if (groups.some((g) => g.kind === "weather")) return groups
@@ -341,6 +353,8 @@ export function groupIndex(groups: Group[], wanted: unknown): number {
   const names = [wanted]
   try { names.push(decodeURIComponent(wanted)) } catch {} // 変換されないまま届いたとき
   const at = groups.findIndex((g) => names.some((n) => n.trim() === g.name.trim()))
+  // 前にコピーした「天気」の URL でも、名前が変わった「今日」を出す
+  if (at < 0 && names.includes("天気")) return Math.max(0, groups.findIndex((g) => g.kind === "weather"))
   return Math.max(0, at)
 }
 

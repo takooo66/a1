@@ -119,7 +119,7 @@ export async function applyBackup(b: Backup) {
   if (isSort(b)) return saveGroups(sortGroups(loadGroups(), b.groups))
   // 失敗するかもしれない画像を先に戻し、だめなら設定も変えない
   if (isText(b.image)) await restoreHomeImage(b.image as string)
-  saveGroups(b.groups.slice(0, MAX_GROUPS + 1)) // 1 は天気の分
+  saveGroups(b.groups.slice(0, MAX_GROUPS + 1)) // 1 は「今日」の分
   saveSide(b.side === "left" ? "left" : "right")
   saveTheme(b.theme === "gold" ? "gold" : "silver")
   if (isFont(b.font)) saveFont(b.font)

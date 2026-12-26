@@ -11,6 +11,7 @@ import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { askOpen, lastAsk, sendEnding } from "./signal"
 import { SKY } from "./sky"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
+import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, loadPlanOn, loadPlans, mainBlock, savePlanOn, scaleArt } from "./plan"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
 import { canRestoreOrder, countUse, keepOrder, restoreOrder, sortByUse, usesOf } from "./usage"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast } from "./weather"
@@ -770,10 +771,10 @@ const NO_PANEL: Panel = { label: "", sub: "", temp: "", icon: null, sky: "none" 
 
 // 扇形に並ぶ予報のパネル。daily = 曜日ごと
 const WORD_AT = [-36, 36] // 正面から何度のところに文字を置くか
-const PIECES = 1 + WORD_AT.length + 7 // 点線の輪・文字・パネル
+const WEATHER_PIECES = 1 + WORD_AT.length + 7 // 点線の輪・文字・パネル
 
 // 一度に全部置くと、その間ダイヤルの回転が引っかかる。見えないうちに 1 つずつ置いて、そろってから開く
-function usePieces() {
+function usePieces(total: number) {
   const [count, setCount] = useState(1)
   const reached = useRef(1)
   const reach = (n: number) => {
@@ -782,7 +783,7 @@ function usePieces() {
     setCount(n)
   }
   useEffect(() => {
-    if (count > PIECES) return
+    if (count > total) return
     const t = setTimeout(() => reach(count + 1), 150) // onAppear が来ないときの備え
     return () => clearTimeout(t)
   }, [count])
@@ -794,8 +795,8 @@ function usePieces() {
 function WeatherFan({ side, front, dir, daily: wanted, open, active, onTouch }: {
   side: Side; front: number; dir: number; daily: boolean; open: boolean; active: boolean; onTouch: () => boolean
 }) {
-  const { count, onAppear } = usePieces()
-  const out = open && active && count > PIECES
+  const { count, onAppear } = usePieces(WEATHER_PIECES)
+  const out = open && active && count > WEATHER_PIECES
   const [daily, setDaily] = useState(wanted)
   useEffect(() => {
     if (active) return setDaily(wanted)
@@ -898,12 +899,271 @@ function WeatherFan({ side, front, dir, daily: wanted, open, active, onTouch }: 
   )
 }
 
+// ---- 今日の予定 ----
+
+const PLAN_SEATS = 10 // 板の数の上限（plan.ts の MOST と同じ）
+const SCALE_BOX = { width: SCALE, height: SCALE }
+
+// 内側が明るく、外へ向かって消える金属の色
+function sheen(angle: number, alphas: number[]): any {
+  const p = polar(angle, 0.5)
+  return {
+    gradient: alphas.map((a, i) => ({ color: ink(a), location: i / (alphas.length - 1) })),
+    startPoint: { x: 0.5 - p.x, y: 0.5 - p.y },
+    endPoint: { x: 0.5 + p.x, y: 0.5 + p.y },
+  }
+}
+
+// width に収まるように、長い文字を … で切る
+function fit(text: string, size: number, width: number): string {
+  let room = width / size
+  let out = ""
+  for (const c of text) {
+    room -= c.charCodeAt(0) < 256 ? 0.6 : 1
+    if (room < 0) return `${out.slice(0, -1)}…`
+    out += c
+  }
+  return out
+}
+
+// 予定 1 件の板。out = 針が通って開いた / on = 光っている
+function PlanBlock({ block, side, turn, now, out, on, delay, onTap }: {
+  block: Block; side: Side; turn: (a: number) => number; now: number; out: boolean; on: boolean; delay: number; onTap: () => void
+}) {
+  const { plan, a, b, lanes } = block
+  const art = useMemo(() => blockArt(block, turn), [a, b, block.lane, lanes, side])
+  const f = { width: art.size, height: art.size }
+  const angle = turn((a + b) / 2)
+  const past = now >= block.to
+  const going = on && now >= block.from && !past
+  const done = useMemo(() => art.done(now), [art, Math.floor(now / 60000)])
+  const color = on ? C.bright : ink(past ? 0.42 : 0.86)
+  const width = art.r1 - art.r0 - 18
+  const roomy = b - a > 11 // 2 行入る
+  const inner = polar(angle, -26)
+  const row = (text: string, size: number, bold: boolean) => (
+    <HStack spacing={0} frame={{ width }}>
+      {side === "right" ? <Spacer minLength={0} /> : null}
+      <Text font={size} fontWeight={bold ? "semibold" : "regular"} lineLimit={1} foregroundStyle={color}>{fit(text, size, width)}</Text>
+      {side === "left" ? <Spacer minLength={0} /> : null}
+    </HStack>
+  )
+  return (
+    <ZStack
+      frame={f}
+      offset={{ x: art.x + (out ? 0 : inner.x), y: art.y + (out ? 0 : inner.y) }}
+      scaleEffect={out ? 1 : 0.82}
+      opacity={out ? 1 : 0}
+      animation={out ? spring(0.4, 0.2, out, delay) : spring(0.18, 0, out)}
+    >
+      <Button buttonStyle="plain" action={onTap}>
+        <ZStack frame={f}>
+          <PathShape path={pathOf(art.shape)} fill={GLASS} frame={f} />
+          <PathShape path={pathOf(art.shape)} fill={sheen(angle, [0.16, 0.05])} frame={f} opacity={past ? 0.3 : 1} />
+          <PathShape path={pathOf(art.shape)} fill={sheen(angle, [0.62, 0.3, 0.06])} frame={f} opacity={on ? 1 : 0} animation={spring(0.5, 0, on)} />
+          <PathShape path={pathOf(art.grid)} stroke={stroke(ink(past ? 0.05 : 0.1), 0.5)} frame={f} />
+          {going && done.length ? <PathShape path={pathOf(done)} fill="rgba(5, 7, 14, 0.5)" frame={f} /> : null}
+          <PathShape path={pathOf(art.shape)} stroke={stroke(on ? C.bright : ink(past ? 0.2 : 0.45), on ? 1.4 : 0.8)} frame={f} />
+          <VStack spacing={1} rotationEffect={side === "left" ? angle : angle - 180}>
+            {row(plan.title, roomy ? 14 : 12, on)}
+            {roomy ? row(lanes > 1 ? clock(plan.start) : `${clock(plan.start)} – ${clock(plan.end)}`, 10, false) : null}
+          </VStack>
+        </ZStack>
+      </Button>
+    </ZStack>
+  )
+}
+
+// 右上（右に出しているときは左上）の、次の予定までの時間
+function PlanHead({ side, on, label, big, unit, title, note, extra, onTap }: {
+  side: Side; on: boolean; label: string; big: string; unit: string; title: string; note: string; extra: string; onTap?: () => void
+}) {
+  const screen = Device?.screen
+  const wide = typeof screen?.width === "number" && screen.width > 0 ? screen.width : 390
+  const tall = typeof screen?.height === "number" && screen.height > 0 ? screen.height : 846
+  if (tall < 740) return <ZStack frame={{ width: 1, height: 1 }} /> // 背の低い画面では板と重なる
+  const way = side === "right" ? -1 : 1
+  const width = Math.min(184, wide - 170)
+  const row = (inside: any, delay: number, slide = 14) => (
+    <HStack
+      spacing={5}
+      alignment="lastTextBaseline"
+      frame={{ width }}
+      offset={{ x: on ? 0 : way * slide, y: 0 }}
+      opacity={on ? 1 : 0}
+      animation={on ? spring(0.4, 0.1, on, delay) : spring(0.15, 0, on)}
+    >
+      {way > 0 ? <Spacer minLength={0} /> : null}
+      {inside}
+      {way < 0 ? <Spacer minLength={0} /> : null}
+    </HStack>
+  )
+  return (
+    <ZStack
+      frame={{ width, height: 110 }}
+      offset={{ x: way * (wide - EDGE - 24 - width / 2), y: -Math.min(322, tall / 2 - 101) }}
+      {...(onTap ? { onTapGesture: onTap } : {})}
+    >
+      <VStack spacing={3} frame={{ width, height: 110 }}>
+        {row([
+          extra ? <Text key="extra" font={10} lineLimit={1} foregroundStyle={ink(0.65)}>{fit(extra, 10, width - 58)}</Text> : null,
+          extra ? <Spacer key="gap" minLength={0} /> : null,
+          <Text key="label" font={10} foregroundStyle={ink(0.7)}>{[...label].join(" ")}</Text>,
+        ], 0)}
+        {big ? row([
+          <Text key="big" font={42} fontWeight="thin" lineLimit={1} foregroundStyle={C.bright}>{big}</Text>,
+          <Text key="unit" font={13} lineLimit={1} foregroundStyle={C.bright}>{unit}</Text>,
+        ], 0.06) : row(<Text font={14} lineLimit={1} foregroundStyle={C.bright}>{unit}</Text>, 0.06)}
+        <Rectangle fill={ink(0.5)} frame={{ width, height: 0.8 }} opacity={on ? 1 : 0} animation={spring(0.45, 0, on, on ? 0.05 : 0)} />
+        {title ? row(<Text font={12.5} lineLimit={1} foregroundStyle={ink(0.95)}>{fit(title, 12.5, width)}</Text>, 0.12) : null}
+        {note ? row(<Text font={10} lineLimit={1} foregroundStyle={ink(0.65)}>{fit(note, 10, width)}</Text>, 0.16) : null}
+        <Spacer minLength={0} />
+      </VStack>
+    </ZStack>
+  )
+}
+
+// 今日 1 日を扇形の時間軸に並べる。針が朝から今まで走り、板が上から順に開いて、最後に次の予定が光る
+const SWEEP = 0.7 // 針が走る時間（秒）
+function PlanFan({ side, front, dir, open, active, onTouch }: {
+  side: Side; front: number; dir: number; open: boolean; active: boolean; onTouch: () => boolean
+}) {
+  const [plans, setPlans] = useState(null as Plan[] | null)
+  const [error, setError] = useState("")
+  const [tries, setTries] = useState(0)
+  const [phase, setPhase] = useState(0) // 1 = 針が走り、板が開く / 2 = 光って、数字が出る
+  const [picked, setPicked] = useState(-1)
+  const [now, setNow] = useState(Date.now())
+  const { count, onAppear } = usePieces(3)
+  const turn = (a: number) => front - dir * a
+
+  useEffect(() => {
+    if (!active) return
+    let stale = false
+    setNow(Date.now())
+    loadPlans()
+      .then((next) => {
+        if (stale) return
+        setPlans(next)
+        setError("")
+      })
+      .catch((e: any) => { if (!stale) setError(String(e?.message ?? e)) })
+    return () => { stale = true }
+  }, [active, tries])
+
+  // 出している間は、針と残り時間を進める
+  useEffect(() => {
+    if (!open) return
+    const t = setTimeout(() => setNow(Date.now()), 20000)
+    return () => clearTimeout(t)
+  }, [open, now])
+
+  const ready = !!plans || !!error
+  const out = open && active && count > 3
+  useEffect(() => {
+    setPhase(0)
+    setPicked(-1)
+    if (!out || !ready) return
+    const a = setTimeout(() => setPhase(1), 60) // 見えないまま置いてから動かす
+    const b = setTimeout(() => setPhase(2), 60 + SWEEP * 1000)
+    return () => { clearTimeout(a); clearTimeout(b) }
+  }, [out, ready])
+
+  const minute = Math.floor(now / 60000)
+  const day = useMemo(() => dayPlan(plans ?? [], now), [plans, minute])
+  const { hours, blocks } = day
+  const range = `${hours[0].hour}-${hours[hours.length - 1].hour}`
+  const scale = useMemo(() => scaleArt(hours, turn), [side, range])
+  const level = useMemo(() => batteryLevel(), [active, minute])
+  const gauge = useMemo(() => (level === null ? null : gaugeArt(level, turn)), [side, level])
+  const started = out && phase >= 1, lit = out && phase >= 2
+  const main = blocks[picked] ? picked : mainBlock(blocks, now)
+  const head = error && !plans
+    ? { label: "ERROR", big: "", unit: "予定を読めません", title: "タップでもう一度", note: error, extra: "" }
+    : headOf(day, main, now)
+
+  const top = hours[0].angle
+  const hand = turn(started ? day.angleOf(now) : top)
+  const during = blocks.some((b) => b.from <= now && now < b.to)
+  const tip = polar(front, 1).x // 針は正面向きに描いて、回す
+  const fade = (delay: number) => ({ opacity: started ? 1 : 0, animation: started ? spring(0.5, 0, started, delay) : spring(0.18, 0, started) })
+  const percent = level === null ? [] : [...`${Math.round(level * 100)}%`]
+
+  return (
+    <ZStack frame={{ width: WHEEL, height: WHEEL }}>
+      <ZStack frame={SCALE_BOX} {...fade(0)} onAppear={() => onAppear(0)}>
+        <PathShape path={pathOf(scale.ends)} stroke={stroke(ink(0.55), 1)} frame={SCALE_BOX} />
+        <PathShape path={pathOf(scale.strong)} stroke={stroke(ink(0.8), 1.1)} frame={SCALE_BOX} />
+        <PathShape path={pathOf(scale.faint)} stroke={stroke(ink(0.26), 0.7)} frame={SCALE_BOX} />
+      </ZStack>
+      {count > 1 ? (
+        <ZStack frame={SCALE_BOX} {...fade(0.15)} onAppear={() => onAppear(1)}>
+          {gauge ? <PathShape path={pathOf(gauge.empty)} fill={ink(0.2)} frame={SCALE_BOX} /> : null}
+          {gauge ? <PathShape path={pathOf(gauge.full)} fill={C.bright} frame={SCALE_BOX} /> : null}
+          {percent.map((c, i) => {
+            const a = turn(-GAUGE_END - 5 - (side === "left" ? percent.length - 1 - i : i) * 4)
+            return (
+              <Text key={`level-${i}`} font={10} foregroundStyle={ink(0.9)} offset={polar(a, GAUGE)} rotationEffect={a - dir * 90 + (side === "left" ? 0 : 180)}>{c}</Text>
+            )
+          })}
+          {hours.filter((h) => h.hour % 2 === 0 && !blocks.some((b) => h.angle > b.a - 3 && h.angle < b.b + 3)
+            && Math.abs(h.angle - day.angleOf(now)) > 3).map((h) => (
+            <Text
+              key={`hour-${h.hour}`}
+              font={10}
+              foregroundStyle={ink(0.65)}
+              offset={polar(turn(h.angle), 197)}
+              rotationEffect={side === "left" ? turn(h.angle) : turn(h.angle) - 180}
+            >{String(h.hour)}</Text>
+          ))}
+        </ZStack>
+      ) : null}
+      {blocks.slice(0, PLAN_SEATS).map((b, i) => (
+        <PlanBlock
+          key={`plan-${i}`}
+          block={b}
+          side={side}
+          turn={turn}
+          now={now}
+          out={started}
+          on={lit && i === main}
+          delay={0.1 + (i / Math.max(1, blocks.length)) * SWEEP * 0.7}
+          onTap={() => { if (lit && onTouch()) setPicked(i) }}
+        />
+      ))}
+      {count > 2 ? (
+        <ZStack
+          frame={SCALE_BOX}
+          opacity={started ? 1 : 0}
+          rotationEffect={hand - front}
+          onAppear={() => onAppear(2)}
+          animation={started ? spring(SWEEP, 0, hand) : spring(0.15, 0, hand)}
+        >
+          {/* 予定の最中は、文字に重ならないように両端だけ出す */}
+          <Rectangle fill={C.bright} frame={{ width: during ? 22 : 156, height: 1.4 }} offset={{ x: tip * (during ? 179 : 246), y: 0 }} />
+          {during ? <Rectangle fill={C.bright} frame={{ width: 14, height: 1.4 }} offset={{ x: tip * 317, y: 0 }} /> : null}
+          <ZStack frame={{ width: 7, height: 7 }} offset={{ x: tip * 168, y: 0 }} rotationEffect={45}>
+            <Rectangle fill={C.bright} frame={{ width: 7, height: 7 }} />
+          </ZStack>
+          <ZStack frame={{ width: 5, height: 5 }} offset={{ x: tip * 324, y: 0 }}><Disc size={5} color={C.bright} /></ZStack>
+        </ZStack>
+      ) : null}
+      <PlanHead
+        side={side}
+        on={lit}
+        {...head}
+        onTap={error && !plans ? () => { if (onTouch()) { setError(""); setTries(tries + 1) } } : undefined}
+      />
+    </ZStack>
+  )
+}
+
 // index = 選んだアプリの席、angle = その向き / stage = 0 何もしていない、1 照準が合う途中、2 光った
 type Launch = { index: number; name: string; angle: number; stage: number }
 
 // アプリが多い分類は、PAGE 個ずつに分けて出す
 function pagesOf(group?: Group): number {
-  if (group?.kind === "weather") return 2 // 時間ごとと曜日ごと
+  if (group?.kind === "weather") return loadPlanOn() ? 3 : 2 // 予定・時間ごと・曜日ごと
   return Math.max(1, Math.ceil((group?.apps.length ?? 0) / PAGE))
 }
 
@@ -950,16 +1210,28 @@ function Wheel(props: {
     () => <LaunchShow name={launch.name} angle={launch.angle} side={side} stage={launch.stage} />,
     [launch.name, launch.angle, side, launch.stage],
   )
-  const weather = groups[shown]?.kind === "weather"
-  const daily = weather && at === 1
+  const today = groups[shown]?.kind === "weather"
+  const plan = today && loadPlanOn() && at === 0
+  const weather = today && !plan
+  const daily = weather && at === pages - 1
   // ダイヤルが動くたびに作り直さないよう、天気に関わるものが変わったときだけ作る
-  const early = groups[picked % n].kind === "weather" || (settled && groups.some((g) => g.kind === "weather"))
+  const coming = groups[picked % n].kind === "weather"
+  const waiting = settled && groups.some((g) => g.kind === "weather")
+  const early = waiting || (coming && !loadPlanOn())
   const spread = fan && weather
   const weatherFan = useMemo(
     () => weather || early
       ? <WeatherFan side={side} front={front} dir={dir} daily={daily} open={spread} active={weather} onTouch={onTouch} />
       : null,
     [side, weather, early, daily, spread],
+  )
+  const planEarly = loadPlanOn() && (coming || waiting)
+  const planOpen = fan && plan
+  const planFan = useMemo(
+    () => plan || planEarly
+      ? <PlanFan side={side} front={front} dir={dir} open={planOpen} active={plan} onTouch={onTouch} />
+      : null,
+    [side, plan, planEarly, planOpen],
   )
 
   return (
@@ -970,6 +1242,7 @@ function Wheel(props: {
     >
       <Rings turn={turn} />
       {weatherFan}
+      {planFan}
       {launchShow}
       {/* 席はいつも PAGE 個。あとから増やすと、増えた分だけ動かずに急に出てしまう */}
       {Array.from({ length: PAGE }, (_, i) => (
@@ -1186,11 +1459,12 @@ function Editor(props: {
   }
 
   const weather = groups[at].kind === "weather"
+  const [planOn, setPlanOn] = useState(loadPlanOn())
   const removeGroup = async () => {
     const g = groups[at]
     const pick = await G.Dialog.actionSheet({
       title: `「${g.name}」を削除しますか？`,
-      message: g.kind ? "「＋ 天気」でまた追加できます" : g.apps.length ? `中の ${g.apps.length} 個のアプリも一覧から外れます（アプリ自体は消えません）` : "中身は空です",
+      message: g.kind ? "「＋ 今日（予定と天気）」でまた追加できます" : g.apps.length ? `中の ${g.apps.length} 個のアプリも一覧から外れます（アプリ自体は消えません）` : "中身は空です",
       actions: [{ label: "削除する", destructive: true }],
     })
     if (pick !== 0) return
@@ -1495,7 +1769,7 @@ function Editor(props: {
           ))}
           {appGroups(groups).length < MAX_GROUPS ? <Button title="＋ 新しい分類" action={addGroup} /> : null}
           {groups.some((g) => g.kind === "weather") ? null : (
-            <Button title="＋ 天気" action={() => { onGroups([...groups, WEATHER_GROUP]); setAt(groups.length); setMarking(-1) }} />
+            <Button title="＋ 今日（予定と天気）" action={() => { onGroups([...groups, WEATHER_GROUP]); setAt(groups.length); setMarking(-1) }} />
           )}
         </Section>
         <Section header={<Text>{`「${groups[at].name}」の設定`}</Text>}>
@@ -1507,8 +1781,11 @@ function Editor(props: {
           {groups.length > 1 ? <Button title="この分類を削除" role="destructive" action={removeGroup} /> : null}
         </Section>
         {weather ? (
-          <Section header={<Text>天気の見方</Text>}>
-            <Text font="footnote">正面の記号をもう一度タップすると、時間ごとと曜日ごとが切り替わります。位置情報の許可が必要です。</Text>
+          <Section
+            header={<Text>予定と天気</Text>}
+            footer={<Text>{`正面の記号をもう一度タップすると、${planOn ? "予定・" : ""}時間ごとの天気・曜日ごとの天気の順に切り替わります。予定は iPhone の「カレンダー」から読むだけで、書き換えません。${planOn ? "カレンダーと" : ""}位置情報の許可が必要です。`}</Text>}
+          >
+            <Button title={`今日の予定：${planOn ? "出す" : "出さない"}（タップで変更）`} action={() => { savePlanOn(!planOn); setPlanOn(!planOn) }} />
           </Section>
         ) : null}
         {weather ? null : (
