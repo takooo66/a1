@@ -77,6 +77,16 @@ const EYES = [{ x0: 20, x1: 130, cx: 75, rot: 2 }, { x0: 190, x1: 300, cx: 245, 
 const IRIS_RX = 24, IRIS_RY = 21, PUP_RX = 5
 const VIEW_X = 10, VIEW_W = 300, VIEW_H = 140
 
+// 描く範囲（SVG の座標）と、描く目
+type View = { x: number; y: number; w: number; h: number; eyes: Eye[] }
+const BOTH: View = { x: VIEW_X, y: 0, w: VIEW_W, h: VIEW_H, eyes: EYES }
+// 片目だけ（ロック画面に横長を 2 つ並べて、左右 1 つずつにする用）。光と揺れのぶん、まわりを少し空ける
+function oneEye(side: "left" | "right"): View {
+  const e = EYES[side === "left" ? 0 : 1]
+  return { x: e.x0 - 14, y: EYE_TOP - 14, w: e.x1 - e.x0 + 28, h: EYE_BOT - EYE_TOP + 28, eyes: [e] }
+}
+export type Side = "both" | "left" | "right"
+
 type Pt = [number, number]
 type Eye = (typeof EYES)[number]
 
@@ -191,21 +201,21 @@ function eyeLayers(e: Eye, state: Mood, pose: Pose = REST): EyeLayers | null {
 }
 
 // SVG units → widget points (k = points per SVG unit); polys < 3 points are skipped
-function toPath(polys: Pt[][], k: number): any {
+function toPath(polys: Pt[][], k: number, v: View = BOTH): any {
   const path = new Path2D()
   for (const poly of polys) {
     if (poly.length < 3) continue
-    path.addLines(poly.map(([x, y]) => ({ x: (x - VIEW_X) * k, y: y * k })))
+    path.addLines(poly.map(([x, y]) => ({ x: (x - v.x) * k, y: (y - v.y) * k })))
     path.closeSubpath()
   }
   return path
 }
 
-function Eyes({ state, width, pose = REST, lock = false }: { state: Mood, width: number, pose?: Pose, lock?: boolean }) {
-  const k = width / VIEW_W
-  const frame = { width, height: VIEW_H * k }
-  const eyes = EYES.map(e => eyeLayers(e, state, pose)).filter((l): l is EyeLayers => l !== null)
-  const layer = (pick: (l: EyeLayers) => Pt[]) => toPath(eyes.map(pick), k)
+function Eyes({ state, width, pose = REST, lock = false, view = BOTH }: { state: Mood, width: number, pose?: Pose, lock?: boolean, view?: View }) {
+  const k = width / view.w
+  const frame = { width, height: view.h * k }
+  const eyes = view.eyes.map(e => eyeLayers(e, state, pose)).filter((l): l is EyeLayers => l !== null)
+  const layer = (pick: (l: EyeLayers) => Pt[]) => toPath(eyes.map(pick), k, view)
   const sclera = layer(l => l.sclera)
   return (
     <ZStack frame={frame}>
@@ -236,21 +246,26 @@ const LOOP: [number, number][] = [
 
 
 // 枠（width×height）に合わせて、ふわふわ揺れながらコマ送りする目を置く
-export function FitEyes({ m, width, height, lock = false, margin = 0.04 }: { m: Mood; width: number; height: number; lock?: boolean; margin?: number }) {
-  const w = Math.min(width, (height * VIEW_W) / VIEW_H) * (1 - margin)
+// side：両目（both）か、片目だけ（left / right）
+export function FitEyes({ m, width, height, lock = false, margin = 0.04, side = "both" }: { m: Mood; width: number; height: number; lock?: boolean; margin?: number; side?: Side }) {
+  const view = side === "both" ? BOTH : oneEye(side)
+  const w = Math.min(width, (height * view.w) / view.h) * (1 - margin)
+  const k = w / view.w // 1 単位あたりの pt
   // 目がさめている時間帯ほど、視線を大きく動かす（Lilguy と同じ）
   const gazeRange = m.glow ? 9 : 5
-  const asleep = EYES.every((e) => eyeLayers(e, m) === null)
+  const asleep = view.eyes.every((e) => eyeLayers(e, m) === null)
+  // 揺れ幅は、両目のときの横幅（300 単位）に対する割合で決める（片目にしても同じ動きの大きさに見える）
+  const amp = (i: number) => k * VIEW_W * LIL.float[i].ratio
   return (
     <ZStack frame={{ width, height }}>
       {asleep ? (
-        <Eyes state={m} width={w} lock={lock} />
+        <Eyes state={m} width={w} lock={lock} view={view} />
       ) : (
-        <VStack swingAnimation={{ y: { duration: LIL.float[0].duration, distance: w * LIL.float[0].ratio } }}>
-          <VStack swingAnimation={{ y: { duration: LIL.float[1].duration, distance: w * LIL.float[1].ratio } }}>
+        <VStack swingAnimation={{ y: { duration: LIL.float[0].duration, distance: amp(0) } }}>
+          <VStack swingAnimation={{ y: { duration: LIL.float[1].duration, distance: amp(1) } }}>
             <AnimatedFrames duration={LOOP_SECONDS}>
               {LOOP.map(([blink, dir]) => (
-                <Eyes state={m} width={w} pose={{ blink, gaze: dir * gazeRange }} lock={lock} />
+                <Eyes state={m} width={w} pose={{ blink, gaze: dir * gazeRange }} lock={lock} view={view} />
               ))}
             </AnimatedFrames>
           </VStack>
