@@ -20,6 +20,12 @@ export function savePlanOn(next: boolean) {
   G.Storage.set(PLAN_KEY, next)
 }
 
+// 前に予定を読めたか。まだなら、コマンドの途中で許可を聞かないように、読みに行かない
+const READ_KEY = "side_launcher_plan_read"
+export const planReadable = (): boolean => G.Storage.get(READ_KEY) === true
+let last: Plan[] | null = null
+export const lastPlans = (): Plan[] | null => last
+
 const midnight = (at: number, days = 0) => {
   const d = new Date(at)
   d.setHours(0, 0, 0, 0)
@@ -39,7 +45,8 @@ export async function loadPlans(): Promise<Plan[]> {
     const found: any[] = await Promise.race([
       CalendarEvent.getAll(new Date(midnight(now)), new Date(midnight(now, 2))), late,
     ])
-    return (found ?? [])
+    if (!planReadable()) G.Storage.set(READ_KEY, true)
+    last = (found ?? [])
       .map((e: any): Plan => ({
         title: String(e.title ?? "").trim() || "（名前なし）",
         start: +new Date(e.startDate),
@@ -48,6 +55,7 @@ export async function loadPlans(): Promise<Plan[]> {
       }))
       .filter((p) => isFinite(p.start) && isFinite(p.end))
       .sort((a, b) => a.start - b.start || b.end - a.end)
+    return last
   } finally {
     clearTimeout(timer)
   }

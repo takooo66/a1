@@ -1,30 +1,31 @@
-// 真ん中を長押しして、4 つの点を順になぞるコマンド。点の場所と、順番の判定（計算だけ）
+// 真ん中を長押しして、溝に沿って奥へ引き、上か下へ曲げるコマンド。点の場所と、順番の判定（計算だけ）
 
 import type { Art, Cmd } from "./art"
 
 export type Spot = { x: number; y: number }
-export type NodeName = "hub" | "top" | "far" | "bottom"
+export type NodeName = "hub" | "bend" | "top" | "bottom"
 export type Command = { id: "plan" | "weather"; name: string; path: NodeName[] }
 
-export const CIRCLE = 120 // 4 つの点が乗る円の半径。円はホイールの中心を通る
+export const BEND = 166 // 真ん中から、曲がる所まで
+export const REACH = 180 // 曲がる所から、行き先まで
 export const HOLD = 380 // 長押しとみなすまで（ミリ秒）
-export const CHARGE = 110 // 長押しの途中の輪を出し始めるまで
+export const CHARGE = 110 // 長押しの途中の印を出し始めるまで
 export const LINGER = 4000 // 長押しだけで指を離したとき、なぞるのを待つ時間
-const HIT = 38 // 指がここまで近づいたら、点を通ったとみなす
+const HIT = 40 // 指がここまで近づいたら、点を通ったとみなす
 
 // ホイールの中心から見た位置（左から出しているとき。右のときは左右が逆）
 const NODES: Record<NodeName, Spot> = {
   hub: { x: 0, y: 0 },
-  top: { x: CIRCLE, y: -CIRCLE },
-  far: { x: CIRCLE * 2, y: 0 },
-  bottom: { x: CIRCLE, y: CIRCLE },
+  bend: { x: BEND, y: 0 },
+  top: { x: BEND, y: -REACH },
+  bottom: { x: BEND, y: REACH },
 }
 export const NODE_NAMES = Object.keys(NODES) as NodeName[]
 export const nodeAt = (name: NodeName, way: number): Spot => ({ x: NODES[name].x * way, y: NODES[name].y })
 
 export const COMMANDS: Command[] = [
-  { id: "plan", name: "予定", path: ["hub", "top", "far", "bottom"] },
-  { id: "weather", name: "天気", path: ["hub", "bottom", "far", "top"] },
+  { id: "plan", name: "予定", path: ["hub", "bend", "top"] },
+  { id: "weather", name: "天気", path: ["hub", "bend", "bottom"] },
 ]
 
 // 点 p から線分 ab までの距離。速くなぞって、間の位置が飛んでも見落とさない
@@ -55,51 +56,88 @@ export function trace(list: Command[], hits: NodeName[], from: Spot, to: Spot, w
 export const finished = (list: Command[], hits: NodeName[]) =>
   list.find((c) => c.path.length === hits.length && c.path.every((name, i) => name === hits[i]))
 
-// ---- 図形（円の中心が真ん中） ----
+// ---- 図形（ホイールの中心が真ん中。way = 画面の内側の向き。左から出しているとき 1、右のとき -1） ----
 
-const SIZE = 320
-const C = SIZE / 2
-const on = (deg: number, r: number) => ({ x: C + r * Math.cos((deg * Math.PI) / 180), y: C + r * Math.sin((deg * Math.PI) / 180) })
-const seg = (a: Spot, b: Spot): Cmd[] => [{ t: "M", ...a }, { t: "L", ...b }]
+export const GATE = 720 // 図形を描く範囲
+const O = GATE / 2
+const seg = (x1: number, y1: number, x2: number, y2: number): Cmd[] => [{ t: "M", x: x1, y: y1 }, { t: "L", x: x2, y: y2 }]
+const box = (x: number, y: number, w: number, h: number): Cmd[] => [
+  { t: "M", x, y }, { t: "L", x: x + w, y }, { t: "L", x: x + w, y: y + h }, { t: "L", x, y: y + h }, { t: "Z" },
+]
 
-// 魔法陣。回りながら出てくる外側と、止まっている内側
-export function circleArt(): { outer: Art; inner: Art } {
-  const outer: Art = { size: SIZE, line: [], dot: [] }
-  outer.line.push({ t: "C", cx: C, cy: C, r: CIRCLE + 20 })
-  for (let a = 0; a < 360; a += 5) outer.line.push(...seg(on(a, CIRCLE + 24), on(a, CIRCLE + (a % 45 ? 27 : 33))))
-  for (let a = 22.5; a < 360; a += 45) outer.dot.push({ t: "C", cx: on(a, CIRCLE + 12).x, cy: on(a, CIRCLE + 12).y, r: 1.3 })
-  const inner: Art = { size: SIZE, line: [], dot: [] }
-  inner.line.push({ t: "C", cx: C, cy: C, r: CIRCLE }, { t: "C", cx: C, cy: C, r: 46 }, { t: "C", cx: C, cy: C, r: 42 })
-  for (let a = 0; a < 360; a += 90) {
-    // 点と点を結ぶ案内の点線
-    const p = on(a, CIRCLE), q = on(a + 90, CIRCLE)
-    for (let k = 3; k < 21; k++) {
-      const t = k / 24, u = (k + 0.45) / 24
-      inner.line.push(...seg({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }, { x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u }))
-    }
-    inner.line.push(...seg(on(a, 46), on(a, CIRCLE - 16)))
+// 溝の目盛り。faint = 薄い線、strong = 5 つごとの長い線
+export function tickArt(way: number): { faint: Art; strong: Art } {
+  const faint: Art = { size: GATE, line: [], dot: [] }, strong: Art = { size: GATE, line: [], dot: [] }
+  const x = O + BEND * way
+  for (let k = -15; k <= 15; k++) {
+    if (!k) continue
+    const y = O + (k * REACH) / 15
+    ;(k % 5 ? faint : strong).line.push(...seg(x + 4 * way, y, x + (k % 5 ? 11 : 17) * way, y))
   }
-  return { outer, inner }
+  for (let k = 2; k < 13; k++) faint.line.push(...seg(O + ((BEND * k) / 14) * way, O + 4, O + ((BEND * k) / 14) * way, O + 8))
+  // 曲がる所を示す、かどの印
+  for (const m of [-1, 1]) {
+    const cx = O + (BEND - 58) * way, cy = O + m * 124
+    faint.line.push(...seg(cx + 16 * way, cy, cx, cy), ...seg(cx, cy, cx, cy - m * 16))
+  }
+  return { faint, strong }
 }
 
-// 完成したときに光る形（四角と十字の星）
-export function sealArt(): Art {
-  const seal: Art = { size: SIZE, line: [], dot: [] }
-  for (let a = 0; a < 360; a += 90) {
-    seal.line.push(...seg(on(a, CIRCLE), on(a + 90, CIRCLE)))
-    seal.line.push(...seg(on(a, CIRCLE), on(a + 45, 30)), ...seg(on(a + 45, 30), on(a + 90, CIRCLE)))
+// 散らばった点と、欠けた四角
+export function dustArt(way: number): { near: Art; far: Art } {
+  const near: Art = { size: GATE, line: [], dot: [] }, far: Art = { size: GATE, line: [], dot: [] }
+  const put = (art: Art, x: number, y: number, r: number) => art.dot.push({ t: "C", cx: O + x * way, cy: O + y, r })
+  for (const [x, y, r] of [[76, -71, 1.8], [222, -51, 1.8], [30, 92, 1.3]]) put(near, x, y, r)
+  for (const [x, y, r] of [[120, -31, 1], [46, -35, 1], [240, -71, 1], [84, 63, 1], [204, 76, 1.1], [58, -140, 1]]) put(far, x, y, r)
+  for (const [x, y, k] of [[104, -50, 1.2], [56, 50, 0.7]]) {
+    const at = (a: number, b: number, w: number, h: number) =>
+      near.dot.push(...box(O + x * way + (way < 0 ? -(a + w) : a) * k, O + y + b * k, w * k, h * k))
+    at(0, 0, 9, 3)
+    at(3, 3, 2, 3)
+    at(7, 3, 2, 3)
+    at(0, 6, 9, 3)
   }
-  return seal
+  return { near, far }
 }
 
-// 点の印。輪とひし形
-export function nodeArt(): Art {
-  const s = 44, c = s / 2
-  const mark: Art = { size: s, line: [{ t: "C", cx: c, cy: c, r: 13 }], dot: [] }
-  mark.dot.push({ t: "M", x: c, y: c - 5 }, { t: "L", x: c + 5, y: c }, { t: "L", x: c, y: c + 5 }, { t: "L", x: c - 5, y: c }, { t: "Z" })
-  for (const a of [45, 135, 225, 315]) {
-    const k = Math.SQRT1_2 * (a === 45 || a === 315 ? 1 : -1), m = Math.SQRT1_2 * (a < 180 ? 1 : -1)
-    mark.line.push(...seg({ x: c + 16 * k, y: c + 16 * m }, { x: c + 20 * k, y: c + 20 * m }))
+// 行き先の名前へ伸びる線。点のそばから斜めに出て、横に折れる
+export const LEAD = 40
+export function leadArt(name: "top" | "bottom", way: number): Art {
+  const m = name === "top" ? -1 : 1, d = name === "top" ? way : -way
+  const x = O + BEND * way, y = O + REACH * m
+  return {
+    size: GATE, dot: [],
+    line: [
+      { t: "M", x: x + 9 * d, y: y + 9 * m }, { t: "L", x: x + LEAD * d, y: y + LEAD * m }, { t: "L", x: x + (LEAD + 78) * d, y: y + LEAD * m },
+    ],
   }
-  return mark
+}
+
+// つまみ。溝に沿って動く
+export function knobArt(): Art {
+  const size = 60, c = size / 2, r = 9, h = 10
+  const shape: Cmd[] = [
+    { t: "M", x: c - r, y: c - h }, { t: "A", cx: c, cy: c - h, r, a0: Math.PI, da: Math.PI },
+    { t: "L", x: c + r, y: c + h }, { t: "A", cx: c, cy: c + h, r, a0: 0, da: Math.PI }, { t: "Z" },
+  ]
+  return { size, line: shape, dot: shape }
+}
+
+// 四隅のかぎ。長押しの間と、行き先に届いたときに、外から寄ってくる
+export function cornerArt(half: number, arm: number): Art {
+  const size = half * 2 + 20, c = size / 2
+  const art: Art = { size, line: [], dot: [] }
+  for (const x of [-1, 1]) for (const y of [-1, 1]) {
+    art.line.push(...seg(c + x * (half - arm), c + y * half, c + x * half, c + y * half), ...seg(c + x * half, c + y * half, c + x * half, c + y * (half - arm)))
+  }
+  return art
+}
+
+// 電池の目盛り。長さは 200
+export const CELL = 200
+export function cellArt(way: number): Art {
+  const size = CELL + 20, c = size / 2, top = c - CELL / 2
+  const art: Art = { size, line: seg(c, top, c, top + CELL), dot: [] }
+  for (const k of [0, 0.25, 0.5, 0.75, 1]) art.line.push(...seg(c, top + CELL * k, c - 6 * way, top + CELL * k))
+  return art
 }
