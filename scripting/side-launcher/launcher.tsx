@@ -1890,7 +1890,7 @@ function Editor(props: {
         {weather ? (
           <Section
             header={<Text>予定と天気</Text>}
-            footer={<Text>{`正面の記号をもう一度タップすると、${planOn ? "予定・" : ""}時間ごとの天気・曜日ごとの天気の順に切り替わります。予定は iPhone の「カレンダー」から読むだけで、書き換えません。${planOn ? "カレンダーと" : ""}位置情報の許可が必要です。\n\n真ん中の丸を長押しして、出てきた点を${planOn ? "上 → 奥 → 下の順になぞると予定、" : ""}下 → 奥 → 上の順になぞると天気が、どの分類からでも開きます。もう一度なぞると元の分類に戻ります。`}</Text>}
+            footer={<Text>{`正面の記号をもう一度タップすると、${planOn ? "予定・" : ""}時間ごとの天気・曜日ごとの天気の順に切り替わります。予定は iPhone の「カレンダー」から読むだけで、書き換えません。${planOn ? "カレンダーと" : ""}位置情報の許可が必要です。\n\n真ん中の丸を長押しして、出てきた点を${planOn ? "上 → 奥 → 下の順になぞると予定、" : ""}下 → 奥 → 上の順になぞると天気が、どの分類からでも開きます。`}</Text>}
           >
             <Button title={`今日の予定：${planOn ? "出す" : "出さない"}（タップで変更）`} action={() => { savePlanOn(!planOn); setPlanOn(!planOn) }} />
           </Section>
@@ -2095,7 +2095,7 @@ function Main({ group }: { group?: string }) {
   const [casting, setCasting] = useState(false) // 魔法陣が出ている
   const pad = useRef((_: Partial<PadState>) => {})
   const cast = useRef({
-    down: false, on: false, done: false, lingering: false, waited: false, endedAt: 0, back: null as number | null,
+    down: false, on: false, done: false, lingering: false, waited: false, endedAt: 0,
     start: null as Spot | null, last: { x: 0, y: 0 } as Spot, hits: ["hub"] as NodeName[], timers: [] as any[],
   })
   const todayAt = groups.findIndex((g: Group) => g.kind === "weather")
@@ -2120,27 +2120,17 @@ function Main({ group }: { group?: string }) {
     const w = screen?.width > 0 ? screen.width : 393, h = screen?.height > 0 ? screen.height : 852
     return { x: p.x - (side === "right" ? w - EDGE : EDGE), y: p.y - (h / 2 + 12) }
   }
-  // どの分類からでも開く。もう開いているときは、元の分類に戻る
+  // どの分類からでも開く。もう開いているときは、そのまま開く動きをやり直す（魔法陣が消えると、ひとりでに開き直す）
   const jump = (command: Command) => {
     const to = command.id === "plan" || !loadPlanOn() ? 0 : 1
-    const c = cast.current
+    if (((slot % n) + n) % n === todayAt && page === to) return
     const slots = slotsFor(n)
-    const here = ((slot % n) + n) % n
-    const go = (target: number) => {
-      let d = (((target - slot) % slots) + slots) % slots
-      if (d > slots / 2) d -= slots
-      setSlot(slot + d)
-    }
+    let d = (((todayAt - slot) % slots) + slots) % slots
+    if (d > slots / 2) d -= slots
     setFan(false)
     setSnap(false)
-    if (here === todayAt && page === to) {
-      setPage(0)
-      go(c.back !== null && c.back < n && c.back !== todayAt ? c.back : (todayAt + 1) % n)
-    } else {
-      if (here !== todayAt) c.back = here
-      setPage(to)
-      go(todayAt)
-    }
+    setPage(to)
+    setSlot(slot + d)
   }
   const onPress = (d: any) => {
     const p = fromHub(d?.location), from = fromHub(d?.startLocation) ?? p
