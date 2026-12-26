@@ -4,7 +4,7 @@
 // - 8 秒で 32 コマのコマ送り（AnimatedFrames）：まばたき → 左を見る → 右を見る
 // - ふわふわ上下に揺れる（swingAnimation）
 // それに加えて、天気と気温で表情を変える（lilguy の index.html の applyWeatherMod と同じ数字）
-// ロック画面は iOS が白一色にするので、白目を少し明るく・光を少し強くしている
+// ロック画面は iOS が白一色にするので、壁紙から浮かないよう白目を少し暗く・光を弱くしている
 
 import * as S from "scripting"
 
@@ -34,7 +34,8 @@ const SKY_MOD: Record<Sky, { upH: number; pupRy: number; label: string }> = {
 
 // 設定
 export const LIL = {
-  lockBright: 1.25, // ロック画面で白目を明るくする倍率
+  lockBright: 0.8, // ロック画面の白目の明るさの倍率（1 より小さいと暗く。壁紙から浮かないように少し暗め）
+  lockGlow: 0.06, // ロック画面の、目のまわりの光の濃さ（ホーム画面は 0.12）
   // ふわふわ：周期のちがう 2 つの上下の揺れを重ねる（lil guy のページと同じ 2.8 秒・1.7 秒）
   // 揺れ幅は目の横幅に対する割合（ページは横 320 に対して 10・4）
   float: [
@@ -209,7 +210,7 @@ function Eyes({ state, width, pose = REST, lock = false }: { state: Mood, width:
   return (
     <ZStack frame={frame}>
       {[0, 1, 2].map(i => eyes.some(l => l.glow[i])
-        ? <PathShape path={layer(l => l.glow[i] || [])} fill={lock ? "rgba(88,141,92,0.22)" : "rgba(88,141,92,0.12)"} frame={frame} />
+        ? <PathShape path={layer(l => l.glow[i] || [])} fill={`rgba(88,141,92,${lock ? LIL.lockGlow : 0.12})`} frame={frame} />
         : null)}
       <PathShape path={sclera} fill={lock ? brighten(state.fill, LIL.lockBright) : state.fill} frame={frame} />
       <PathShape path={layer(l => l.iris)} fill="#588d5c" frame={frame} />

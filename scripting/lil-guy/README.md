@@ -14,7 +14,7 @@
 - タップすると lil guy のページを開く
 
 形と数字は lilguy の `index.html`・`lilguy-widget.js` と同じです。ロック画面は iOS が白一色にするので、
-瞳の色は出ず、白目は少し明るくしています（`LIL.lockBright`）。
+瞳の色は出ません。壁紙から浮かないよう、白目を少し暗く（`LIL.lockBright`）、まわりの光を弱く（`LIL.lockGlow`）しています。
 
 ## 入れ方
 
