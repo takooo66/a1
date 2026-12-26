@@ -8,7 +8,7 @@
 
 import * as S from "scripting"
 
-const { ZStack, VStack, HStack, Spacer, PathShape, AnimatedFrames } = S as any
+const { ZStack, VStack, PathShape, AnimatedFrames } = S as any
 const Path2D: any = (S as any).Path2D ?? (globalThis as any).Path2D
 
 export type Sky = "clear" | "cloudy" | "fog" | "rain" | "snow" | "storm"
@@ -256,13 +256,8 @@ export function FitEyes({ m, width, height, lock = false, margin = 0.04, side = 
   const asleep = view.eyes.every((e) => eyeLayers(e, m) === null)
   // 揺れ幅は、両目のときの横幅（300 単位）に対する割合で決める（片目にしても同じ動きの大きさに見える）
   const amp = (i: number) => k * VIEW_W * LIL.float[i].ratio
-  // 片目のときは内側に寄せる（左の目は右端、右の目は左端。2 つ並べたとき顔らしい間隔になるように）
-  // （位置の指定 position ではなく、横並び＋すき間で寄せる）
-  const boxH = view.h * k
   return (
-    <HStack frame={{ width, height }} spacing={0}>
-      {side === "left" ? <Spacer minLength={0} /> : null}
-      <ZStack frame={{ width: w, height: boxH }}>
+    <ZStack frame={{ width, height }}>
       {asleep ? (
         <Eyes state={m} width={w} lock={lock} view={view} />
       ) : (
@@ -276,8 +271,6 @@ export function FitEyes({ m, width, height, lock = false, margin = 0.04, side = 
           </VStack>
         </VStack>
       )}
-      </ZStack>
-      {side === "right" ? <Spacer minLength={0} /> : null}
-    </HStack>
+    </ZStack>
   )
 }
