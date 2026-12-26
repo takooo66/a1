@@ -1277,7 +1277,7 @@ function CommandPad({ side, list, pad }: { side: Side; list: Command[]; pad: { c
       </ZStack>
 
       <ZStack frame={f} opacity={up ? 1 : 0} animation={spring(0.16, 0, up)}>
-        <Rectangle fill="rgba(2, 3, 6, 0.95)" frame={{ width: 1600, height: 2400 }} />
+        <Rectangle fill="rgba(2, 3, 6, 0.3)" frame={{ width: 1600, height: 2400 }} />
       </ZStack>
 
       {/* 溝。真ん中から奥へ、そこから上下へ伸びる */}
@@ -1372,13 +1372,13 @@ function CommandPad({ side, list, pad }: { side: Side; list: Command[]; pad: { c
 
       {/* 縦の大きな文字と、電池の目盛り */}
       <ZStack frame={f} opacity={up ? 1 : 0} animation={show(0.18)}>
-        <ZStack frame={{ width: 220, height: 24 }} offset={{ x: (far - 67) * way - 11, y: 190 }} rotationEffect={-90}>
+        <ZStack frame={{ width: 220, height: 24 }} offset={{ x: (far - 67) * way - 11, y: 178 }} rotationEffect={-90}>
           <Line text={done ? "ACCESS GRANTED" : "COMMAND INPUT"} size={16} color={C.bright} width={220} />
         </ZStack>
-        <ZStack frame={{ width: 220, height: 24 }} offset={{ x: (far - 67) * way + 11, y: 190 }} rotationEffect={-90}>
+        <ZStack frame={{ width: 220, height: 24 }} offset={{ x: (far - 67) * way + 11, y: 178 }} rotationEffect={-90}>
           <Line text={code} size={16} color={C.bright} width={220} />
         </ZStack>
-        <ZStack frame={{ width: gate.cell.size, height: gate.cell.size }} offset={{ x: (far - 20) * way, y: 190 }}>
+        <ZStack frame={{ width: gate.cell.size, height: gate.cell.size }} offset={{ x: (far - 20) * way, y: 178 }}>
           <Lines art={gate.cell} color={ink(0.9)} width={1.2} />
           {level === null ? null : (
             <ZStack frame={{ width: KNOB.size, height: KNOB.size }} offset={{ x: 0, y: CELL * (0.5 - level) }} scaleEffect={0.5}>
@@ -1400,7 +1400,7 @@ function CommandPad({ side, list, pad }: { side: Side; list: Command[]; pad: { c
         </ZStack>
 
         {next ? (
-          <ZStack frame={{ width: 170, height: 80 }} offset={{ x: (85 - EDGE + 20) * way, y: 274 }}>
+          <ZStack frame={{ width: 170, height: 80 }} offset={{ x: (85 - EDGE + 20) * way, y: 264 }}>
             <VStack spacing={3}>
               <Line text={next.label} size={11} color={ink(0.75)} width={170} right={way < 0} />
               <Line text={next.title} size={16} color={C.bright} width={170} right={way < 0} bold />
@@ -1442,10 +1442,11 @@ function Wheel(props: {
   onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App, index: number, angle: number) => void
   launch: Launch // 起動の演出
   settled: boolean // 動きが止まっている。天気の部品を先に用意してよい
+  quiet: boolean // コマンドを打っている
   pad: any // コマンドの画面
   onTouch: () => boolean // 天気のパネルをタップした。なぞった直後なら false
 }) {
-  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, launch, pad, onSlot, onEdit, onOpen, onTouch } = props
+  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, launch, quiet, pad, onSlot, onEdit, onOpen, onTouch } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
@@ -1496,6 +1497,8 @@ function Wheel(props: {
       offset={{ x: dir * (open ? WHEEL / 2 - EDGE : WHEEL + 20), y: 0 }}
       animation={spring(0.7, 0.22, open)}
     >
+      {/* コマンドを打っている間は、線が混ざらないようにダイヤルだけを薄くする */}
+      <ZStack frame={{ width: WHEEL, height: WHEEL }} opacity={quiet ? 0.12 : 1} animation={spring(0.2, 0, quiet)}>
       <Rings turn={turn} />
       {weatherFan}
       {planFan}
@@ -1567,6 +1570,7 @@ function Wheel(props: {
           <Image systemName="gearshape" font={10} foregroundStyle={ink(0.7)} offset={{ x: 0, y: 19 }} />
         </ZStack>
       </Button>
+      </ZStack>
       {pad}
     </ZStack>
   )
@@ -2518,6 +2522,7 @@ function Main({ group }: { group?: string }) {
           shown={shown}
           page={shownPage}
           fan={fan && !casting}
+          quiet={casting}
           pad={padView}
           rest={rest}
           dragging={dragging}
