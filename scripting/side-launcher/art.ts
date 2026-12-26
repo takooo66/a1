@@ -840,7 +840,7 @@ export const APP_GLYPHS: Record<string, Art> = {
     p.poly([[-5, -11], [11, -11], [11, 5]])
   }),
   // PASMO
-  "https://apps.apple.com/jp/app/id1489151487": glyph((p) => {
+  "com.pasmo.app://": glyph((p) => {
     p.round(-14, -9, 28, 18, 3)
     p.poly([[-14, -3], [14, -3]])
     p.arc(3, -50, 50, 3, 3.5)

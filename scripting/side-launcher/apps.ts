@@ -115,7 +115,7 @@ export const PRESETS: App[] = [
   { name: "KFC", url: "https://apps.apple.com/jp/app/id519131315", storeId: 519131315 },
   { name: "ホットペッパービューティー", url: "hotpepperbeauty://", storeId: 385724144 },
   { name: "Expedia", url: "expda://", storeId: 427916203 },
-  { name: "PASMO", url: "https://apps.apple.com/jp/app/id1489151487", storeId: 1489151487 },
+  { name: "PASMO", url: "com.pasmo.app://", storeId: 1489151487 },
   { name: "moviLink", url: "https://apps.apple.com/jp/app/id1544411161", storeId: 1544411161 },
   { name: "Simeji", url: "simeji://", storeId: 899997582 },
   { name: "雀魂", url: "https://apps.apple.com/jp/app/id1469186379", storeId: 1469186379 },
