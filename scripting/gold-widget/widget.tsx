@@ -1,4 +1,4 @@
-// 金の幾何学模様のウィジェット（中サイズ向け。小・大でも表示はできる）
+// 金の幾何学模様のウィジェット（中サイズ向け。小・大でも表示はできる。ロック画面の横長にも対応）
 // 模様は 1 時間ごとに新しくなり、色は時間帯で変わる（壁紙と同じテーマ）
 // 吊り飾りは今の風の強さで揺れ方が変わり、大きな輪のまん中には今夜の月が入る
 //
@@ -7,9 +7,9 @@
 // - 模様づくりでエラーが出たら、その内容をウィジェットに文字で出す（原因を見つけるため）
 
 import * as S from "scripting"
-import { PatternView, drawingNow } from "./view"
+import { PatternView, LockView, LOCK, drawingNow, lockTheme } from "./view"
 import { fetchEnv } from "./weather"
-import { Env } from "./pattern"
+import { Env, FLOW } from "./pattern"
 
 const { Widget, Text, VStack } = S as any
 
@@ -48,15 +48,30 @@ async function run() {
       Widget.present(<Text>empty {Date.now() - T0}ms</Text>)
       return
     }
-    const size = Widget.displaySize ?? { width: 338, height: 158 }
+    const family = String(Widget.family ?? "")
+    // ロック画面の丸・1 行は小さすぎるので、横長を選んでもらう
+    if (family === "accessoryCircular" || family === "accessoryInline") {
+      Widget.present(<Text font="caption2">横長を選んでね</Text>)
+      return
+    }
+    const lock = family === "accessoryRectangular"
+    const size = Widget.displaySize ?? (lock ? { width: 160, height: 72 } : { width: 338, height: 158 })
     step = "weather"
     const env = await envWithin(ENV_LIMIT_MS)
     lap("風")
     step = "pattern"
-    const d = drawingNow(size.width, size.height, now, env, String(Widget.parameter ?? ""))
+    let d
+    if (lock) {
+      // ひとまわり大きく描いて縮める。玉は小さくなりすぎないよう少し大きく
+      FLOW.dot = LOCK.dot
+      FLOW.len = LOCK.len
+      d = lockTheme(drawingNow(size.width * LOCK.draw, size.height * LOCK.draw, now, env, String(Widget.parameter ?? ""), LOCK.rows))
+    } else {
+      d = drawingNow(size.width, size.height, now, env, String(Widget.parameter ?? ""))
+    }
     lap("模様")
     step = "view"
-    const view = PatternView({ d })
+    const view = lock ? LockView({ d, width: size.width, height: size.height }) : PatternView({ d })
     lap("部品づくり")
     step = "present"
     // 次の「ちょうど○時」に新しい模様にする（風もそのとき読み直す）

@@ -136,6 +136,7 @@ function MainView() {
 
         <Section>
           <Button title="ウィジェットのプレビュー" systemImage="rectangle.on.rectangle" action={() => Widget.preview({ family: "systemMedium" })} disabled={!!busy} />
+          <Button title="ロック画面のプレビュー" systemImage="lock.rectangle" action={() => Widget.preview({ family: "accessoryRectangular" })} disabled={!!busy} />
         </Section>
       </List>
     </NavigationStack>

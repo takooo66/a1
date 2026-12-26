@@ -35,8 +35,11 @@ function toPath(cmds: Cmd[]): any {
   return p
 }
 
+// 線の太さの倍率（ロック画面では縮めて表示するので、そのぶん太くする）
+let LK = 1
+
 function line(color: any, width: number, dash?: number[]) {
-  const strokeStyle: any = { lineWidth: width, lineCap: "butt", lineJoin: "miter" }
+  const strokeStyle: any = { lineWidth: width * LK, lineCap: "butt", lineJoin: "miter" }
   if (dash) strokeStyle.dash = dash
   return { shapeStyle: color, strokeStyle }
 }
@@ -187,7 +190,8 @@ const PI = Math.PI
 // 玉のまわりの背景色のふち（塗りの丸の上を通るときも、玉が見えるように）
 const HALO = 1.1
 
-export function PatternView({ d }: { d: Drawing }) {
+export function PatternView({ d, lineScale = 1 }: { d: Drawing; lineScale?: number }) {
+  LK = lineScale
   const th = d.theme
   const W = d.width, H = d.height
   const size = { width: W, height: H }
@@ -278,10 +282,33 @@ export function PatternView({ d }: { d: Drawing }) {
 }
 
 // param: ウィジェットのパラメータ（「星座」「模様」でスタイルを、「晴れ」「くもり」「雨」「雪」「雷」で天気を決められる）
-export function drawingNow(width: number, height: number, now = new Date(), env: Env = {}, param = ""): Drawing {
+export function drawingNow(width: number, height: number, now = new Date(), env: Env = {}, param = "", rows?: number): Drawing {
   const seed = Math.floor(Math.random() * 0x100000000)
   if (chooseStyle(param, now.getHours()) === "constellation") return makeConstellation(seed, now.getHours(), width, height)
   // パラメータに「雨」「雪」などがあれば、その天気でためせる
   const sky = skyFromParam(param) ?? env.sky
-  return makeDrawing(seed, now.getHours(), width, height, undefined, { ...env, now, sky })
+  return makeDrawing(seed, now.getHours(), width, height, rows, { ...env, now, sky })
+}
+
+// ロック画面の横長ウィジェット（accessoryRectangular）用
+// - ホーム画面より小さい枠なので、ひとまわり大きく描いてから縮め、線はそのぶん太くする
+// - ロック画面は iOS が白一色にするので、地を黒（＝透ける）、線を白にする
+// draw: 描く大きさの倍率（小さいほど図形が大きく見える）/ rows: 縦のマスの数 / line: 線の太さの倍率
+// dot: 玉の半径 / len: 玉の道のマスの数（マスが少ないので、ホーム画面の 8〜14 より短くしないと玉が出ない）
+export const LOCK = { draw: 1.2, rows: 2.0, line: 1.25, dot: 2.8, len: [4, 8] as [number, number] }
+
+export function lockTheme(d: Drawing): Drawing {
+  d.theme = { ...d.theme, outer: "#000000", panel: "#000000", ink: "#FFFFFF", chrome: undefined }
+  return d
+}
+
+export function LockView({ d, width, height }: { d: Drawing; width: number; height: number }) {
+  const k = Math.min(width / d.width, height / d.height)
+  return (
+    <ZStack frame={{ width, height }}>
+      <ZStack frame={{ width: d.width, height: d.height }} scaleEffect={k}>
+        {PatternView({ d, lineScale: LOCK.line })}
+      </ZStack>
+    </ZStack>
+  )
 }
