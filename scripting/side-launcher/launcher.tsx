@@ -459,6 +459,11 @@ function TrailView({ mark, emblem, angle, way, on, wait }: { mark: Mark; emblem:
   )
 }
 
+// 余白の輪。触っていなくても、薄い円とは逆向きにゆっくり進む
+function GearView({ art }: { art: Art }) {
+  return <Turning art={art} color={ink(0.45)} width={0.7} turn={0} rate={1} drift={-3} beat={useBeat()} />
+}
+
 // 開いたときの分類の、余白の飾り。開いたときだけ、軸が外へ伸びて、主役の形、矢じりの順に出る（slow）
 function CharmView({ art, angle, on, slow, wait }: { art: Charm; angle: number; on: boolean; slow: boolean; wait: number }) {
   const wide = { width: FAN * 2, height: FAN * 2 }
@@ -2473,7 +2478,7 @@ function Wheel(props: {
       opacity={free ? 1 : 0}
       animation={free && slow ? spring(0.5, 0, free, 0.45) : spring(0.2, 0, free)}
     >
-      <Lines art={charms.gear} color={ink(0.45)} width={0.7} />
+      <GearView art={charms.gear} />
     </ZStack>
   ), [charms, free, free && slow, themeName])
   const charm = (

@@ -139,11 +139,10 @@ export function smallCharm(way: number, seed: number): Charm {
   }
 }
 
-// 大きい方の主役を通る、歯車のような輪。ダイヤルと一緒に回す
-// 分類 1 つ分（step 度）ごとに同じ模様なので、どの分類で止まっても、切れ目が主役の所に来る（右向き = 切れ目）
-export const GEAR = 820
+// 歯車のような輪。大きい方の主役のすぐ内側、小さい方の主役のすぐ外側を通るので、どこまで回しても月に重ならない
+export const GEAR = 728
 export function gearArt(step: number): Art {
-  const c = GEAR / 2, R = 394, gap = 5.6
+  const c = GEAR / 2, R = 354, gap = 3
   const on = (a: number, r: number) => ({ x: c + r * Math.cos(rad(a)), y: c + r * Math.sin(rad(a)) })
   const line: Cmd[] = [], dot: Cmd[] = []
   const teeth = Math.round(step / 2.5)
@@ -155,8 +154,8 @@ export function gearArt(step: number): Art {
       if (a > from + gap && a < from + step - gap) line.push({ t: "M", ...on(a, R) }, { t: "L", ...on(a, R + 3) })
     }
     // 真ん中の歯
-    dot.push({ t: "M", ...on(mid, R - 9) }, { t: "L", ...on(mid + 0.32, R) }, { t: "L", ...on(mid, R + 7) }, { t: "L", ...on(mid - 0.32, R) }, { t: "Z" })
-    for (const a of [from + gap, from + step - gap]) dot.push({ t: "C", cx: on(a, R).x, cy: on(a, R).y, r: 1.3 })
+    dot.push({ t: "M", ...on(mid, R - 6) }, { t: "L", ...on(mid + 0.32, R) }, { t: "L", ...on(mid, R + 7) }, { t: "L", ...on(mid - 0.32, R) }, { t: "Z" })
+    for (const a of [from + gap, from + step - gap]) dot.push({ t: "C", cx: on(a, R).x, cy: on(a, R).y, r: 1.2 })
   }
   return { size: GEAR, line, dot }
 }
