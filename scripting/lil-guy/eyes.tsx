@@ -45,6 +45,9 @@ export const LIL = {
   ],
 }
 
+// 起きているときの、まぶたの間のいちばん狭いすき間（目の高さ 74 のうち）
+const MIN_OPEN = 5
+
 export function moodFor(hour: number, sky?: Sky, temp?: number, isDay = hour >= 6 && hour < 18): Mood {
   const base = STATES.find((s) => hour >= s.r[0] && hour < s.r[1]) ?? STATES[0]
   let upH = 0, pupRy = 0, label = ""
@@ -57,10 +60,12 @@ export function moodFor(hour: number, sky?: Sky, temp?: number, isDay = hour >= 
     if (temp >= 33) upH += 8
     else if (temp <= 3) { upH -= 4; pupRy -= 1 }
   }
+  // 起きている時間帯は、暑いくもりの昼などでも目が消えないように、すき間を少し残す
+  const open = base.label === "zzz" ? 0 : MIN_OPEN
   return {
     ...base,
     label: label ? `${base.label}・${label}` : base.label,
-    upH: Math.max(0, Math.min(74, base.upH + upH)),
+    upH: Math.max(0, Math.min(open ? 74 - base.loH - open : 74, base.upH + upH)),
     pupRy: Math.max(5, base.pupRy + pupRy),
   }
 }

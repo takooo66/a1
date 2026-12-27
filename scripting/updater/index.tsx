@@ -9,6 +9,9 @@ const { List, Navigation, NavigationStack, Section, Text, Button, useEffect, use
 const Script: any = (S as any).Script
 const G: any = globalThis
 
+// 動いている更新。書き込みの途中でスクリプトを終わらせないために覚えておく
+let working: Promise<void> = Promise.resolve()
+
 function Main() {
   const [log, setLog] = useState([] as string[])
   const [busy, setBusy] = useState(true)
@@ -26,7 +29,7 @@ function Main() {
     setBusy(false)
   }
 
-  useEffect(() => { go(false) }, [])
+  useEffect(() => { working = go(false) }, [])
 
   return (
     <NavigationStack>
@@ -37,7 +40,7 @@ function Main() {
           ))}
         </Section>
         <Section>
-          <Button title="全部入れ直す" action={() => { if (!busy) go(true) }} />
+          <Button title="全部入れ直す" action={() => { if (!busy) working = go(true) }} />
           <Button title="結果をコピー" action={() => G.Pasteboard.setString(log.join("\n"))} />
           <Button title="閉じる" action={() => Navigation.dismiss()} />
         </Section>
@@ -48,6 +51,8 @@ function Main() {
 
 async function run() {
   await Navigation.present({ element: <Main /> })
+  // 途中で閉じても、新旧のファイルが混ざらないように、更新が終わるまで待つ
+  await working
   Script.exit()
 }
 

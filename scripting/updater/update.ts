@@ -82,6 +82,12 @@ async function getTree(branch: string): Promise<Tree | null> {
   return { sha, files }
 }
 
+// ブランチのコミットが、すべて main に入っているか（調べられなければ false）
+async function inMain(branch: string): Promise<boolean> {
+  const r = await fetch(`https://api.github.com/repos/${REPO}/compare/${MAIN}...${encodeURIComponent(branch)}?per_page=1`)
+  return r.ok && (await r.json()).ahead_by === 0
+}
+
 async function getText(sha: string, path: string): Promise<string> {
   const r = await fetch(`https://raw.githubusercontent.com/${REPO}/${sha}/${path}`)
   if (!r.ok) throw new Error(`${path} を取れません（${r.status}）`)
@@ -95,8 +101,12 @@ export async function update(force = false): Promise<Result> {
   const failed: string[] = []
 
   const trees = new Map<string, Tree | null>()
-  const tree = async (branch: string) => {
-    if (!trees.has(branch)) trees.set(branch, await getTree(branch))
+  const tree = async (branch: string): Promise<Tree | null> => {
+    if (!trees.has(branch)) {
+      // 作業中のブランチの中身がすべて main に入っていたら、main の方が新しいので main から取る
+      const from = branch !== MAIN && (await inMain(branch)) ? MAIN : branch
+      trees.set(branch, from === branch ? await getTree(branch) : await tree(MAIN))
+    }
     return trees.get(branch) ?? null
   }
 
@@ -132,16 +142,20 @@ export async function update(force = false): Promise<Result> {
       if (!src || !files.length) throw new Error("リポジトリにファイルがありません")
 
       const mark = files.map((f) => `${f.path}:${f.sha}`).join("|")
-      if (!force && done[name] === mark) {
+      const pathOf = (f: { path: string }) => `${dest}/${f.path.slice(folder.length + 1)}`
+      // 作り直したスクリプトは中身が空なので、印が同じでもファイルがそろっているか見る
+      const there = await Promise.all(files.map((f) => G.FileManager.exists(pathOf(f))))
+      if (!force && done[name] === mark && there.every(Boolean)) {
         log.push(`${name}: 最新です`)
         continue
       }
       // 途中で通信が切れて新旧が混ざらないように、全部そろってから書き込む
       const sha = src.sha
       const texts = await Promise.all(files.map((f) => getText(sha, f.path)))
-      for (let i = 0; i < files.length; i++) {
-        await writeText(`${dest}/${files[i].path.slice(folder.length + 1)}`, texts[i])
-      }
+      // 書き込みの途中で失敗したら次に必ず入れ直すように、先に印を消しておく
+      delete done[name]
+      G.Storage.set(DONE_KEY, done)
+      for (let i = 0; i < files.length; i++) await writeText(pathOf(files[i]), texts[i])
       done[name] = mark
       G.Storage.set(DONE_KEY, done)
       updated.push(name)
