@@ -160,3 +160,31 @@ export function gearArt(step: number): Art {
   }
   return { size: GEAR, line, dot }
 }
+
+// 全部の分類の飾りを、輪に並べて 1 枚にまとめたもの。回している間だけ出す。部品の数が増えないので軽い
+export const CHARM_BOX = 980
+export type CharmRing = { art: Art; pale: Cmd[]; tip: Cmd[] }
+// at = その飾りの角度（右向きが 0 度）
+export function charmRing(list: { charm: Charm; at: number }[]): CharmRing {
+  const out: CharmRing = { art: { size: CHARM_BOX, line: [], dot: [] }, pale: [], tip: [] }
+  for (const { charm, at } of list) {
+    const c = Math.cos(rad(at)), v = Math.sin(rad(at))
+    const spot = (x: number, y: number) => {
+      const px = x - charm.size / 2 + charm.at, py = y - charm.size / 2
+      return { x: CHARM_BOX / 2 + px * c - py * v, y: CHARM_BOX / 2 + px * v + py * c }
+    }
+    const turned = (cmds: Cmd[]) => cmds.map((m): Cmd => {
+      if (m.t === "Z") return m
+      if (m.t === "M" || m.t === "L") return { t: m.t, ...spot(m.x, m.y) }
+      const p = spot(m.cx, m.cy)
+      return m.t === "A" ? { ...m, cx: p.x, cy: p.y, a0: m.a0 + rad(at) } : { ...m, cx: p.x, cy: p.y }
+    })
+    for (const a of [charm.head, charm.stem, charm.body]) {
+      out.art.line.push(...turned(a.line))
+      out.art.dot.push(...turned(a.dot))
+    }
+    out.pale.push(...turned(charm.pale))
+    out.tip.push(...turned(charm.tip))
+  }
+  return out
+}
