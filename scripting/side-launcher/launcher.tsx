@@ -464,6 +464,9 @@ function GearView({ art }: { art: Art }) {
   return <Turning art={art} color={ink(0.45)} width={0.7} turn={0} rate={1} drift={-3} beat={useBeat()} />
 }
 
+// 余白の飾りの濃さ。アプリや使った跡より目立たないようにする
+const CHARM = { line: 0.5, pale: 0.16, tip: 0.72 }
+
 // 開いたときの分類の、余白の飾り。開いたときだけ、軸が外へ伸びて、主役の形、矢じりの順に出る（slow）
 function CharmView({ art, angle, on, slow, wait }: { art: Charm; angle: number; on: boolean; slow: boolean; wait: number }) {
   const wide = { width: FAN * 2, height: FAN * 2 }
@@ -476,13 +479,13 @@ function CharmView({ art, angle, on, slow, wait }: { art: Charm; angle: number; 
   return (
     <ZStack frame={wide} rotationEffect={angle}>
       <ZStack frame={f} offset={{ x: art.at, y: 0 }}>
-        {layer(20, 0, <Lines art={art.head} color={ink(0.85)} width={0.8} />)}
-        {layer(34, 0.08, <Lines art={art.stem} color={ink(0.85)} width={0.8} />)}
+        {layer(20, 0, <Lines art={art.head} color={ink(CHARM.line)} width={0.8} />)}
+        {layer(34, 0.08, <Lines art={art.stem} color={ink(CHARM.line)} width={0.8} />)}
         <ZStack frame={f} scaleEffect={on || !slow ? 1 : 0.5} opacity={on ? 1 : 0} animation={move(0.5, 0.2)}>
-          {art.pale.length ? <PathShape path={pathOf(art.pale)} fill={ink(0.32)} frame={f} /> : null}
-          <Lines art={art.body} color={ink(0.85)} width={0.8} />
+          {art.pale.length ? <PathShape path={pathOf(art.pale)} fill={ink(CHARM.pale)} frame={f} /> : null}
+          <Lines art={art.body} color={ink(CHARM.line)} width={0.8} />
         </ZStack>
-        {layer(50, 0.3, <PathShape path={pathOf(art.tip)} fill={C.bright} frame={f} />)}
+        {layer(50, 0.3, <PathShape path={pathOf(art.tip)} fill={ink(CHARM.tip)} frame={f} />)}
       </ZStack>
     </ZStack>
   )
@@ -493,9 +496,9 @@ function CharmPairView({ pair, on }: { pair: CharmPair; on: boolean }) {
   const f = { width: CHARM_BOX, height: CHARM_BOX }
   return (
     <ZStack frame={f} opacity={on ? 1 : 0} animation={spring(0.35, 0, on)}>
-      {pair.pale.length ? <PathShape path={pathOf(pair.pale)} fill={ink(0.32)} frame={f} /> : null}
-      <Lines art={pair.art} color={ink(0.85)} width={0.8} />
-      <PathShape path={pathOf(pair.tip)} fill={C.bright} frame={f} />
+      {pair.pale.length ? <PathShape path={pathOf(pair.pale)} fill={ink(CHARM.pale)} frame={f} /> : null}
+      <Lines art={pair.art} color={ink(CHARM.line)} width={0.8} />
+      <PathShape path={pathOf(pair.tip)} fill={ink(CHARM.tip)} frame={f} />
     </ZStack>
   )
 }
