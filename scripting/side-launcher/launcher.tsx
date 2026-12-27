@@ -15,7 +15,7 @@ import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeR
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
-import { canRestoreOrder, countUse, keepOrder, restoreOrder, sortByUse, usesOf } from "./usage"
+import { canRestoreOrder, countUse, keepOrder, renameOrder, restoreOrder, sortByUse, usesOf } from "./usage"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast, tempNow } from "./weather"
 
 const {
@@ -804,8 +804,8 @@ function usePieces(total: number) {
 }
 
 // active = 天気が正面に出ている。それまでは閉じて隠したまま、予報も読まない
-function WeatherFan({ side, front, dir, daily: wanted, open, active, onTouch }: {
-  side: Side; front: number; dir: number; daily: boolean; open: boolean; active: boolean; onTouch: () => boolean
+function WeatherFan({ side, front, dir, daily: wanted, open, active, calls, onTouch }: {
+  side: Side; front: number; dir: number; daily: boolean; open: boolean; active: boolean; calls: number; onTouch: () => boolean
 }) {
   const { count, onAppear } = usePieces(WEATHER_PIECES)
   const out = open && active && count > WEATHER_PIECES
@@ -833,7 +833,7 @@ function WeatherFan({ side, front, dir, daily: wanted, open, active, onTouch }: 
       })
       .catch((e: any) => { if (!stale) setError(String(e?.message ?? e)) })
     return () => { stale = true }
-  }, [tries, active])
+  }, [tries, active, calls])
   useEffect(() => { setPicked(-1) }, [daily, active])
 
   const ready = !!data
@@ -1088,8 +1088,8 @@ const BOX: Cmd[] = [{ t: "M", x: 1, y: 1 }, { t: "L", x: 8, y: 1 }, { t: "L", x:
 // 今日 1 日を扇形の時間軸に並べる。針が朝から今まで走り、板が上から順に開いて、最後に次の予定が光る
 const REREAD = 1800 // 出してから予定を読み直すまで（ミリ秒）。開く動きが終わるのを待つ
 const SWEEP = 0.7 // 針が走る時間（秒）
-function PlanFan({ side, front, dir, open, active, onTouch }: {
-  side: Side; front: number; dir: number; open: boolean; active: boolean; onTouch: () => boolean
+function PlanFan({ side, front, dir, open, active, calls, onTouch }: {
+  side: Side; front: number; dir: number; open: boolean; active: boolean; calls: number; onTouch: () => boolean
 }) {
   const [plans, setPlans] = useState(null as Plan[] | null)
   const [error, setError] = useState("")
@@ -1124,7 +1124,7 @@ function PlanFan({ side, front, dir, open, active, onTouch }: {
     }
     const t = setTimeout(read, REREAD)
     return () => { stale = true; clearTimeout(t) }
-  }, [active, spare, tries])
+  }, [active, spare, tries, calls])
 
   // 出している間は、針と残り時間を進める
   useEffect(() => {
@@ -1330,8 +1330,8 @@ function LastPay({ side, on, pay, now }: { side: Side; on: boolean; pay: Pay; no
 }
 
 // 今月の予算の残りを輪で、使った先を外の板で見せる
-function MoneyFan({ side, front, dir, open, active, visit, onTouch, onBook }: {
-  side: Side; front: number; dir: number; open: boolean; active: boolean; visit: number; onTouch: () => boolean; onBook: (cat: string) => void
+function MoneyFan({ side, front, dir, open, active, visit, calls, onTouch, onBook }: {
+  side: Side; front: number; dir: number; open: boolean; active: boolean; visit: number; calls: number; onTouch: () => boolean; onBook: (cat: string) => void
 }) {
   const [month, setMonth] = useState(null as Month | null)
   const [error, setError] = useState("")
@@ -1353,7 +1353,7 @@ function MoneyFan({ side, front, dir, open, active, visit, onTouch, onBook }: {
       })
       .catch((e: any) => { if (!stale) setError(String(e?.message ?? e)) })
     return () => { stale = true }
-  }, [active, visit])
+  }, [active, visit, calls])
 
   const ready = !!month || !!error
   const out = open && active && count > 3
@@ -1369,9 +1369,9 @@ function MoneyFan({ side, front, dir, open, active, visit, onTouch, onBook }: {
   const scale = useMemo(() => moneyScale(used, month?.days ?? 31, turn), [side, used, month?.days])
   const sums = month?.sums ?? CATS.map(() => 0)
   const most = Math.max(...sums)
-  const arts = useMemo(() => CATS.map((_, i) => moneyBlock(i, most ? sums[i] / most : 0, turn)), [side, sums.join()])
+  const arts = useMemo(() => CATS.map((_, i) => moneyBlock(i, most > 0 ? Math.max(0, sums[i]) / most : 0, turn)), [side, sums.join()])
   const started = out && phase >= 1, done = out && phase >= 2
-  const spentTo = -M_END + 2 * M_END * Math.min(1, used)
+  const spentTo = -M_END + 2 * M_END * Math.max(0, Math.min(1, used))
   const hand = turn(started ? spentTo : -M_END)
   const tip = polar(front, 1).x // 針は正面向きに描いて、回す
   const fade = (delay: number) => ({ opacity: started ? 1 : 0, animation: started ? spring(0.5, 0, started, delay) : spring(0.18, 0, started) })
@@ -2150,8 +2150,9 @@ function Wheel(props: {
   onTouch: () => boolean // 天気のパネルをタップした。なぞった直後なら false
   onBook: (cat: string) => void // 家計簿の一覧を開く
   visit: number // 一覧を閉じた回数。変わったら読み直す
+  calls: number // 待たせていたものを出し直した時刻。変わったら読み直す
 }) {
-  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, launch, quiet, pad, onSlot, onEdit, onOpen, onTouch, onBook, visit } = props
+  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, launch, quiet, pad, onSlot, onEdit, onOpen, onTouch, onBook, visit, calls } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
@@ -2185,25 +2186,25 @@ function Wheel(props: {
   const spread = fan && weather
   const weatherFan = useMemo(
     () => weather || early
-      ? <WeatherFan side={side} front={front} dir={dir} daily={daily} open={spread} active={weather} onTouch={onTouch} />
+      ? <WeatherFan side={side} front={front} dir={dir} daily={daily} open={spread} active={weather} calls={calls} onTouch={onTouch} />
       : null,
-    [side, weather, early, daily, spread],
+    [side, weather, early, daily, spread, calls],
   )
   const planEarly = loadPlanOn() && (coming || waiting)
   const planOpen = fan && plan
   const planFan = useMemo(
     () => plan || planEarly
-      ? <PlanFan side={side} front={front} dir={dir} open={planOpen} active={plan} onTouch={onTouch} />
+      ? <PlanFan side={side} front={front} dir={dir} open={planOpen} active={plan} calls={calls} onTouch={onTouch} />
       : null,
-    [side, plan, planEarly, planOpen],
+    [side, plan, planEarly, planOpen, calls],
   )
   const moneyEarly = moneyPage(groups[picked % n]) === 0 || (settled && groups.some((g) => g.money))
   const moneyOpen = fan && money
   const moneyFan = useMemo(
     () => money || moneyEarly
-      ? <MoneyFan side={side} front={front} dir={dir} open={moneyOpen} active={money} visit={visit} onTouch={onTouch} onBook={onBook} />
+      ? <MoneyFan side={side} front={front} dir={dir} open={moneyOpen} active={money} visit={visit} calls={calls} onTouch={onTouch} onBook={onBook} />
       : null,
-    [side, money, moneyEarly, moneyOpen, visit],
+    [side, money, moneyEarly, moneyOpen, visit, calls],
   )
 
   // アプリの出し入れのたびに輪やダイヤルまで組み直すと、回る動きが止まって見える。変わったときだけ作る。
@@ -2417,7 +2418,9 @@ function Editor(props: {
 
   const rename = async () => {
     const name = await G.Dialog.prompt({ title: "分類の名前", message: "4 文字くらいまでが見やすいです", defaultValue: groups[at].name })
-    if (name?.trim()) setGroup({ name: name.trim() })
+    if (!name?.trim()) return
+    renameOrder(groups[at].name, name.trim())
+    setGroup({ name: name.trim() })
   }
 
   const copyStayURL = async () => {
@@ -2931,8 +2934,8 @@ function Main({ group }: { group?: string }) {
   // 裏で待たせておく（試作）。呼ばれるのはあとなので、いつも最新の中身を使う
   const [calls, setCalls] = useState(0)
   const stay = useRef(null as Stay | null)
-  const now = useRef({ groups, editing: editing || booking !== null })
-  now.current = { groups, editing: editing || booking !== null }
+  const now = useRef({ groups, current, page, editing: editing || booking !== null })
+  now.current = { groups, current, page, editing: editing || booking !== null }
   const endLaunch = () => {
     launching.current = false
     setLaunch((l: Launch) => ({ ...l, stage: 0 }))
@@ -2962,9 +2965,11 @@ function Main({ group }: { group?: string }) {
         setCalls(Date.now())
       },
       turn: (wanted) => {
+        const at = groupIndex(now.current.groups, wanted)
+        if (at === now.current.current && now.current.page === 0) return // もう出ている。閉じると、開き直すきっかけがない
         setFan(false)
         setPage(0)
-        setSlot(groupIndex(now.current.groups, wanted))
+        setSlot(at)
       },
       quit: leave,
     })
@@ -3322,6 +3327,7 @@ function Main({ group }: { group?: string }) {
             return true
           }}
           visit={visit}
+          calls={calls}
           onBook={(cat) => {
             setFan(false)
             setBooking(cat)

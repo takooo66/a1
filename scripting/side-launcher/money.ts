@@ -161,7 +161,7 @@ const guesses = new Map<string, string>()
 function guess(shop: string): string {
   let cat = guesses.get(shop)
   if (cat === undefined) {
-    const name = shop.normalize("NFKC").toUpperCase()
+    const name = chainOf(shop).normalize("NFKC").toUpperCase() // 支店名の「イオンモール店」などで決めない
     cat = WORDS.find(([, words]) => words.test(name))?.[0] ?? ""
     guesses.set(shop, cat)
   }
@@ -186,7 +186,7 @@ export function monthOf(b: Book, now: number, budget: number, back = 0): Month {
   const start = new Date(d.getFullYear(), d.getMonth() - back, 1), end = new Date(d.getFullYear(), d.getMonth() - back + 1, 1)
   const days = new Date(end.getTime() - 1).getDate()
   const pays = b.pays.filter((p) => p.at >= +start && p.at < +end)
-  const sums = CATS.map((c) => Math.max(0, pays.reduce((sum, p) => sum + (catOf(b, p) === c ? p.yen : 0), 0)))
+  const sums = CATS.map((c) => pays.reduce((sum, p) => sum + (catOf(b, p) === c ? p.yen : 0), 0)) // 返金の方が多ければマイナス
   const spent = sums.reduce((x, y) => x + y, 0), left = budget - spent
   const today = back ? days : d.getDate()
   return {
