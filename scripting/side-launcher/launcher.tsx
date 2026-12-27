@@ -15,7 +15,8 @@ import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeR
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
-import { canRestoreOrder, countUse, keepOrder, renameOrder, restoreOrder, sortByUse, usesOf } from "./usage"
+import { canRestoreOrder, countUse, keepOrder, renameOrder, restoreOrder, sortByUse, usesOf, usesOfAll } from "./usage"
+import { Mark, NO_MARK, TRAIL, TRAIL_AT, crownArt, marksOf, trailArt } from "./trail"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast, tempNow } from "./weather"
 
 const {
@@ -87,6 +88,7 @@ const THEMES: Record<ThemeName, any> = {
 let themeName: ThemeName = loadTheme()
 let C = THEMES[themeName]
 const ink = (a: number) => `rgba(${C.line}, ${a})`
+const CROWN = crownArt(78)
 
 function applyTheme(name: ThemeName) {
   themeName = name
@@ -401,9 +403,64 @@ function GoldIcon({ app }: { app: App }) {
   )
 }
 
+// いちばん使うアプリを囲む輪
+function Crown() {
+  const f = { width: CROWN.ring.size, height: CROWN.ring.size }
+  return (
+    <ZStack frame={f}>
+      <Disc size={f.width - 8} color={C.hub} />
+      <PathShape path={pathOf(CROWN.plates)} fill={C.shine} frame={f} />
+      <Lines art={CROWN.ring} color={C.bright} width={1.4} />
+    </ZStack>
+  )
+}
+
+// 使った跡。アプリが出たあとに、根元の帯 → 板 → 針の順に、外へ伸びて出る
+function TrailView({ mark, angle, way, on, wait }: { mark: Mark; angle: number; way: number; on: boolean; wait: number }) {
+  const { step, top } = mark
+  const art = trailArt(step, way, FAN_STEP)
+  const v = step / 12
+  const wide = { width: FAN * 2, height: FAN * 2 }
+  const f = { width: TRAIL, height: TRAIL }
+  const fill = (cmds: Cmd[], color: string) => (cmds.length ? <PathShape path={pathOf(cmds)} fill={color} frame={f} /> : null)
+  const line = top ? C.bright : ink(0.6 + v * 0.35)
+  // back = 出る前に、どれだけ内側にいるか
+  const layer = (back: number, delay: number, long: number, body: any) => (
+    <ZStack
+      frame={f}
+      offset={{ x: on ? 0 : -back, y: 0 }}
+      opacity={on ? 1 : 0}
+      animation={spring(on ? long : 0.12, 0, on, on ? wait + delay : 0)}
+    >
+      {body}
+    </ZStack>
+  )
+  return (
+    <ZStack frame={wide} rotationEffect={angle}>
+      <ZStack frame={f} offset={{ x: TRAIL_AT, y: 0 }}>
+        {step ? layer(20, 0.08, 0.32, fill(art.slabs, ink(top ? 0.5 : 0.2 + v * 0.2))) : null}
+        {layer(12, 0, 0.28, (
+          <ZStack frame={f}>
+            {fill(art.weak, ink(top ? 0.42 : 0.15 + v * 0.15))}
+            {fill(art.strong, top ? C.bright : ink(0.3 + v * 0.45))}
+            {step ? <PathShape path={pathOf(art.edge)} stroke={stroke(line, top ? 1.3 : 0.9)} frame={f} /> : null}
+          </ZStack>
+        ))}
+        {step ? layer(30, 0.15, 0.38, (
+          <ZStack frame={f}>
+            {top && art.needle.line.length ? <PathShape path={pathOf(art.needle.line)} stroke={stroke(ink(0.18), 4)} frame={f} /> : null}
+            <Lines art={art.needle} color={line} width={top ? 1.3 : 1} />
+          </ZStack>
+        )) : null}
+      </ZStack>
+    </ZStack>
+  )
+}
+
 // app がない席は、閉じたまま置いておく
 // grow は起動の演出で選ばれているときの大きさ
-function FanApp({ app, angle, out: open, index, grow, onOpen }: {
+function FanApp({ app, angle, out: open, index, grow, top, onOpen }: {
+  top: boolean // このページでいちばん使っている
   app?: App; angle: number; out: boolean; index: number; grow: number; onOpen: (app: App, index: number, angle: number) => void
 }) {
   const out = open && !!app
@@ -430,6 +487,7 @@ function FanApp({ app, angle, out: open, index, grow, onOpen }: {
         {app ? (
           <Button buttonStyle="plain" action={() => onOpen(app, index, angle)}>
             <ZStack frame={{ width: APP, height: APP }} scaleEffect={grow} animation={spring(0.28, 0.35, grow)}>
+              {top ? <Crown /> : null}
               <Disc size={APP - 8} color={C.hub} />
               <GoldIcon app={app} />
               <Lines art={ART.app} color={C.shine} width={1.1} />
@@ -2264,14 +2322,27 @@ function Wheel(props: {
     </Button>
     </ZStack>
   ), [hubName, hubFont, quiet, themeName])
+  // 使った跡。数えた回数は、扇を出し入れするときに読み直す
+  const marks = useMemo(() => marksOf(usesOfAll(apps)), [groups, shown, at, fan, calls])
+  const trails = Array.from({ length: PAGE }, (_, i) => {
+    const mark = marks[i] ?? NO_MARK
+    const on = fan && !launching && !!apps[i]
+    const angle = angleOf(i)
+    const wait = 0.2 + Math.abs(i - (apps.length - 1) / 2) * 0.045 // 真ん中から上下へ
+    return useMemo(
+      () => <TrailView key={`trail-${i}`} mark={mark} angle={angle} way={-dir} on={on} wait={wait} />,
+      [mark.step, mark.top, angle, dir, on, wait, themeName],
+    )
+  })
   // 席はいつも PAGE 個。あとから増やすと、増えた分だけ動かずに急に出てしまう
   const seats = Array.from({ length: PAGE }, (_, i) => {
     const out = fan && (!launching || launch.index === i)
     const grow = launch.index === i ? [1, 1.05, 1.16][launch.stage] : 1
     const angle = angleOf(i)
+    const top = !!marks[i]?.top
     return useMemo(
-      () => <FanApp key={`fan-${i}`} app={apps[i]} index={i} out={out} grow={grow} onOpen={(...a) => acts.current.onOpen(...a)} angle={angle} />,
-      [apps[i], out, grow, angle, themeName],
+      () => <FanApp key={`fan-${i}`} top={top} app={apps[i]} index={i} out={out} grow={grow} onOpen={(...a) => acts.current.onOpen(...a)} angle={angle} />,
+      [apps[i], out, grow, angle, top, themeName],
     )
   })
 
@@ -2289,6 +2360,7 @@ function Wheel(props: {
       {weatherFan}
       {planFan}
       {moneyFan}
+      {trails}
       {launchShow}
       {seats}
       <ZStack
