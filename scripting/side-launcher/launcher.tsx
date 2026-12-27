@@ -478,16 +478,11 @@ function CharmView({ art, angle, swing, on, wait }: { art: Charm; angle: number;
       </ZStack>
       <ZStack frame={wide} rotationEffect={angle}>
         <ZStack frame={f} offset={{ x: art.at, y: 0 }}>
-          {layer(20, 0, <Lines art={art.head} color={ink(0.8)} width={1} />)}
-          {layer(34, 0.08, (
-            <ZStack frame={f}>
-              <Lines art={art.stem} color={ink(0.8)} width={1} />
-              <PathShape path={pathOf(art.bar)} stroke={{ shapeStyle: ink(0.8), strokeStyle: { lineWidth: 3, lineCap: "butt" } }} frame={f} />
-            </ZStack>
-          ))}
+          {layer(20, 0, <Lines art={art.head} color={ink(0.8)} width={0.8} />)}
+          {layer(34, 0.08, <Lines art={art.stem} color={ink(0.85)} width={0.8} />)}
           <ZStack frame={f} scaleEffect={on ? 1 : 0.5} opacity={on ? 1 : 0} animation={move(0.5, 0.2)}>
-            {art.soft.length ? <PathShape path={pathOf(art.soft)} stroke={stroke(ink(0.42), 0.8)} frame={f} /> : null}
-            <Lines art={art.body} color={ink(0.85)} width={1} />
+            {art.pale.length ? <PathShape path={pathOf(art.pale)} fill={ink(0.32)} frame={f} /> : null}
+            <Lines art={art.body} color={ink(0.95)} width={0.8} />
           </ZStack>
           {layer(50, 0.3, <PathShape path={pathOf(art.tip)} fill={C.bright} frame={f} />)}
         </ZStack>

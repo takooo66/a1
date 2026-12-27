@@ -1,4 +1,4 @@
-// 余白の飾り。真ん中から放射状に伸びる軸に、月や太陽・星・点・棒を、開くたびに違う組み合わせで付ける
+// 余白の飾り。真ん中から放射状に伸びる軸に、月や太陽・星・刃を、開くたびに違う組み合わせで付ける
 // （座標の計算だけ。描くのは launcher.tsx）
 
 import type { Art, Cmd } from "./art"
@@ -9,8 +9,8 @@ export type Charm = {
   size: number
   at: number // ホイールの中心から、図形の中心まで
   head: Art // 根元
-  stem: Art; bar: Cmd[] // 軸と、そばの線・太い棒
-  body: Art; soft: Cmd[] // 主役の形と、その内側の薄い線
+  stem: Art // 軸と、そばの線・刃
+  body: Art; pale: Cmd[] // 主役の形と、薄く塗る面
   orbit: Art // 主役を通る軌道
   star: Cmd[]; tip: Cmd[] // 光る星と、矢じり
 }
@@ -45,25 +45,24 @@ function maker(size: number, at: number, way: number, seed: number) {
     const d = (half / r) * (180 / Math.PI)
     return arc(0, 0, r, 90 - d, 90 + d)
   }
-  // 四つ角の星。画面に対してまっすぐ立てる
+  // 縦に長い、鋭い星。画面に対してまっすぐ立てる
   const star = (x: number, y: number, r: number, tilt: number): Cmd[] =>
     shape(...Array.from({ length: 24 }, (_, i): [number, number] => {
-      const q = [1, 0.62, 0.36, 0.24, 0.36, 0.62][i % 6] * r, a = rad(i * 15 + tilt)
+      const q = [1, 0.46, 0.2, 0.12, 0.2, 0.46][i % 6] * r * (i % 12 < 3 || i % 12 > 9 ? 1.3 : 0.62), a = rad(i * 15 + tilt)
       return [x + q * Math.cos(a), y + q * Math.sin(a)]
     }))
-  const aster = (x: number, y: number, r: number): Cmd[] => [
-    ...line([x, y - r * 1.4], [x, y + r * 1.4]), ...line([x - r, y], [x + r, y]),
-    ...line([x - r * 0.6, y - r * 0.6], [x + r * 0.6, y + r * 0.6]), ...line([x - r * 0.6, y + r * 0.6], [x + r * 0.6, y - r * 0.6]),
-  ]
+  // 両端の尖った細い刃
+  const blade = (x: number, from: number, end: number, half: number) =>
+    shape([x, from], [x + half, from + (end - from) * 0.3], [x, end], [x - half, from + (end - from) * 0.3])
   const tip = (end: number, long: number, half: number) =>
-    shape([0, end - long + 1], [half, end - long * 0.6], [0, end], [-half, end - long * 0.6])
-  const beads = (end: number, long: number) => [dot(0, end - long - 9, 0.9), dot(0, end - long - 5, 1.1), dot(0, end - long, 1.8)]
+    shape([0, end - long], [half, end - long * 0.72], [0, end], [-half, end - long * 0.72])
+  const beads = (end: number, long: number) => [dot(0, end - long - 7, 0.8), dot(0, end - long - 3.5, 1.1)]
 
   // 主役の形。gap = 軸の線を抜く所（月の身の中）
-  function main(kind: Kind, r: number, side: number): { line: Cmd[]; soft: Cmd[]; gap: [number, number][] } {
+  function main(kind: Kind, r: number, side: number): { line: Cmd[]; fill: Cmd[]; pale: Cmd[]; gap: [number, number][] } {
     const gap: [number, number][] = []
     if (kind === "moon") {
-      const x = side * -r * 0.13, d = r * 0.3, q = r * 0.82
+      const x = side * -r * 0.13, d = r * 0.24, q = r * 0.89
       const turn = pick(side > 0 ? [-35, 35, 60, -60] : [215, 145, 120, 240])
       const c = (d * d + r * r - q * q) / (2 * d), h = Math.sqrt(r * r - c * c)
       const a = Math.atan2(h, c) * (180 / Math.PI), b = Math.atan2(h, c - d) * (180 / Math.PI)
@@ -74,20 +73,28 @@ function maker(size: number, at: number, way: number, seed: number) {
         if (inside && from === null) from = y
         if (!inside && from !== null) { gap.push([from, y]); from = null }
       }
-      return { line: [...arc(x, at, r, turn + a, turn + 360 - a), ...arc(ix, iy, q, turn + b, turn + 360 - b)], soft: [], gap }
+      // 外の弧から内の弧へ一筆でつないで、角を尖らせる
+      const back = arc(ix, iy, q, turn + 360 - b, turn + b).slice(1)
+      const line: Cmd[] = [...arc(x, at, r, turn + a, turn + 360 - a), ...back, { t: "Z" }]
+      return { line, fill: [], pale: line, gap }
     }
     if (kind === "sun") {
       const rays: Cmd[] = []
       for (let i = 0; i < 16; i++) {
-        const c = Math.cos(rad(i * 22.5)), v = Math.sin(rad(i * 22.5)), q = i % 2 ? 1.2 : 1.34
-        if (Math.abs(r * c) > 2) rays.push(...line([r * 1.1 * c, at + r * 1.1 * v], [r * q * c, at + r * q * v])) // 軸と重なる所は抜く
+        const a = i * 22.5, c = Math.cos(rad(a)), long = r * (i % 2 ? 1.16 : 1.5)
+        if (Math.abs(r * c) < 2) continue // 軸と重なる所は抜く
+        const p = (q: number, turn: number): [number, number] => [q * Math.cos(rad(a + turn)), at + q * Math.sin(rad(a + turn))]
+        rays.push(...shape(p(r * 0.98, -3.4), p(long, 0), p(r * 0.98, 3.4)))
       }
-      return { line: [dot(0, at, r), ...rays], soft: [dot(0, at, r * 0.78)], gap }
+      return { line: [dot(0, at, r * 0.86)], fill: rays, pale: [], gap }
     }
-    const frame = (q: number) => kind === "delta"
-      ? shape(...[90, 210, 330].map((a): [number, number] => [r * 1.2 * q * Math.cos(rad(a)), at + r * 1.2 * q * Math.sin(rad(a))]))
-      : shape(...[[0, -1], [0.62, 0], [0, 1], [-0.62, 0]].map(([x, y]): [number, number] => [x * r * 1.25 * q, at + y * r * 1.25 * q]))
-    return { line: frame(1), soft: frame(0.56), gap }
+    // 縦に長い刃。片側だけ塗って、面が折れて見えるようにする
+    const wide = r * (kind === "delta" ? 0.62 : 0.46), low = at - r * 1.3, mid = kind === "delta" ? at - r * 0.85 : at - r * 0.1, high = at + r * 1.3
+    const root = kind === "delta" ? at - r * 0.5 : low
+    return {
+      line: shape([0, root], [wide, mid], [0, high], [-wide, mid]), fill: [],
+      pale: shape([0, root], [side * wide, mid], [0, high]), gap,
+    }
   }
   const axis = (from: number, end: number, gap: [number, number][]) => {
     const out: Cmd[] = []
@@ -99,59 +106,56 @@ function maker(size: number, at: number, way: number, seed: number) {
     return [...out, ...line([0, y], [0, end])]
   }
   const art = (l: Cmd[], d: Cmd[]): Art => ({ size, line: l, dot: d })
-  return { rnd, int, pick, to, line, dot, arc, cross, star, aster, tip, beads, main, axis, art }
+  return { rnd, int, pick, to, line, dot, arc, cross, star, blade, tip, beads, main, axis, art }
 }
 
 // 上の大きい方。画面の角へ向かう
 export function bigCharm(way: number, seed: number): Charm {
-  const size = 380, at = 394, end = 476
-  const { rnd, int, pick, line, dot, arc, cross, star, aster, tip, beads, main, axis, art } = maker(size, at, way, seed)
+  const size = 390, at = 394, end = 484
+  const { rnd, int, pick, line, dot, arc, cross, star, blade, tip, beads, main, axis, art } = maker(size, at, way, seed)
   const w = pick([-1, 1]), kind = pick<Kind>(["moon", "moon", "moon", "moon", "sun", "delta", "rhomb"])
-  const r = kind === "delta" || kind === "rhomb" ? int(20, 23) : int(23, 26)
-  const { line: body, soft, gap } = main(kind, r, w)
+  const r = kind === "moon" ? int(24, 27) : int(20, 22)
+  const { line: body, fill, pale, gap } = main(kind, r, w)
   const head = art([
-    ...line([-w * 7, 268], [-w * 7, 294], [0, 301]), ...line([w * 6.5, 289], [w * 6.5, 308]),
-    ...arc(0, 322, 5, -225, 45), ...line([0, 272], [0, 338]),
-  ], [0, 6, 12].map((d) => dot(w * 6.5, 272 + d, 1.2)))
-  const out = at + r + 5 // 主役のすぐ外
+    ...line([-w * 6, 268], [-w * 6, 298], [0, 306]), ...line([w * 5.5, 290], [w * 5.5, 318]), ...line([0, 272], [0, 338]),
+  ], [0, 5, 10].map((d) => dot(w * 5.5, 274 + d, 1)))
+  const out = at + r * 1.3 // 主役のすぐ外
   const stem = art([
-    ...axis(338, end - 18, gap), ...cross(347, 13), ...(rnd() < 0.7 ? cross(352, 7) : []),
-    ...cross(out + 18, int(13, 17)), ...cross(out + 22, 9), ...line([w * 7, out + 4], [w * 7, out + 36]),
-    ...(rnd() < 0.8 ? aster(w * 20, out + 7, 4) : []), ...aster(-w * 14, out + 36, 3.6),
-  ], [dot(0, 338, 2.4), ...beads(end, 18)])
-  if (kind !== "delta") {
-    const a = int(-20, 20)
-    stem.line.push(...arc(0, out, r * 0.66, 20 + a, 150 + a), ...arc(0, out, r * 0.66, 190 + a, 340 + a))
-  }
+    ...axis(338, end - 34, gap), ...cross(347, 15), ...(rnd() < 0.7 ? cross(351, 7) : []), ...cross(out + 14, int(10, 14)),
+    ...line([w * 5.5, out + 2], [w * 5.5, out + 34]),
+  ], [
+    ...blade(0, 329, 345, 2.2), ...beads(end, 34), ...blade(-w * 7.5, out - 8, out + 30, 1.5),
+    ...(rnd() < 0.8 ? star(w * 17, out + 5, 4.6, CHARM_AT) : []), ...star(-w * 15, out + 26, 3.8, CHARM_AT),
+  ])
   // 軌道。主役の所は切っておく
   const cut = ((r * 1.5) / at) * (180 / Math.PI), orbit = art([], [])
   for (const [a, b] of [[90 - cut, 90 - int(24, 30)], [90 + cut, 90 + int(20, 27)]]) {
     orbit.line.push(...arc(0, 0, at, a, b))
-    orbit.dot.push(dot(at * Math.cos(rad(b)), at * Math.sin(rad(b)), 1.6))
+    orbit.dot.push(dot(at * Math.cos(rad(b)), at * Math.sin(rad(b)), 1.4))
     for (const d of [0, 1.1, 2.2]) {
       const m = rad(a + (b - a) * 0.5 + d)
-      orbit.dot.push(dot((at + 6) * Math.cos(m), (at + 6) * Math.sin(m), 1))
+      orbit.dot.push(dot((at + 6) * Math.cos(m), (at + 6) * Math.sin(m), 0.9))
     }
   }
   const s = rad(90 - w * (cut + 3.2))
   return {
-    size, at, head, stem, bar: line([-w * 8.5, out - 2], [-w * 8.5, out + 25]), body: art(body, []), soft, orbit,
-    star: star(at * Math.cos(s), at * Math.sin(s), 8, CHARM_AT), tip: tip(end, 18, 3.2),
+    size, at, head, stem, body: art(body, fill), pale, orbit,
+    star: star(at * Math.cos(s), at * Math.sin(s), 10, CHARM_AT), tip: tip(end, 34, 2.7),
   }
 }
 
 // 下の小さい方。主役が外側の輪の上に乗る
 export function smallCharm(way: number, seed: number): Charm {
-  const size = 130, at = 338, end = 382
-  const { int, pick, line, dot, cross, star, tip, beads, main, axis, art } = maker(size, at, way, seed)
-  const w = pick([-1, 1]), kind = pick<Kind>(["moon", "moon", "moon", "moon", "sun", "rhomb"]), r = int(12, 14)
-  const { line: body, soft, gap } = main(kind, r, w)
+  const size = 130, at = 338, end = 384
+  const { int, pick, line, dot, cross, star, blade, tip, beads, main, axis, art } = maker(size, at, way, seed)
+  const w = pick([-1, 1]), kind = pick<Kind>(["moon", "moon", "moon", "moon", "sun", "rhomb"]), r = kind === "moon" ? int(13, 14) : int(10, 12)
+  const { line: body, fill, pale, gap } = main(kind, r, w)
   const s = rad(90 - w * 5.2)
   return {
     size, at,
-    head: art([...line([-w * 6, 282], [-w * 6, 300]), ...cross(308, 8), ...cross(312, 4.5), ...line([0, 284], [0, 322])], [0, 5, 10].map((d) => dot(w * 6, 284 + d, 1))),
-    stem: art([...axis(322, end - 12, gap), ...line([w * 6, at + r + 5], [w * 6, at + r + 22])], beads(end, 12)),
-    bar: line([-w * 6.5, at + r + 3], [-w * 6.5, at + r + 15]), body: art(body, []), soft, orbit: art([], []),
-    star: star(at * Math.cos(s), at * Math.sin(s), 5.4, -CHARM_AT), tip: tip(end, 12, 2.3),
+    head: art([...line([-w * 5, 280], [-w * 5, 301]), ...cross(308, 9), ...cross(311.5, 4.5), ...line([0, 284], [0, 322])], [0, 4.5, 9].map((d) => dot(w * 5, 285 + d, 0.9))),
+    stem: art([...axis(322, end - 19, gap), ...line([w * 5, at + r + 4], [w * 5, at + r + 22])], [...beads(end, 19), ...blade(-w * 5.5, at + r, at + r + 19, 1.2)]),
+    body: art(body, fill), pale, orbit: art([], []),
+    star: star(at * Math.cos(s), at * Math.sin(s), 7, -CHARM_AT), tip: tip(end, 19, 2),
   }
 }
