@@ -2,6 +2,7 @@
 // 指が覚えた場所が勝手に変わらないよう、数えるだけにして、並べ替えは設定のボタンを押したときだけ行う
 
 import type { App, Group } from "./apps"
+import { record } from "./journal"
 
 const G: any = globalThis
 const USE_KEY = "side_launcher_uses"
@@ -28,6 +29,7 @@ export function countUse(app: App) {
     }
     G.Storage.set(USE_KEY, c)
   } catch {} // 数えられなくても、アプリは開く
+  try { record(app.name) } catch {}
 }
 
 // 席の番号を、押しやすい順（1 ページ目から、それぞれ真ん中から上下へ）に並べたもの

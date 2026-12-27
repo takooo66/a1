@@ -17,6 +17,7 @@ import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeR
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
+import { addPlace, clearJournal, journalSize, journalText, loadJournalOn, lookAround, placeNames, removePlace, saveJournalOn } from "./journal"
 import { canRestoreOrder, countUse, keepOrder, renameOrder, restoreOrder, sortByUse, usesOf, usesOfAll } from "./usage"
 import { Emblem, Mark, NO_MARK, TRAIL, TRAIL_AT, crownArt, emblemsOf, marksOf, trailArt } from "./trail"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast, tempNow } from "./weather"
@@ -2656,6 +2657,45 @@ function Editor(props: {
     }
   }
 
+  // 使い方の記録
+  const [journalOn, setJournalOn] = useState(loadJournalOn())
+  const [spots, setSpots] = useState(placeNames())
+  const [logged, setLogged] = useState(journalSize())
+  const copyJournal = async () => {
+    try {
+      await G.Pasteboard.setString(journalText())
+      await G.Dialog.alert({ title: `${logged} 件をコピーしました`, message: "Claude との会話に貼り付けると、使い方を調べられます" })
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "コピーできませんでした", message: String(e?.message ?? e) })
+    }
+  }
+  const eraseJournal = async () => {
+    const pick = await G.Dialog.actionSheet({
+      title: "使い方の記録を消しますか？",
+      message: "時刻と場所の記録だけを消します。よく使う順の回数と、登録した場所は残ります",
+      actions: [{ label: "消す", destructive: true }],
+    })
+    if (pick !== 0) return
+    clearJournal()
+    setLogged(0)
+  }
+  const namePlace = async () => {
+    const name = await G.Dialog.prompt({ title: "今いる場所の名前", message: "例：家、学校、職場" })
+    if (!name?.trim()) return
+    try {
+      await addPlace(name.trim())
+      setSpots(placeNames())
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "登録できませんでした", message: String(e?.message ?? e) })
+    }
+  }
+  const forgetPlace = async (name: string) => {
+    const pick = await G.Dialog.actionSheet({ title: `「${name}」の登録を消しますか？`, actions: [{ label: "消す", destructive: true }] })
+    if (pick !== 0) return
+    removePlace(name)
+    setSpots(placeNames())
+  }
+
   const addGroup = async () => {
     const name = await G.Dialog.prompt({ title: "新しい分類の名前", message: "4 文字くらいまでが見やすいです" })
     if (!name?.trim()) return
@@ -3102,6 +3142,16 @@ function Editor(props: {
           <Button title="バックアップを保存" action={backUp} />
           <Button title="バックアップから戻す" action={restore} />
         </Section> : null}
+        {on("save") ? <Section
+          header={<Text>使い方の記録</Text>}
+          footer={<Text>ランチャーからアプリを開いた時刻と、登録した場所の名前を残します。記録は iPhone の中だけに置き、バックアップには入りません。場所を登録すると、ランチャーを出すたびに位置情報を使います。</Text>}
+        >
+          <Button title={`記録：${journalOn ? "する" : "しない"}（タップで変更）`} action={() => { saveJournalOn(!journalOn); setJournalOn(!journalOn) }} />
+          {spots.map((name) => <Button key={`spot-${name}`} title={`場所：${name}（タップで消す）`} action={() => forgetPlace(name)} />)}
+          <Button title="＋ 今いる場所を登録" action={namePlace} />
+          {logged ? <Button title={`記録をコピー（${logged} 件）`} action={copyJournal} /> : null}
+          {logged ? <Button title="記録を消す" role="destructive" action={eraseJournal} /> : null}
+        </Section> : null}
       </List>
     </NavigationStack>
   )
@@ -3215,6 +3265,7 @@ function Main({ group }: { group?: string }) {
       quit: leave,
     })
   }, [])
+  useEffect(() => { lookAround() }, [calls]) // 出てくるたびに、今の場所を裏で調べる
   useEffect(() => {
     if (!calls) return
     const t = setTimeout(() => setOpen(true), 150) // アプリが切り替わる動きに隠れないように
