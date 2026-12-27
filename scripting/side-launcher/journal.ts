@@ -84,16 +84,21 @@ export function removePlace(name: string) {
 
 export function record(app: string) {
   if (!loadJournalOn()) return
-  const now = Date.now()
-  const place = now - spot.at < FRESH ? spot.name : ""
-  G.Storage.set(LOG_KEY, [...entries(), [now, app, place]].slice(-MAX))
+  G.Storage.set(LOG_KEY, [...entries(), [Date.now(), app, placeNow()]].slice(-MAX))
 }
 
-// アプリの名前ごとの、最近よく開いた度合い。新しいほど重く数え、3 日で半分の重さにする
+// 今いる場所の名前。分からないときは空
+const placeNow = () => (Date.now() - spot.at < FRESH ? spot.name : "")
+
+// アプリの名前ごとの、最近よく開いた度合い。新しいほど重く数え、3 日で半分の重さにする。
+// 今いる場所で開いた分は、さらに重く数える。場所が分からないときは、どこで開いた分も同じ重さ
+const HERE = 4
 const HALF = 3 * 24 * 60 * 60 * 1000
 export function recentUse(): Record<string, number> {
-  const now = Date.now(), out: Record<string, number> = {}
-  for (const [at, app] of entries()) out[app] = (out[app] ?? 0) + 0.5 ** (Math.max(0, now - at) / HALF)
+  const now = Date.now(), here = placeNow(), out: Record<string, number> = {}
+  for (const [at, app, place] of entries()) {
+    out[app] = (out[app] ?? 0) + 0.5 ** (Math.max(0, now - at) / HALF) * (here && place === here ? HERE : 1)
+  }
   return out
 }
 
