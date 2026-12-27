@@ -13,6 +13,7 @@ import { askOpen, lastAsk, sendEnding } from "./signal"
 import { SKY } from "./sky"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
+import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
 import { canRestoreOrder, countUse, keepOrder, restoreOrder, sortByUse, usesOf } from "./usage"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast, tempNow } from "./weather"
@@ -986,8 +987,8 @@ function PlanBlock({ block, side, turn, now, out, on, delay, onTap }: {
 }
 
 // 右上（右に出しているときは左上）の、次の予定までの時間
-function PlanHead({ side, on, label, big, unit, title, note, extra, onTap }: {
-  side: Side; on: boolean; label: string; big: string; unit: string; title: string; note: string; extra: string; onTap?: () => void
+function PlanHead({ side, on, label, big, unit, title, note, extra, onTap, size = 42 }: {
+  side: Side; on: boolean; label: string; big: string; unit: string; title: string; note: string; extra: string; onTap?: () => void; size?: number
 }) {
   const screen = Device?.screen
   const wide = typeof screen?.width === "number" && screen.width > 0 ? screen.width : 390
@@ -1022,8 +1023,8 @@ function PlanHead({ side, on, label, big, unit, title, note, extra, onTap }: {
           <Text key="label" font={10} foregroundStyle={ink(0.7)}>{[...label].join(" ")}</Text>,
         ], 0)}
         {big ? row([
-          <Text key="big" font={42} fontWeight="thin" lineLimit={1} foregroundStyle={C.bright}>{big}</Text>,
-          <Text key="unit" font={13} lineLimit={1} foregroundStyle={C.bright}>{unit}</Text>,
+          <Text key="big" font={size} fontWeight="thin" lineLimit={1} foregroundStyle={C.bright}>{big}</Text>,
+          unit ? <Text key="unit" font={13} lineLimit={1} foregroundStyle={C.bright}>{unit}</Text> : null,
         ], 0.06) : row(<Text font={14} lineLimit={1} foregroundStyle={C.bright}>{unit}</Text>, 0.06)}
         <Rectangle fill={ink(0.5)} frame={{ width, height: 0.8 }} opacity={on ? 1 : 0} animation={spring(0.45, 0, on, on ? 0.05 : 0)} />
         {title ? row(<Text font={12.5} lineLimit={1} foregroundStyle={ink(0.95)}>{fit(title, 12.5, width)}</Text>, 0.12) : null}
@@ -1158,6 +1159,355 @@ function PlanFan({ side, front, dir, open, active, onTouch }: {
         onTap={error && !plans ? () => { if (onTouch()) { setError(""); setTries(tries + 1) } } : undefined}
       />
     </ZStack>
+  )
+}
+
+// ---- 家計簿 ----
+
+const SPEND = 1.1 // 予算の輪が、今の残りまで欠けていく時間（秒）
+
+// 分類の板。out = 出てきた / on = いちばん使っている
+function MoneyBlock({ art, name, sum, side, turn, out, on, delay, onTap }: {
+  art: MoneyArt; name: string; sum: number; side: Side; turn: (a: number) => number; out: boolean; on: boolean; delay: number; onTap: () => void
+}) {
+  const f = { width: art.size, height: art.size }
+  const g = art.fill ? { width: art.fill.size, height: art.fill.size } : null
+  const angle = turn(art.mid)
+  const at = polar(angle, 9 + 78 / 2)
+  const row = (text: string, size: number, bold: boolean) => (
+    <HStack spacing={0} frame={{ width: 78 }}>
+      {side === "right" ? <Spacer minLength={0} /> : null}
+      <Text font={size} fontWeight={bold ? "semibold" : "regular"} lineLimit={1} foregroundStyle={on || size > 12 ? C.bright : ink(0.95)}>{text}</Text>
+      {side === "left" ? <Spacer minLength={0} /> : null}
+    </HStack>
+  )
+  const show = (wait: number) => ({ opacity: out ? 1 : 0, animation: out ? spring(0.35, 0, out, wait) : spring(0.18, 0, out) })
+  return (
+    <ZStack frame={f} offset={{ x: art.x, y: art.y }}>
+      <Button buttonStyle="plain" action={onTap}>
+        <ZStack frame={f}>
+          <ZStack frame={f} {...show(delay)}>
+            <PathShape path={pathOf(art.frame)} fill="rgba(12, 15, 24, 0.5)" frame={f} />
+            <PathShape path={pathOf(art.lines)} stroke={stroke(ink(0.1), 0.5)} frame={f} />
+            <PathShape path={pathOf(art.frame)} stroke={stroke(ink(0.22), 0.8)} frame={f} />
+          </ZStack>
+          {art.fill && g ? (
+            <ZStack
+              frame={f}
+              scaleEffect={out ? 1 : 0.02}
+              opacity={out ? 1 : 0}
+              animation={out ? spring(0.5, 0.18, out, delay + 0.14) : spring(0.18, 0, out)}
+            >
+              <ZStack frame={g} offset={{ x: art.fill.x, y: art.fill.y }}>
+                <PathShape path={pathOf(art.fill.shape)} fill={sheen(angle, on ? [0.28, 0.5, 0.84] : [0.12, 0.28, 0.5])} frame={g} />
+                <PathShape path={pathOf(art.fill.shape)} stroke={stroke(on ? C.bright : ink(0.55), on ? 1.3 : 0.8)} frame={g} />
+              </ZStack>
+              <PathShape path={pathOf(art.edge)} stroke={stroke(C.bright, on ? 2.6 : 1.6)} frame={f} />
+            </ZStack>
+          ) : null}
+          <ZStack frame={f} {...show(delay + 0.34)}>
+            <ZStack frame={{ width: 78, height: 36 }} offset={at}>
+              <VStack spacing={1} rotationEffect={side === "left" ? angle : angle - 180}>
+                {row(name, 13.5, on)}
+                {row(yen(sum), 10.5, false)}
+              </VStack>
+            </ZStack>
+          </ZStack>
+        </ZStack>
+      </Button>
+    </ZStack>
+  )
+}
+
+// 右上の残り。予算から今の残りまで、輪が欠けるのに合わせて減っていく
+const COUNTS = 14
+function MoneyHead({ side, on, month, now, onTap }: { side: Side; on: boolean; month: Month; now: number; onTap: () => void }) {
+  const [step, setStep] = useState(0)
+  useEffect(() => {
+    if (!on) return setStep(0)
+    if (step >= COUNTS) return
+    const t = setTimeout(() => setStep(step + 1), (reach((step + 1) / (COUNTS + 0.2), SPEND) - reach(step / (COUNTS + 0.2), SPEND)) * 1000)
+    return () => clearTimeout(t)
+  }, [on, step])
+  const big = yen(Math.abs(month.budget - (month.spent * step) / COUNTS))
+  return <PlanHead side={side} on={on} big={big} unit="" extra="" size={big.length > 7 ? 32 : 40} {...moneyHead(month, now)} onTap={onTap} />
+}
+
+// 最後の支払い。左下（右に出しているときは右下）
+function LastPay({ side, on, pay, now }: { side: Side; on: boolean; pay: Pay; now: number }) {
+  const screen = Device?.screen
+  const wide = screen?.width > 0 ? screen.width : 390, tall = screen?.height > 0 ? screen.height : 846
+  if (tall < 740) return <ZStack frame={{ width: 1, height: 1 }} />
+  const way = side === "right" ? -1 : 1
+  const width = Math.min(150, wide - 200)
+  const row = (text: string, size: number, color: string, bold = false) => (
+    <HStack spacing={0} frame={{ width }}>
+      {way < 0 ? <Spacer minLength={0} /> : null}
+      <Text font={size} fontWeight={bold ? "semibold" : "regular"} lineLimit={1} foregroundStyle={color}>{fit(text, size, width)}</Text>
+      {way > 0 ? <Spacer minLength={0} /> : null}
+    </HStack>
+  )
+  return (
+    <ZStack frame={{ width, height: 56 }} offset={{ x: way * (20 - EDGE + width / 2 - (on ? 0 : 10)), y: 229 }} opacity={on ? 1 : 0} animation={spring(on ? 0.4 : 0.15, 0, on)}>
+      <VStack spacing={3}>
+        {row("L A S T", 9.5, ink(0.7))}
+        {row(pay.shop, 15, C.bright, true)}
+        {row(`${yen(pay.yen)}・${dayText(pay.at, now)} ${clock(pay.at)}`, 10.5, ink(0.8))}
+      </VStack>
+    </ZStack>
+  )
+}
+
+// 今月の予算の残りを輪で、使った先を外の板で見せる
+function MoneyFan({ side, front, dir, open, active, visit, onTouch, onBook }: {
+  side: Side; front: number; dir: number; open: boolean; active: boolean; visit: number; onTouch: () => boolean; onBook: (cat: string) => void
+}) {
+  const [month, setMonth] = useState(null as Month | null)
+  const [error, setError] = useState("")
+  const [now, setNow] = useState(Date.now())
+  const [phase, setPhase] = useState(0) // 1 = 輪が欠け、板が伸びる / 2 = 今日の印と最後の支払い
+  const { count, onAppear } = usePieces(3)
+  const turn = (a: number) => front - dir * a
+
+  useEffect(() => {
+    if (!active) return
+    let stale = false
+    const at = Date.now()
+    loadBook()
+      .then((b) => {
+        if (stale) return
+        setNow(at)
+        setMonth(monthOf(b, at, loadBudget()))
+        setError("")
+      })
+      .catch((e: any) => { if (!stale) setError(String(e?.message ?? e)) })
+    return () => { stale = true }
+  }, [active, visit])
+
+  const ready = !!month || !!error
+  const out = open && active && count > 3
+  useEffect(() => {
+    setPhase(0)
+    if (!out || !ready) return
+    const a = setTimeout(() => setPhase(1), 60) // 見えないまま置いてから動かす
+    const b = setTimeout(() => setPhase(2), 60 + SPEND * 1000)
+    return () => { clearTimeout(a); clearTimeout(b) }
+  }, [out, ready])
+
+  const used = month ? month.spent / month.budget : 0
+  const scale = useMemo(() => moneyScale(used, month?.days ?? 31, turn), [side, used, month?.days])
+  const sums = month?.sums ?? CATS.map(() => 0)
+  const most = Math.max(...sums)
+  const arts = useMemo(() => CATS.map((_, i) => moneyBlock(i, most ? sums[i] / most : 0, turn)), [side, sums.join()])
+  const started = out && phase >= 1, done = out && phase >= 2
+  const spentTo = -M_END + 2 * M_END * Math.min(1, used)
+  const hand = turn(started ? spentTo : -M_END)
+  const tip = polar(front, 1).x // 針は正面向きに描いて、回す
+  const fade = (delay: number) => ({ opacity: started ? 1 : 0, animation: started ? spring(0.5, 0, started, delay) : spring(0.18, 0, started) })
+  const tap = (cat: string) => { if (started && onTouch()) onBook(cat) }
+  const today = month ? turn(dayAngle(month.today - 0.5, month.days)) : front
+  const empty = !!month && !month.readAt
+
+  return (
+    <ZStack frame={{ width: WHEEL, height: WHEEL }}>
+      <ZStack frame={SCALE_BOX} {...fade(0)} onAppear={() => onAppear(0)}>
+        <PathShape path={pathOf(scale.dots)} stroke={stroke(ink(0.4), 0.9)} frame={SCALE_BOX} />
+        <PathShape path={pathOf(scale.strong)} stroke={stroke(ink(0.75), 1)} frame={SCALE_BOX} />
+        <PathShape path={pathOf(scale.faint)} stroke={stroke(ink(0.32), 0.8)} frame={SCALE_BOX} />
+        {[1, month?.days ?? 31].map((d, i) => {
+          const a = turn(i ? M_END + 4 : -M_END - 4)
+          return placed(`day-${i}`, polar(a, 178), 20, 14, side === "left" ? a : a - 180, <Text font={8.5} foregroundStyle={ink(0.7)}>{String(d)}</Text>)
+        })}
+      </ZStack>
+      {count > 1 ? (
+        <ZStack frame={SCALE_BOX} {...fade(0)} onAppear={() => onAppear(1)}>
+          <PathShape path={pathOf(scale.empty)} fill={ink(0.18)} frame={SCALE_BOX} />
+          {scale.full.length ? <PathShape path={pathOf(scale.full)} fill={C.bright} frame={SCALE_BOX} /> : null}
+          {scale.gone.map((g, i) => (
+            <ZStack
+              key={`gone-${i}`}
+              frame={SCALE_BOX}
+              opacity={started ? 0 : 1}
+              animation={started ? spring(0.12, 0, started, reach(g.at * 0.995, SPEND)) : spring(0.01, 0, started)}
+            >
+              <PathShape path={pathOf(g.art)} fill={C.bright} frame={SCALE_BOX} />
+            </ZStack>
+          ))}
+        </ZStack>
+      ) : null}
+      {arts.map((art, i) => (
+        <MoneyBlock
+          key={`cat-${i}`}
+          art={art}
+          name={CATS[i]}
+          sum={sums[i]}
+          side={side}
+          turn={turn}
+          out={started}
+          on={most > 0 && sums[i] === most && sums.indexOf(most) === i}
+          delay={0.1 + i * 0.09}
+          onTap={() => tap(CATS[i])}
+        />
+      ))}
+      {count > 2 ? (
+        <ZStack
+          frame={SCALE_BOX}
+          opacity={started ? 1 : 0}
+          rotationEffect={hand - front}
+          onAppear={() => onAppear(2)}
+          animation={started ? spring(SPEND, 0, hand) : spring(0.15, 0, hand)}
+        >
+          <Rectangle fill={C.bright} frame={{ width: 38, height: 1.4 }} offset={{ x: tip * 169, y: 0 }} />
+          {placed("money-mark", { x: tip * 162, y: 0 }, 7, 7, 45, <Rectangle fill={C.bright} frame={{ width: 7, height: 7 }} />)}
+        </ZStack>
+      ) : null}
+      {/* 今日。針がこれより手前なら、使いすぎていない */}
+      {month ? placed("money-today", polar(today, 180), 12, 12, today, (
+        <ZStack frame={{ width: 12, height: 12 }} opacity={done ? 1 : 0} animation={spring(0.3, 0, done)}>
+          <PathShape path={pathOf(TODAY_MARK)} fill={C.back} frame={{ width: 12, height: 12 }} />
+          <PathShape path={pathOf(TODAY_MARK)} stroke={stroke(C.bright, 1.2)} frame={{ width: 12, height: 12 }} />
+        </ZStack>
+      )) : null}
+      {error || empty || !month ? (
+        <PlanHead
+          side={side}
+          on={started}
+          label={error ? "ERROR" : "MONEY"}
+          big=""
+          unit={error ? "記録を読めません" : "PayPay の履歴を読み込む"}
+          title={error ? error : "ここをタップ"}
+          note=""
+          extra=""
+          onTap={() => tap("")}
+        />
+      ) : <MoneyHead side={side} on={started} month={month} now={now} onTap={() => tap("")} />}
+      {month?.last ? <LastPay side={side} on={done} pay={month.last} now={now} /> : null}
+    </ZStack>
+  )
+}
+const TODAY_MARK: Cmd[] = [{ t: "M", x: 1.5, y: 6 }, { t: "L", x: 10, y: 1.6 }, { t: "L", x: 10, y: 10.4 }, { t: "Z" }]
+
+const HOW_TO = "PayPay アプリの「取引履歴」の右上のボタンから期間を選んで申請し、準備ができたと通知が来たら、24 時間以内にファイルを保存します。そのファイルをここで選びます。同じ支払いは二重に入らないので、期間が重なっても大丈夫です。"
+const LIST_MAX = 100
+
+// 支払いの一覧。読み込みと予算、分類の直しもここでする
+function MoneyBook({ first, onDone }: { first: string; onDone: () => void }) {
+  const [book, setBook] = useState(null as Awaited<ReturnType<typeof loadBook>> | null)
+  const [error, setError] = useState("")
+  const [budget, setBudget] = useState(loadBudget())
+  const [cat, setCat] = useState(first) // "" はすべて
+  const [back, setBack] = useState(0) // 何か月前か
+  const [busy, setBusy] = useState(false)
+  const now = Date.now()
+  const refresh = () => loadBook().then(setBook).catch((e: any) => setError(String(e?.message ?? e)))
+  useEffect(() => { refresh() }, [])
+
+  const load = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const r = await importPays()
+      if (r) {
+        await refresh()
+        await G.Dialog.alert({ title: `${r.added} 件を足しました`, message: r.same ? `すでに入っていた ${r.same} 件は飛ばしました` : "" })
+      }
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "読み込めませんでした", message: String(e?.message ?? e) })
+    }
+    setBusy(false)
+  }
+  const askBudget = async () => {
+    const text = await G.Dialog.prompt({ title: "1 か月の予算（円）", defaultValue: String(budget) })
+    if (!text?.trim()) return
+    const value = Number(text.normalize("NFKC").replace(/[^0-9]/g, ""))
+    if (!(value > 0)) return
+    saveBudget(value)
+    setBudget(value)
+  }
+  const choose = async (shop: string) => {
+    const list = [...CATS, SKIP]
+    const i = await G.Dialog.actionSheet({
+      title: `「${shop}」の分類`,
+      message: "この店の支払いは、前の分もこれからの分も、選んだ分類になります",
+      actions: list.map((label) => ({ label })),
+    })
+    if (typeof i !== "number" || !list[i]) return
+    try {
+      await setRule(shop, list[i])
+      await refresh()
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "保存できませんでした", message: String(e?.message ?? e) })
+    }
+  }
+  const clear = async () => {
+    const i = await G.Dialog.actionSheet({
+      title: "支払いの記録をすべて消しますか？",
+      message: "店ごとに選んだ分類も消えます。PayPay の中の履歴は消えません",
+      actions: [{ label: "すべて消す", destructive: true }],
+    })
+    if (i !== 0) return
+    try {
+      await clearBook()
+      setError("")
+      setBack(0)
+      await refresh()
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "消せませんでした", message: String(e?.message ?? e) })
+    }
+  }
+
+  const month = book ? monthOf(book, now, budget, back) : null
+  const unknown = book && month ? [...new Set(month.pays.filter((p) => isUnknown(book, p.shop)).map((p) => p.shop))] : []
+  const pays = book && month ? month.pays.filter((p) => !cat || catOf(book, p.shop) === cat) : []
+  const skipped = book && month ? month.pays.some((p) => catOf(book, p.shop) === SKIP) : false
+  const d = month ? new Date(month.start) : new Date(now)
+  const older = !!book?.pays.length && book.pays[book.pays.length - 1].at < +d
+  return (
+    <NavigationStack>
+      <List navigationTitle="家計簿">
+        <Section footer={<Text>{HOW_TO}</Text>}>
+          <Button title="完了" action={onDone} />
+          <Button title={busy ? "読み込んでいます…" : "PayPay の履歴を読み込む"} action={load} />
+          <Button title={`1 か月の予算：${yen(budget)}（タップで変更）`} action={askBudget} />
+          {error ? <Text foregroundStyle="red">{error}</Text> : null}
+        </Section>
+        {unknown.length ? (
+          <Section header={<Text>{`分からなかった店（${unknown.length}）`}</Text>} footer={<Text>タップして分類を選ぶと、次からは自動で分かれます。今は「その他」に入っています。</Text>}>
+            {unknown.slice(0, 20).map((shop) => <Button key={`shop-${shop}`} title={shop} action={() => choose(shop)} />)}
+          </Section>
+        ) : null}
+        {month && book?.pays.length ? (
+          <Section header={<Text>{`${d.getFullYear()} 年 ${d.getMonth() + 1} 月`}</Text>}>
+            <Button title={`${cat ? "" : "● "}すべて　${yen(month.spent)}`} action={() => setCat("")} />
+            {CATS.map((c, i) => <Button key={`sum-${c}`} title={`${cat === c ? "● " : ""}${c}　${yen(month.sums[i])}`} action={() => setCat(c)} />)}
+            {skipped ? <Button title={`${cat === SKIP ? "● " : ""}${SKIP}`} action={() => setCat(SKIP)} /> : null}
+            {older ? <Button title="前の月を見る" action={() => setBack(back + 1)} /> : null}
+            {back ? <Button title="次の月を見る" action={() => setBack(back - 1)} /> : null}
+          </Section>
+        ) : null}
+        {month && book?.pays.length ? (
+          <Section header={<Text>{`${cat || "すべて"}の支払い（${pays.length} 件・タップで分類を変更）`}</Text>}>
+            {pays.length ? null : <Text foregroundStyle="gray">この月の支払いはありません</Text>}
+            {pays.slice(0, LIST_MAX).map((p) => (
+              <Button key={p.id} buttonStyle="plain" action={() => choose(p.shop)}>
+                <HStack spacing={10} contentShape="rect">
+                  <Text font="footnote" foregroundStyle="gray">{`${new Date(p.at).getMonth() + 1}/${new Date(p.at).getDate()}`}</Text>
+                  <Text lineLimit={1}>{p.shop}</Text>
+                  <Spacer />
+                  <Text>{yen(p.yen)}</Text>
+                </HStack>
+              </Button>
+            ))}
+            {pays.length > LIST_MAX ? <Text font="footnote">{`新しい ${LIST_MAX} 件だけ出しています`}</Text> : null}
+          </Section>
+        ) : null}
+        {book?.readAt || error ? (
+          <Section footer={<Text>記録は、この iPhone の中だけにあります。設定のバックアップには入りません。</Text>}>
+            <Button title="記録をすべて消す" role="destructive" action={clear} />
+          </Section>
+        ) : null}
+      </List>
+    </NavigationStack>
   )
 }
 
@@ -1636,8 +1986,11 @@ type Launch = { index: number; name: string; angle: number; stage: number }
 // アプリが多い分類は、PAGE 個ずつに分けて出す
 function pagesOf(group?: Group): number {
   if (group?.kind === "weather") return loadPlanOn() ? 3 : 2 // 予定・時間ごと・曜日ごと
-  return Math.max(1, Math.ceil((group?.apps.length ?? 0) / PAGE))
+  const pages = Math.ceil((group?.apps.length ?? 0) / PAGE)
+  return Math.max(1, pages + (group?.money ? 1 : 0))
 }
+// 家計簿は何ページ目か。なければ -1
+const moneyPage = (group?: Group) => (group?.money === "first" ? 0 : group?.money === "last" ? pagesOf(group) - 1 : -1)
 
 // 分類の名前。幅 width に収まる大きさで、選んだフォントで表示する
 function NameText({ name, hubFont, width, color }: { name: string; hubFont: HubFont; width: number; color: string }) {
@@ -1662,8 +2015,10 @@ function Wheel(props: {
   quiet: boolean // コマンドを打っている
   pad: any // コマンドの画面
   onTouch: () => boolean // 天気のパネルをタップした。なぞった直後なら false
+  onBook: (cat: string) => void // 家計簿の一覧を開く
+  visit: number // 一覧を閉じた回数。変わったら読み直す
 }) {
-  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, launch, quiet, pad, onSlot, onEdit, onOpen, onTouch } = props
+  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, launch, quiet, pad, onSlot, onEdit, onOpen, onTouch, onBook, visit } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
@@ -1674,7 +2029,9 @@ function Wheel(props: {
   const picked = ((slot % slots) + slots) % slots
   const pages = pagesOf(groups[shown])
   const at = page % pages
-  const apps = (groups[shown]?.apps ?? []).slice(at * PAGE, (at + 1) * PAGE)
+  const money = moneyPage(groups[shown]) === at
+  const leaf = groups[shown]?.money === "first" ? at - 1 : at // アプリの何ページ目か
+  const apps = money ? [] : (groups[shown]?.apps ?? []).slice(leaf * PAGE, (leaf + 1) * PAGE)
   const spot = polar(front, RING)
   // どちら側でも上から順に並べる
   const angleOf = (i: number) => (apps[i] ? front + dir * ((apps.length - 1) / 2 - i) * FAN_STEP : front)
@@ -1707,6 +2064,14 @@ function Wheel(props: {
       : null,
     [side, plan, planEarly, planOpen],
   )
+  const moneyEarly = moneyPage(groups[picked % n]) === 0 || (settled && groups.some((g) => g.money))
+  const moneyOpen = fan && money
+  const moneyFan = useMemo(
+    () => money || moneyEarly
+      ? <MoneyFan side={side} front={front} dir={dir} open={moneyOpen} active={money} visit={visit} onTouch={onTouch} onBook={onBook} />
+      : null,
+    [side, money, moneyEarly, moneyOpen, visit],
+  )
 
   return (
     <ZStack
@@ -1723,6 +2088,7 @@ function Wheel(props: {
       </ZStack>
       {weatherFan}
       {planFan}
+      {moneyFan}
       {launchShow}
       {/* 席はいつも PAGE 個。あとから増やすと、増えた分だけ動かずに急に出てしまう */}
       {Array.from({ length: PAGE }, (_, i) => (
@@ -2275,6 +2641,20 @@ function Editor(props: {
           </Section>
         ) : null}
         {weather ? null : (
+          <Section
+            header={<Text>家計簿</Text>}
+            footer={<Text>PayPay の履歴から、今月の残りと使った先を扇形に出します。正面の記号をもう一度タップすると、アプリと切り替わります。</Text>}
+          >
+            <Button
+              title={`この分類に家計簿を出す：${{ first: "最初に出す", last: "アプリのあとに出す", none: "出さない" }[groups[at].money ?? "none"]}（タップで変更）`}
+              action={() => {
+                const next = ({ none: "first", first: "last", last: undefined } as const)[groups[at].money ?? "none"]
+                onGroups(groups.map((g, i) => ({ ...g, money: i === at ? next : next ? undefined : g.money }))) // 置けるのは 1 か所
+              }}
+            />
+          </Section>
+        )}
+        {weather ? null : (
           <Section header={<Text>{`「${groups[at].name}」の中身（${PAGE} 個ごとに 1 ページ・タップで並べ替えや変更）`}</Text>}>
             {apps.flatMap((a, i) => [
               ...(i > 0 && i % PAGE === 0 ? [<Text key={`page-${i}`} font="footnote">{`ここから ${i / PAGE + 1} ページ目`}</Text>] : []),
@@ -2351,6 +2731,8 @@ function Main({ group }: { group?: string }) {
   const [fan, setFan] = useState(false)
   const [settled, setSettled] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [visit, setVisit] = useState(0)
+  const [booking, setBooking] = useState(null as string | null) // 家計簿の一覧。中身は、はじめに見せる分類
   const [rest, setRest] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [snap, setSnap] = useState(false) // なぞって離したあとは、タップのときよりきびきび動かす
@@ -2371,18 +2753,18 @@ function Main({ group }: { group?: string }) {
 
   // 出てくる動きや回転が止まって、しばらく触られていないときに、天気の部品を用意し始める
   useEffect(() => {
-    if (settled || !open || dragging || editing) return
+    if (settled || !open || dragging || editing || booking !== null) return
     const t = setTimeout(() => setSettled(true), 1200)
     return () => clearTimeout(t)
   }, [settled, open, slot, page, dragging, editing])
 
   useEffect(() => {
-    if (!open || editing || dragging) return
+    if (!open || editing || booking !== null || dragging) return
     // 前のアプリが引っ込んでから中身を入れ替え、広げる
     const a = setTimeout(() => { setShown(current); setShownPage(page) }, 180)
     const b = setTimeout(() => setFan(true), 230)
     return () => { clearTimeout(a); clearTimeout(b) }
-  }, [open, slot, page, editing, dragging])
+  }, [open, slot, page, editing, booking, dragging])
 
   useEffect(() => {
     let stale = false
@@ -2399,8 +2781,8 @@ function Main({ group }: { group?: string }) {
   // 裏で待たせておく（試作）。呼ばれるのはあとなので、いつも最新の中身を使う
   const [calls, setCalls] = useState(0)
   const stay = useRef(null as Stay | null)
-  const now = useRef({ groups, editing })
-  now.current = { groups, editing }
+  const now = useRef({ groups, editing: editing || booking !== null })
+  now.current = { groups, editing: editing || booking !== null }
   const endLaunch = () => {
     launching.current = false
     setLaunch((l: Launch) => ({ ...l, stage: 0 }))
@@ -2424,6 +2806,7 @@ function Main({ group }: { group?: string }) {
         const at = groupIndex(now.current.groups, wanted)
         fold()
         setEditing(false)
+        setBooking(null)
         setSlot(at)
         setShown(at)
         setCalls(Date.now())
@@ -2745,6 +3128,8 @@ function Main({ group }: { group?: string }) {
     )
   }
 
+  if (booking !== null) return <MoneyBook key={`book-${visit}`} first={booking} onDone={() => { setVisit(visit + 1); setBooking(null) }} />
+
   return (
     <ZStack {...press}>
     <ZStack {...swipe}>
@@ -2773,6 +3158,11 @@ function Main({ group }: { group?: string }) {
             if (justDragged()) return false
             tick()
             return true
+          }}
+          visit={visit}
+          onBook={(cat) => {
+            setFan(false)
+            setBooking(cat)
           }}
           onEdit={() => {
             if (justDragged()) return

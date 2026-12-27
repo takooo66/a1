@@ -22,6 +22,7 @@ export type Group = {
   symbol: string // SF Symbols
   apps: App[]
   kind?: "weather" // 「今日」。アプリの代わりに予定と天気を出す
+  money?: "first" | "last" // 家計簿も出す。アプリのページより前か後か
 }
 
 export type Side = "right" | "left"
@@ -165,9 +166,22 @@ function nameToday(groups: Group[]): Group[] {
   return next
 }
 
+// 「お金」の分類に、家計簿を 1 回だけ付ける。設定で消したら戻さない
+const MONEY_KEY = "side_launcher_money_added"
+function addMoney(groups: Group[]): Group[] {
+  if (G.Storage.get(MONEY_KEY)) return groups
+  G.Storage.set(MONEY_KEY, true)
+  const apps = appGroups(groups)
+  const to = apps.find((g) => g.name === "お金") ?? apps.find((g) => g.symbol === "yensign.circle.fill")
+  if (!to || groups.some((g) => g.money)) return groups
+  const next = groups.map((g): Group => (g === to ? { ...g, money: "first" } : g))
+  saveGroups(next)
+  return next
+}
+
 // 天気の分類は 1 回だけ足す。消したら戻さない
 export function loadGroups(): Group[] {
-  const groups = nameToday(loadAppGroups())
+  const groups = addMoney(nameToday(loadAppGroups()))
   if (G.Storage.get(WEATHER_KEY)) return groups
   G.Storage.set(WEATHER_KEY, true)
   if (groups.some((g) => g.kind === "weather")) return groups
