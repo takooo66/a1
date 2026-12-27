@@ -1035,6 +1035,57 @@ function PlanHead({ side, on, label, big, unit, title, note, extra, onTap, size 
   )
 }
 
+// 今日やること（Google のタスク）。残り時間の反対側の上に並べる。タップすると全部出す
+const TASK_ROWS = 4
+function TaskList({ side, on, tasks, onTap }: { side: Side; on: boolean; tasks: string[]; onTap: () => void }) {
+  const screen = Device?.screen
+  const wide = screen?.width > 0 ? screen.width : 390, tall = screen?.height > 0 ? screen.height : 846
+  if (tall < 740) return <ZStack frame={{ width: 1, height: 1 }} />
+  const way = side === "right" ? -1 : 1
+  const width = Math.min(150, wide - 240)
+  const shown = tasks.slice(0, tasks.length > TASK_ROWS ? TASK_ROWS - 1 : TASK_ROWS)
+  const row = (key: string, i: number, body: any) => (
+    <HStack
+      key={key}
+      spacing={6}
+      frame={{ width, height: 16 }}
+      offset={{ x: on ? 0 : way * -12, y: 0 }}
+      opacity={on ? 1 : 0}
+      animation={on ? spring(0.4, 0.1, on, i * 0.06) : spring(0.15, 0, on)}
+    >
+      {way < 0 ? <Spacer minLength={0} /> : null}
+      {body}
+      {way > 0 ? <Spacer minLength={0} /> : null}
+    </HStack>
+  )
+  return (
+    <ZStack
+      frame={{ width, height: 110 }}
+      offset={{ x: way * (20 - EDGE + width / 2), y: -Math.min(322, tall / 2 - 101) }}
+      contentShape="rect"
+      onTapGesture={onTap}
+    >
+      <VStack spacing={3} frame={{ width, height: 110 }}>
+        {row("label", 0, <Text font={10} foregroundStyle={ink(0.7)}>{`T O D O　${tasks.length}`}</Text>)}
+        {shown.map((t, i) => {
+          const old = t.match(/^(.*)（(\d+\/\d+)から）$/) // 前の日から残っているもの
+          const parts = [
+            <ZStack key="box" frame={{ width: 9, height: 9 }}>
+              <PathShape path={pathOf(BOX)} stroke={stroke(ink(0.8), 1)} frame={{ width: 9, height: 9 }} />
+            </ZStack>,
+            <Text key="name" font={12.5} lineLimit={1} foregroundStyle={C.bright}>{fit(old ? old[1] : t, 12.5, width - (old ? 52 : 16))}</Text>,
+            old ? <Text key="old" font={9.5} lineLimit={1} foregroundStyle={ink(0.7)}>{`${old[2]}〜`}</Text> : null,
+          ]
+          return row(`task-${i}`, i + 1, way > 0 ? parts : parts.reverse())
+        })}
+        {tasks.length > shown.length ? row("more", shown.length + 1, <Text font={10} foregroundStyle={ink(0.65)}>{`ほか ${tasks.length - shown.length} 件`}</Text>) : null}
+        <Spacer minLength={0} />
+      </VStack>
+    </ZStack>
+  )
+}
+const BOX: Cmd[] = [{ t: "M", x: 1, y: 1 }, { t: "L", x: 8, y: 1 }, { t: "L", x: 8, y: 8 }, { t: "L", x: 1, y: 8 }, { t: "Z" }]
+
 // 今日 1 日を扇形の時間軸に並べる。針が朝から今まで走り、板が上から順に開いて、最後に次の予定が光る
 const SWEEP = 0.7 // 針が走る時間（秒）
 function PlanFan({ side, front, dir, open, active, onTouch }: {
@@ -1151,6 +1202,14 @@ function PlanFan({ side, front, dir, open, active, onTouch }: {
           {placed("hand-mark", { x: tip * 168, y: 0 }, 7, 7, 45, <Rectangle fill={C.bright} frame={{ width: 7, height: 7 }} />)}
           <ZStack frame={{ width: 5, height: 5 }} offset={{ x: tip * 324, y: 0 }}><Disc size={5} color={C.bright} /></ZStack>
         </ZStack>
+      ) : null}
+      {day.tasks.length ? (
+        <TaskList
+          side={side}
+          on={lit}
+          tasks={day.tasks}
+          onTap={() => { if (lit && onTouch()) G.Dialog.alert({ title: `今日やること（${day.tasks.length}）`, message: day.tasks.join("\n") }) }}
+        />
       ) : null}
       <PlanHead
         side={side}
