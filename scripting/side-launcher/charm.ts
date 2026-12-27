@@ -161,12 +161,12 @@ export function gearArt(step: number): Art {
   return { size: GEAR, line, dot }
 }
 
-// 全部の分類の飾りを、輪に並べて 1 枚にまとめたもの。回している間だけ出す。部品の数が増えないので軽い
+// 大小の飾りを、それぞれの角度に置いて 1 枚にまとめたもの。部品の数が増えないので軽い
 export const CHARM_BOX = 980
-export type CharmRing = { art: Art; pale: Cmd[]; tip: Cmd[] }
+export type CharmPair = { art: Art; pale: Cmd[]; tip: Cmd[] }
 // at = その飾りの角度（右向きが 0 度）
-export function charmRing(list: { charm: Charm; at: number }[]): CharmRing {
-  const out: CharmRing = { art: { size: CHARM_BOX, line: [], dot: [] }, pale: [], tip: [] }
+export function charmPair(list: { charm: Charm; at: number }[]): CharmPair {
+  const out: CharmPair = { art: { size: CHARM_BOX, line: [], dot: [] }, pale: [], tip: [] }
   for (const { charm, at } of list) {
     const c = Math.cos(rad(at)), v = Math.sin(rad(at))
     const spot = (x: number, y: number) => {

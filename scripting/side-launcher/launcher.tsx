@@ -11,7 +11,7 @@ import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeIm
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { askOpen, lastAsk, sendEnding } from "./signal"
 import { SKY } from "./sky"
-import { CHARM_AT, Charm, CharmRing, GEAR, CHARM_BOX, bigCharm, charmRing, gearArt, smallCharm } from "./charm"
+import { CHARM_AT, Charm, CHARM_BOX, CharmPair, GEAR, bigCharm, charmPair, gearArt, smallCharm } from "./charm"
 import { SLASH, Slant, ruleArt, slashArt } from "./slant"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
@@ -449,21 +449,21 @@ function TrailView({ mark, emblem, angle, way, on, wait }: { mark: Mark; emblem:
   )
 }
 
-// 選んでいる分類の、余白の飾り。開いたときだけ、軸が外へ伸びて、主役の形、矢じりの順に出る（slow）
+// 開いたときの分類の、余白の飾り。開いたときだけ、軸が外へ伸びて、主役の形、矢じりの順に出る（slow）
 function CharmView({ art, angle, on, slow, wait }: { art: Charm; angle: number; on: boolean; slow: boolean; wait: number }) {
   const wide = { width: FAN * 2, height: FAN * 2 }
   const f = { width: art.size, height: art.size }
-  const move = (long: number, delay: number) => (on ? spring(slow ? long : 0.01, 0, on, slow ? wait + delay : 0) : spring(0.15, 0, on))
+  const move = (long: number, delay: number) => (!slow ? spring(0.35, 0, on) : on ? spring(long, 0, on, wait + delay) : spring(0.15, 0, on))
   // back = 出る前に、どれだけ内側にいるか
   const layer = (back: number, delay: number, part: any) => (
-    <ZStack frame={f} offset={{ x: on ? 0 : -back, y: 0 }} opacity={on ? 1 : 0} animation={move(0.45, delay)}>{part}</ZStack>
+    <ZStack frame={f} offset={{ x: on || !slow ? 0 : -back, y: 0 }} opacity={on ? 1 : 0} animation={move(0.45, delay)}>{part}</ZStack>
   )
   return (
     <ZStack frame={wide} rotationEffect={angle}>
       <ZStack frame={f} offset={{ x: art.at, y: 0 }}>
         {layer(20, 0, <Lines art={art.head} color={ink(0.85)} width={0.8} />)}
         {layer(34, 0.08, <Lines art={art.stem} color={ink(0.85)} width={0.8} />)}
-        <ZStack frame={f} scaleEffect={on ? 1 : 0.5} opacity={on ? 1 : 0} animation={move(0.5, 0.2)}>
+        <ZStack frame={f} scaleEffect={on || !slow ? 1 : 0.5} opacity={on ? 1 : 0} animation={move(0.5, 0.2)}>
           {art.pale.length ? <PathShape path={pathOf(art.pale)} fill={ink(0.32)} frame={f} /> : null}
           <Lines art={art.body} color={ink(0.85)} width={0.8} />
         </ZStack>
@@ -473,14 +473,14 @@ function CharmView({ art, angle, on, slow, wait }: { art: Charm; angle: number; 
   )
 }
 
-// 全部の分類の飾り。回している間だけ出す
-function CharmRingView({ ring, on }: { ring: CharmRing; on: boolean }) {
+// ほかの分類の飾り。大小 1 組を 1 枚にまとめてあり、選ばれたときに、回りながら浮かび上がる
+function CharmPairView({ pair, on }: { pair: CharmPair; on: boolean }) {
   const f = { width: CHARM_BOX, height: CHARM_BOX }
   return (
-    <ZStack frame={f} opacity={on ? 1 : 0} animation={spring(on ? 0.2 : 0.35, 0, on)}>
-      <PathShape path={pathOf(ring.pale)} fill={ink(0.32)} frame={f} />
-      <Lines art={ring.art} color={ink(0.85)} width={0.8} />
-      <PathShape path={pathOf(ring.tip)} fill={C.bright} frame={f} />
+    <ZStack frame={f} opacity={on ? 1 : 0} animation={spring(0.35, 0, on)}>
+      {pair.pale.length ? <PathShape path={pathOf(pair.pale)} fill={ink(0.32)} frame={f} /> : null}
+      <Lines art={pair.art} color={ink(0.85)} width={0.8} />
+      <PathShape path={pathOf(pair.tip)} fill={C.bright} frame={f} />
     </ZStack>
   )
 }
@@ -2426,43 +2426,52 @@ function Wheel(props: {
       [mark.step, mark.top, kind, lean, angle, dir, on, wait, themeName],
     )
   })
-  // 余白の飾り。分類ごとに 1 組ずつあり、ダイヤルと一緒に回る。開くたびに形を変え、開いている間は変えない
-  const charms = useMemo(() => {
-    const list = Array.from({ length: slots }, (_, k) => ({ big: bigCharm(-dir, Math.random()), small: smallCharm(-dir, Math.random()), at: k * step }))
-    const ring = charmRing(list.flatMap((c) => [{ charm: c.big, at: c.at + dir * CHARM_AT }, { charm: c.small, at: c.at - dir * CHARM_AT }]))
-    return { list, ring, gear: gearArt(step) }
-  }, [dir, slots, calls])
-  // 扇が出ているときの分類。回している間は、前の分類のまま
-  const home = useRef({ shown: false, slot, turn, opening: true })
-  if (!open) home.current = { shown: false, slot, turn, opening: true }
-  else if (fan) Object.assign(home.current, { shown: true, slot, turn })
+  // 余白の飾り。分類ごとに 1 組ずつあり、選んだ分類のものだけ見せる。開くたびに形を変え、開いている間は変えない
+  const charms = useMemo(() => ({
+    list: Array.from({ length: slots }, (_, k) => {
+      const big = bigCharm(-dir, Math.random()), small = smallCharm(-dir, Math.random())
+      const from = k * step + dir * CHARM_AT, to = k * step - dir * CHARM_AT
+      return { big, small, from, to, pair: charmPair([{ charm: big, at: from }, { charm: small, at: to }]) }
+    }),
+    gear: gearArt(step),
+  }), [dir, slots, calls])
+  // first = 開いたときの分類。その飾りだけ、開くときに順に伸びて出る
+  const charmed = useRef({ shown: false, slow: true, first: picked })
+  if (!open) charmed.current = { shown: false, slow: true, first: picked }
+  else {
+    if (fan) charmed.current.shown = true
+    if (picked !== charmed.current.first) charmed.current.slow = false
+  }
   const roomy = !((Device?.screen?.height ?? 846) < 740)
-  const free = home.current.shown && !quiet && !launching && roomy
-  const charmOn = free && apps.length > 0 // 右上に文字が出る分類では消す
-  const charmMoving = free && !fan && (dragging || turn !== home.current.turn)
-  const homeAt = ((home.current.slot % slots) + slots) % slots
-  // 開いたあとの 1 回だけ、順に伸びて出る。回してきたときは、もう輪として出ているので、すぐ入れ替える
-  const slow = home.current.opening
-  useEffect(() => { if (charmMoving) home.current.opening = false }, [charmMoving])
-  const charmParts = useMemo(() => (
-    <ZStack frame={{ width: WHEEL, height: WHEEL }}>
-      <ZStack
-        frame={{ width: GEAR, height: GEAR }}
-        rotationEffect={dir * CHARM_AT}
-        opacity={charmOn || charmMoving ? 1 : 0}
-        animation={charmOn || charmMoving ? spring(0.5, 0, charmOn || charmMoving, slow ? 0.45 : 0) : spring(0.15, 0, charmOn || charmMoving)}
-      >
-        <Lines art={charms.gear} color={ink(0.45)} width={0.7} />
-      </ZStack>
-      <CharmRingView ring={charms.ring} on={charmMoving} />
-      <CharmView art={charms.list[homeAt].big} angle={homeAt * step + dir * CHARM_AT} on={charmOn} slow={slow} wait={0.3} />
-      <CharmView art={charms.list[homeAt].small} angle={homeAt * step - dir * CHARM_AT} on={charmOn} slow={slow} wait={0.4} />
+  const free = charmed.current.shown && !quiet && !launching && roomy
+  // 右上に文字が出る分類では消す
+  const own = groups[picked % n]
+  const charmOn = free && !(fan && !apps.length) && !own.kind && moneyPage(own) !== (own === groups[shown] ? at : 0)
+  const { slow, first } = charmed.current
+  const lit = charmOn ? picked : -1
+  // 分類の数は設定で変わるので、useMemo は分類ごとに分けず 1 つにまとめる
+  const charmViews = useMemo(() => charms.list.map(({ big, small, from, to, pair }, k) => (k === first ? (
+    <ZStack key={`charm-${k}`} frame={{ width: WHEEL, height: WHEEL }}>
+      <CharmView art={big} angle={from} on={k === lit} slow={slow} wait={0.3} />
+      <CharmView art={small} angle={to} on={k === lit} slow={slow} wait={0.4} />
     </ZStack>
-  ), [charms, homeAt, dir, step, charmOn, charmMoving, slow, themeName])
-  // ダイヤルが動くたびに変わるのは、この回転だけ
-  const charm = useMemo(() => (
-    <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front + turn} animation={rolling}>{charmParts}</ZStack>
-  ), [charmParts, front, turn, dragging, snap])
+  ) : <CharmPairView key={`charm-${k}`} pair={pair} on={k === lit} />)), [charms, lit, first, slow, themeName])
+  // ダイヤル → 輪 → 矢 の順に、外側ほど遅れて付いてきて、最後にふらっと揺れて止まる
+  const gearView = useMemo(() => (
+    <ZStack
+      frame={{ width: GEAR, height: GEAR }}
+      opacity={free ? 1 : 0}
+      animation={free && slow ? spring(0.5, 0, free, 0.45) : spring(0.2, 0, free)}
+    >
+      <Lines art={charms.gear} color={ink(0.45)} width={0.7} />
+    </ZStack>
+  ), [charms, free, free && slow, themeName])
+  const charm = (
+    <ZStack frame={{ width: WHEEL, height: WHEEL }}>
+      <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front + turn + dir * CHARM_AT} animation={spring(0.85, 0.2, turn)}>{gearView}</ZStack>
+      <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front + turn} animation={spring(1.1, 0.38, turn)}>{charmViews}</ZStack>
+    </ZStack>
+  )
   // 席はいつも PAGE 個。あとから増やすと、増えた分だけ動かずに急に出てしまう
   const seats = Array.from({ length: PAGE }, (_, i) => {
     const out = fan && (!launching || launch.index === i)
