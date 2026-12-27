@@ -1090,10 +1090,10 @@ function HeadSlash({ side, on, dim, low }: { side: Side; on: boolean; dim: boole
   return (
     <ZStack
       frame={f}
-      offset={{ x: way * (wide - EDGE - (low ? 150 : 162)), y: (low ? 94 : 0) - Math.min(322, tall / 2 - 101) }}
+      offset={{ x: way * (wide - EDGE - (low ? 143 : 162)), y: (low ? 104 : 0) - Math.min(322, tall / 2 - 101) }}
       animation={spring(0.5, 0.1, low)}
     >
-      <ZStack frame={f} opacity={dim && !low ? 0.5 : 1} animation={spring(0.3, 0, dim && !low)}>
+      <ZStack frame={f} scaleEffect={low ? 0.9 : 1} opacity={dim && !low ? 0.5 : 1} animation={spring(0.4, 0, `${low}${dim}`)}>
         <SlantView art={art} on={on} dx={-34 * way} dy={36} bar={1.8} />
       </ZStack>
     </ZStack>
@@ -1112,6 +1112,8 @@ function PlanHead({ side, on, label, big, unit, title, note, extra, onTap, size 
   const way = side === "right" ? -1 : 1
   const width = Math.min(184, wide - 170)
   const ruler = useMemo(() => (rule ? ruleArt(width, way) : null), [rule, width, way])
+  // 大きい数字がないときの文。幅に収まる範囲で大きくする
+  const words = Math.min(19, (width - 4) / [...unit].reduce((sum, c) => sum + (c.charCodeAt(0) < 256 ? 0.6 : 1), 0.01))
   const row = (inside: any, delay: number, slide = 14) => (
     <HStack
       spacing={5}
@@ -1128,25 +1130,25 @@ function PlanHead({ side, on, label, big, unit, title, note, extra, onTap, size 
   )
   return (
     <ZStack
-      frame={{ width, height: 110 }}
-      offset={{ x: way * (wide - EDGE - 24 - width / 2), y: -Math.min(322, tall / 2 - 101) }}
+      frame={{ width, height: 118 }}
+      offset={{ x: way * (wide - EDGE - 24 - width / 2), y: 4 - Math.min(322, tall / 2 - 101) }}
       {...(onTap ? { onTapGesture: onTap } : {})}
     >
-      <VStack spacing={3} frame={{ width, height: 110 }}>
+      <VStack spacing={3} frame={{ width, height: 118 }}>
         {row([
-          extra ? <Text key="extra" font={10} lineLimit={1} foregroundStyle={ink(0.65)}>{fit(extra, 10, width - 58)}</Text> : null,
+          extra ? <Text key="extra" font={11} lineLimit={1} foregroundStyle={ink(0.72)}>{fit(extra, 11, width - 64)}</Text> : null,
           extra ? <Spacer key="gap" minLength={0} /> : null,
-          <Text key="label" font={10} foregroundStyle={ink(0.7)}>{[...label].join(" ")}</Text>,
+          <Text key="label" font={11} foregroundStyle={ink(0.78)}>{[...label].join(" ")}</Text>,
         ], 0)}
         {big ? row([
           <Text key="big" font={size} fontWeight="thin" lineLimit={1} foregroundStyle={C.bright}>{big}</Text>,
           unit ? <Text key="unit" font={13} lineLimit={1} foregroundStyle={C.bright}>{unit}</Text> : null,
-        ], 0.06) : row(<Text font={14} lineLimit={1} foregroundStyle={C.bright}>{unit}</Text>, 0.06)}
+        ], 0.06) : row(<Text font={words} lineLimit={1} foregroundStyle={C.bright}>{unit}</Text>, 0.06)}
         {ruler ? (
           <ZStack frame={{ width, height: 0.8 }}><SlantView art={ruler} on={on} dx={-30 * way} dy={0} bar={1} /></ZStack>
         ) : <Rectangle fill={ink(0.5)} frame={{ width, height: 0.8 }} opacity={on ? 1 : 0} animation={spring(0.45, 0, on, on ? 0.05 : 0)} />}
-        {title ? row(<Text font={12.5} lineLimit={1} foregroundStyle={ink(0.95)}>{fit(title, 12.5, width)}</Text>, 0.12) : null}
-        {note ? row(<Text font={10} lineLimit={1} foregroundStyle={ink(0.65)}>{fit(note, 10, width)}</Text>, 0.16) : null}
+        {title ? row(<Text font={14} lineLimit={1} foregroundStyle={ink(0.95)}>{fit(title, 14, width)}</Text>, 0.12) : null}
+        {note ? row(<Text font={12} lineLimit={1} foregroundStyle={ink(0.75)}>{fit(note, 12, width)}</Text>, 0.16) : null}
         <Spacer minLength={0} />
       </VStack>
     </ZStack>
@@ -1183,7 +1185,7 @@ function TaskList({ side, on, tasks, onTap }: { side: Side; on: boolean; tasks: 
       offset={{ x: way * (20 - EDGE + width / 2), y: low ? 79 - tall / 2 : -Math.min(322, tall / 2 - 101) }}
     >
       <VStack spacing={3} frame={{ width, height: 110 }}>
-        {row("label", 0, <Text font={10} foregroundStyle={ink(0.7)}>{`T O D O　${tasks.length}`}</Text>)}
+        {row("label", 0, <Text font={11} foregroundStyle={ink(0.78)}>{`T O D O　${tasks.length}`}</Text>)}
         {shown.map((t, i) => {
           const old = t.match(/^(.*)（(\d+\/\d+)から）$/) // 前の日から残っているもの
           const parts = [

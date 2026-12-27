@@ -195,7 +195,7 @@ export function headOf(day: DayPlan, picked: number, now: number): Head {
   }
   return {
     label: "TODAY", big: "", note: "", extra,
-    unit: day.blocks.length ? "今日の予定は終わりました" : "今日の予定はありません",
+    unit: day.blocks.length ? "予定は終わりました" : "予定はありません",
     title: day.tomorrow ? `明日 ${clock(day.tomorrow.start)}　${day.tomorrow.title}` : "",
   }
 }
