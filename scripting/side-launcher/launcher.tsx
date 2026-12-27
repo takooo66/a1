@@ -6,7 +6,7 @@
 import * as S from "scripting"
 import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadShow, loadSide, loadTheme, saveFont, playHaptic, presetURL, saveGroups, saveHaptic, saveHomeMode, saveShow, saveSide, saveTheme, searchStore, isStorePage, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { AIM, Art, Cmd, APP_GLYPHS, GLYPHS, aimMarks, appRing, boldArcs, crosses, debris, emblem, geometry, hatch, hubRing, iconRing, orbits, outerRing, pickRing, rimArcs, signal, sparkles, spoke, thorns, waveRing } from "./art"
-import { ARM, Branch, CELL_AT, CHARGE, COMMANDS, Command, DOWN, GATE, HOLD, Joint, LANCE, LINGER, NodeName, OPENS, Piece, Ray, Spot, THROUGH, TRACK, UP, arcGauge, armArt, cellPlate, finished, isStraight, joints, knobArt, lanceArt, sceneArt, spot, trace, trackArt, treeArt, trunkArt, waves } from "./command"
+import { ARM, Branch, CELL_AT, CHARGE, COMMANDS, Command, DOWN, GATE, HOLD, Joint, LANCE, LINGER, NodeName, OPENS, Piece, Ray, Spot, THROUGH, TRACK, UP, arcGauge, armArt, cellPlate, finished, isBack, isStraight, joints, knobArt, lanceArt, sceneArt, spot, trace, trackArt, treeArt, trunkArt, waves } from "./command"
 import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { askOpen, lastAsk, sendEnding } from "./signal"
@@ -19,6 +19,7 @@ import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, day
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
 import { addPlace, clearJournal, journalSize, journalText, loadJournalOn, lookAround, placeNames, removePlace, saveJournalOn } from "./journal"
 import { canRestoreOrder, countUse, keepOrder, renameOrder, restoreOrder, sortByUse, usesOf, usesOfAll } from "./usage"
+import { SEATS, fixedApps, loadUsual, saveUsual, usualGroup, usualKey } from "./usual"
 import { Emblem, Mark, NO_MARK, TRAIL, TRAIL_AT, crownArt, emblemsOf, marksOf, trailArt } from "./trail"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast, tempNow } from "./weather"
 
@@ -1946,15 +1947,16 @@ function CommandPad({ side, list, pad }: {
 
   // つまみは道から外れない。奥まで引くと曲がり、そこからは輪に沿って動く
   const bent = hits.includes("bend")
-  const end = done ? (hits.includes("top") ? -1 : hits.includes("far") ? 2 : 1) : 0 // 2 は、奥へ突き抜けた
+  const end = done ? (hits.includes("top") ? -1 : hits.includes("far") ? 2 : hits.length > 2 && hits[2] === "hub" ? 3 : 1) : 0 // 2 は奥へ突き抜けた、3 は真ん中へ戻した
   const straight = canPay && bent && !end && !!tip && isStraight(tip, way)
   const past = end === 2 ? 1 : straight ? Math.min(1, ((tip!.x * way) - TRACK - 10) / (THROUGH - TRACK - 10)) : 0 // どこまで突き抜けたか
-  const across = bent ? TRACK : Math.max(0, Math.min(TRACK, ((tip?.x ?? 0) * way - SLACK) * (TRACK / (TRACK - SLACK))))
+  const back = !end && bent && !!tip && isBack(tip, way) // 真ん中へ戻す途中
+  const across = end === 3 ? 0 : bent && !back ? TRACK : Math.max(0, Math.min(TRACK, ((tip?.x ?? 0) * way - SLACK) * (TRACK / (TRACK - SLACK))))
   const finger = tip ? (Math.atan2(tip.y, Math.max(1, tip.x * way)) * 180) / Math.PI : 0
-  const turned = past ? 0 : end ? (end < 0 ? UP : DOWN) : bent ? Math.max(canPlan ? UP : 0, Math.min(DOWN, finger)) : 0
+  const turned = past || back || end === 3 ? 0 : end ? (end < 0 ? UP : DOWN) : bent ? Math.max(canPlan ? UP : 0, Math.min(DOWN, finger)) : 0
   const aim = end || (past ? 2 : 0) || (turned < -9 ? -1 : turned > 9 ? 1 : 0) // 向かっている方。2 は奥
-  const amount = Math.round((bent ? turned / (turned < 0 ? UP : DOWN) : across / TRACK) * 100)
-  const knob = past ? { x: (end ? LANCE : tip!.x * way) * way, y: 0 } : bent ? spot(turned, TRACK, way) : { x: across * way, y: 0 }
+  const amount = Math.round((bent && !back ? turned / (turned < 0 ? UP : DOWN) : across / TRACK) * 100)
+  const knob = past ? { x: (end ? LANCE : tip!.x * way) * way, y: 0 } : bent && !back && end !== 3 ? spot(turned, TRACK, way) : { x: across * way, y: 0 }
   const click = spring(0.14, 0, `${hits.length}${done}`) // 曲がる所と行き先では、かちっとはまる
   const armLit = gate.arm.pieces.filter((p) => across >= p.at).length
   const upLit = gate.up.filter((p) => -turned >= p.at).length
@@ -2166,11 +2168,11 @@ function CommandPad({ side, list, pad }: {
         </ZStack>
       )
     }
-    const code = `00-${bent ? "01" : "__"}-${done ? (end < 0 ? "02" : end === 1 ? "03" : "04") : "__"}`
+    const code = `00-${bent ? "01" : "__"}-${done ? (end < 0 ? "02" : end === 1 ? "03" : end === 2 ? "04" : "05") : "__"}`
     const x = (TRACK + 27 + 60) * way
     return (
       <ZStack frame={f} opacity={up ? 1 : 0} animation={fade(0.5)}>
-        {list.filter((c) => c.id !== "pay").map(names)}
+        {list.filter((c) => c.id === "plan" || c.id === "weather").map(names)}
         {level === null ? null : (
           <ZStack frame={{ width: 50, height: 16 }} offset={{ x: CELL_AT.x * way, y: CELL_AT.y + 33 }}>
             <Text font={{ name: `${MONO}-Bold`, size: 9 }} foregroundStyle={C.bright}>{`${Math.round(level * 100)}%`}</Text>
@@ -2249,7 +2251,7 @@ function CommandPad({ side, list, pad }: {
           </ZStack>
         </ZStack>
         {/* 行き先に届いたときに広がる輪 */}
-        <ZStack frame={{ width: LAP.size, height: LAP.size }} offset={end === 2 ? { x: LANCE * way, y: 0 } : spot(end < 0 ? UP : DOWN, TRACK, way)}>
+        <ZStack frame={{ width: LAP.size, height: LAP.size }} offset={end === 2 ? { x: LANCE * way, y: 0 } : end === 3 ? { x: 0, y: 0 } : spot(end < 0 ? UP : DOWN, TRACK, way)}>
           <ZStack frame={{ width: LAP.size, height: LAP.size }} scaleEffect={done ? 2.4 : 0.8} opacity={done ? 0.8 : 0} animation={spring(0.36, 0, done)}>
             <Lines art={LAP} color={C.bright} width={0.7} />
           </ZStack>
@@ -2731,6 +2733,9 @@ function Editor(props: {
 
   const [marking, setMarking] = useState(-1) // 記号を選んでいる項目
 
+  // 「いつもの」に固定するアプリ
+  const [fixed, setFixed] = useState(loadUsual())
+  const fix = (keys: string[]) => { saveUsual(keys); setFixed(loadUsual()) }
   const edit = async (i: number) => {
     const app = apps[i]
     const shortcut = shortcutName(app)
@@ -2785,6 +2790,15 @@ function Editor(props: {
         run: async () => {
           const name = await G.Dialog.prompt({ title: "ランチャーでの名前", defaultValue: app.name })
           if (name?.trim()) put({ name: name.trim() })
+        },
+      },
+      {
+        label: fixed.includes(usualKey(app)) ? "「いつもの」の固定をやめる" : "「いつもの」に固定する",
+        run: async () => {
+          const key = usualKey(app)
+          if (fixed.includes(key)) return fix(fixed.filter((k) => k !== key))
+          if (fixedApps(groups).length < SEATS) return fix([...fixed, key])
+          await G.Dialog.alert({ title: "いっぱいです", message: `固定できるのは ${SEATS} 個までです。先にどれかを外してください` })
         },
       },
       ...(app.glyph ? [{ label: "記号を変える", run: () => setMarking(i) }] : []),
@@ -3105,6 +3119,14 @@ function Editor(props: {
         ) : null}
         {on("apps") && !weather ? (
           <Section
+            header={<Text>いつもの（固定するアプリ）</Text>}
+            footer={<Text>{`真ん中の丸を長押しして、指を離さずに奥へ引き、そのまま真ん中へ戻すと開きます。${SEATS} 個まで固定でき、空いた席には最近よく開くアプリが入ります。タップすると外れます。足すときは、上の一覧でアプリをタップします。`}</Text>}
+          >
+            {fixedApps(groups).map((a) => row(a, "minus.circle", () => fix(fixed.filter((k: string) => k !== usualKey(a)))))}
+          </Section>
+        ) : null}
+        {on("apps") && !weather ? (
+          <Section
             header={<Text>よく使う順に並べ替え</Text>}
             footer={<Text>ランチャーから開いた回数を数えています。勝手には並べ替えません。</Text>}
           >
@@ -3172,6 +3194,9 @@ function Main({ group }: { group?: string }) {
   const [shown, setShown] = useState(first) // 扇形に出しているのがどの分類か
   const [page, setPage] = useState(0) // 正面の分類の何ページ目か
   const [shownPage, setShownPage] = useState(0) // 扇形に出しているページ
+  // コマンドで開く「いつもの」。正面の分類の代わりに出し、回すか正面の記号をタップすると元の分類に戻る
+  const [usual, setUsual] = useState(null as Group | null)
+  const [shownUsual, setShownUsual] = useState(null as Group | null) // 扇形に出しているもの
   const [fan, setFan] = useState(false)
   const [settled, setSettled] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -3205,10 +3230,10 @@ function Main({ group }: { group?: string }) {
   useEffect(() => {
     if (!open || editing || booking !== null || dragging) return
     // 前のアプリが引っ込んでから中身を入れ替え、広げる
-    const a = setTimeout(() => { setShown(current); setShownPage(page) }, 180)
+    const a = setTimeout(() => { setShown(current); setShownPage(page); setShownUsual(usual) }, 180)
     const b = setTimeout(() => setFan(true), 230)
     return () => { clearTimeout(a); clearTimeout(b) }
-  }, [open, slot, page, editing, booking, dragging])
+  }, [open, slot, page, usual, editing, booking, dragging])
 
   useEffect(() => {
     let stale = false
@@ -3225,8 +3250,8 @@ function Main({ group }: { group?: string }) {
   // 裏で待たせておく（試作）。呼ばれるのはあとなので、いつも最新の中身を使う
   const [calls, setCalls] = useState(0)
   const stay = useRef(null as Stay | null)
-  const now = useRef({ groups, current, page, editing: editing || booking !== null })
-  now.current = { groups, current, page, editing: editing || booking !== null }
+  const now = useRef({ groups, current, page, usual, editing: editing || booking !== null })
+  now.current = { groups, current, page, usual, editing: editing || booking !== null }
   const endLaunch = () => {
     launching.current = false
     setLaunch((l: Launch) => ({ ...l, stage: 0 }))
@@ -3241,6 +3266,8 @@ function Main({ group }: { group?: string }) {
     setRest(0)
     setPage(0)
     setShownPage(0)
+    setUsual(null)
+    setShownUsual(null)
   }
   useEffect(() => {
     stay.current = startStay({
@@ -3257,9 +3284,10 @@ function Main({ group }: { group?: string }) {
       },
       turn: (wanted) => {
         const at = groupIndex(now.current.groups, wanted)
-        if (at === now.current.current && now.current.page === 0) return // もう出ている。閉じると、開き直すきっかけがない
+        if (at === now.current.current && now.current.page === 0 && !now.current.usual) return // もう出ている。閉じると、開き直すきっかけがない
         setFan(false)
         setPage(0)
+        setUsual(null)
         setSlot(at)
       },
       quit: leave,
@@ -3355,14 +3383,21 @@ function Main({ group }: { group?: string }) {
   // どの分類からでも開く。もう開いているときは、そのまま開く動きをやり直す（コマンドが閉じると、ひとりでに開き直す）
   const jump = (command: Command) => {
     const to = command.id === "plan" || !loadPlanOn() ? 0 : 1
-    if (((slot % n) + n) % n === todayAt && page === to) return
+    if (((slot % n) + n) % n === todayAt && page === to && !usual) return
     const slots = slotsFor(n)
     let d = (((todayAt - slot) % slots) + slots) % slots
     if (d > slots / 2) d -= slots
     setFan(false)
     setSnap(false)
+    setUsual(null)
     setPage(to)
     setSlot(slot + d)
+  }
+  const showUsual = () => {
+    if (usual) return
+    setFan(false)
+    setPage(0)
+    setUsual(usualGroup(groups))
   }
   const onPress = (d: any) => {
     const p = fromHub(d?.location), from = fromHub(d?.startLocation) ?? p
@@ -3413,7 +3448,8 @@ function Main({ group }: { group?: string }) {
     c.timers = [setTimeout(() => {
       if (command.id === "pay") return void pay()
       shutPad(true)
-      jump(command)
+      if (command.id === "usual") showUsual()
+      else jump(command)
     }, 380)]
   }
   const onRelease = () => {
@@ -3480,6 +3516,7 @@ function Main({ group }: { group?: string }) {
       // 動き出しで跳ねないよう、ここを 0 とする
       Object.assign(g, { active: true, base: slot, pos: slot, near: slot, from: y, beganAt: now, drawnAt: 0, trail: [] })
       setFan(false)
+      setUsual(null)
       setDragging(true)
     }
     g.trail = [...g.trail.filter((t) => now - t.at < 100), { at: now, y }]
@@ -3525,6 +3562,14 @@ function Main({ group }: { group?: string }) {
 
   const select = (next: number) => {
     if (justDragged()) return
+    if (usual) {
+      tick()
+      setSnap(false)
+      setFan(false)
+      setUsual(null)
+      setSlot(next)
+      return
+    }
     // 正面の記号をもう一度タップしたら、次のページへ
     const pages = pagesOf(groups[current])
     if (next === slot && pages === 1) return
@@ -3581,12 +3626,15 @@ function Main({ group }: { group?: string }) {
           setShown(at)
           setPage(0)
           setShownPage(0)
+          setUsual(null)
+          setShownUsual(null)
           setEditing(false)
         }}
       />
     )
   }
 
+  const view = shownUsual ? groups.map((g: Group, i: number) => (i === shown ? shownUsual : g)) : groups
   if (booking !== null) return <MoneyBook key={`book-${visit}`} first={booking} onDone={() => { setVisit(visit + 1); setBooking(null) }} />
 
   return (
@@ -3596,7 +3644,7 @@ function Main({ group }: { group?: string }) {
       <HStack>
         {side === "right" ? <Spacer /> : null}
         <Wheel
-          groups={groups}
+          groups={view}
           side={side}
           hubFont={hubFont}
           open={open}

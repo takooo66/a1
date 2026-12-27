@@ -89,6 +89,14 @@ export function record(app: string) {
   G.Storage.set(LOG_KEY, [...entries(), [now, app, place]].slice(-MAX))
 }
 
+// アプリの名前ごとの、最近よく開いた度合い。新しいほど重く数え、3 日で半分の重さにする
+const HALF = 3 * 24 * 60 * 60 * 1000
+export function recentUse(): Record<string, number> {
+  const now = Date.now(), out: Record<string, number> = {}
+  for (const [at, app] of entries()) out[app] = (out[app] ?? 0) + 0.5 ** (Math.max(0, now - at) / HALF)
+  return out
+}
+
 const two = (n: number) => String(n).padStart(2, "0")
 const cell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
 

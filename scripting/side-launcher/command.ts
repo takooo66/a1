@@ -1,10 +1,10 @@
-// 真ん中を長押しして、奥へ引き、ダイヤルの輪に沿って上か下へ曲げるか、そのまま奥へ突き抜けるコマンド。点の場所と、順番の判定（計算だけ）
+// 真ん中を長押しして、奥へ引き、ダイヤルの輪に沿って上か下へ曲げるか、そのまま奥へ突き抜けるか、真ん中へ戻すコマンド。点の場所と、順番の判定（計算だけ）
 
 import type { Art, Cmd } from "./art"
 
 export type Spot = { x: number; y: number }
 export type NodeName = "hub" | "bend" | "top" | "bottom" | "far"
-export type Command = { id: "plan" | "weather" | "pay"; name: string; path: NodeName[] }
+export type Command = { id: "plan" | "weather" | "pay" | "usual"; name: string; path: NodeName[] }
 
 export const TRACK = 145 // 指でなぞる輪の半径。ダイヤルの外の輪と同じ
 export const UP = -56 // 輪の上での、行き先の角度（奥が 0 度）
@@ -30,6 +30,7 @@ export const COMMANDS: Command[] = [
   { id: "plan", name: "予定", path: ["hub", "bend", "top"] },
   { id: "weather", name: "天気", path: ["hub", "bend", "bottom"] },
   { id: "pay", name: "PayPay", path: ["hub", "bend", "far"] },
+  { id: "usual", name: "いつもの", path: ["hub", "bend", "hub"] },
 ]
 
 // 曲げずに、奥へ突き抜けようとしているか
@@ -37,6 +38,9 @@ export const isStraight = (p: Spot, way: number): boolean => {
   const x = p.x * way, y = Math.abs(p.y)
   return x > TRACK + 10 && (y < x * 0.17 || (x > 195 && y < FAR_HIT))
 }
+
+// 奥まで引いたあと、曲げずに真ん中へ戻しているか
+export const isBack = (p: Spot, way: number): boolean => p.x * way < TRACK - 30 && Math.abs(p.y) < HIT
 
 // 点 p から線分 ab までの距離。速くなぞって、間の位置が飛んでも見落とさない
 function distance(p: Spot, a: Spot, b: Spot): number {
@@ -54,7 +58,8 @@ export function trace(list: Command[], hits: NodeName[], from: Spot, to: Spot, w
     const next = list
       .filter((c) => now.every((h, i) => c.path[i] === h) && c.path.length > now.length)
       .map((c) => c.path[now.length])
-      .find((name) => distance(nodeAt(name, way), from, to) < (name === "far" ? FAR_HIT : HIT))
+      // 真ん中へ戻るのは、指が今そこにあるときだけ。速く引き始めたときの、出発点を数えないように
+      .find((name) => distance(nodeAt(name, way), name === "hub" ? to : from, to) < (name === "far" ? FAR_HIT : HIT))
     if (next) {
       now = [...now, next]
       again = true
