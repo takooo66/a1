@@ -1040,10 +1040,10 @@ const TASK_ROWS = 4
 function TaskList({ side, on, tasks, onTap }: { side: Side; on: boolean; tasks: string[]; onTap: () => void }) {
   const screen = Device?.screen
   const wide = screen?.width > 0 ? screen.width : 390, tall = screen?.height > 0 ? screen.height : 846
-  if (tall < 740) return <ZStack frame={{ width: 1, height: 1 }} />
+  const low = tall < 740 // 背の低い画面では板と重なるので、角に件数だけ出す
   const way = side === "right" ? -1 : 1
-  const width = Math.min(150, wide - 240)
-  const shown = tasks.slice(0, tasks.length > TASK_ROWS ? TASK_ROWS - 1 : TASK_ROWS)
+  const width = low ? 76 : Math.min(150, wide - 240)
+  const shown = low ? [] : tasks.slice(0, tasks.length > TASK_ROWS ? TASK_ROWS - 1 : TASK_ROWS)
   const row = (key: string, i: number, body: any) => (
     <HStack
       key={key}
@@ -1054,16 +1054,15 @@ function TaskList({ side, on, tasks, onTap }: { side: Side; on: boolean; tasks: 
       animation={on ? spring(0.4, 0.1, on, i * 0.06) : spring(0.15, 0, on)}
     >
       {way < 0 ? <Spacer minLength={0} /> : null}
-      {body}
+      {/* タップは、出ている間の文字の所だけで受ける。空いた所はホームに戻る */}
+      <HStack spacing={6} {...(on ? { contentShape: "rect", onTapGesture: onTap } : {})}>{body}</HStack>
       {way > 0 ? <Spacer minLength={0} /> : null}
     </HStack>
   )
   return (
     <ZStack
       frame={{ width, height: 110 }}
-      offset={{ x: way * (20 - EDGE + width / 2), y: -Math.min(322, tall / 2 - 101) }}
-      contentShape="rect"
-      onTapGesture={onTap}
+      offset={{ x: way * (20 - EDGE + width / 2), y: low ? 79 - tall / 2 : -Math.min(322, tall / 2 - 101) }}
     >
       <VStack spacing={3} frame={{ width, height: 110 }}>
         {row("label", 0, <Text font={10} foregroundStyle={ink(0.7)}>{`T O D O　${tasks.length}`}</Text>)}
@@ -1078,7 +1077,7 @@ function TaskList({ side, on, tasks, onTap }: { side: Side; on: boolean; tasks: 
           ]
           return row(`task-${i}`, i + 1, way > 0 ? parts : parts.reverse())
         })}
-        {tasks.length > shown.length ? row("more", shown.length + 1, <Text font={10} foregroundStyle={ink(0.65)}>{`ほか ${tasks.length - shown.length} 件`}</Text>) : null}
+        {!low && tasks.length > shown.length ? row("more", shown.length + 1, <Text font={10} foregroundStyle={ink(0.65)}>{`ほか ${tasks.length - shown.length} 件`}</Text>) : null}
         <Spacer minLength={0} />
       </VStack>
     </ZStack>

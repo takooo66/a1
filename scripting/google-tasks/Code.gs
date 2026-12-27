@@ -8,11 +8,11 @@ const AHEAD = 60        // 何日先まで写すか
 const EVERY = 15        // 何分おきに写すか
 
 function setup() {
-  ScriptApp.getProjectTriggers()
-    .filter((t) => t.getHandlerFunction() === 'sync')
-    .forEach((t) => ScriptApp.deleteTrigger(t))
-  sync()
+  // 途中で失敗しても自動の写しが止まらないよう、新しいトリガーを作ってから古いものを消す
+  const old = ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'sync')
   ScriptApp.newTrigger('sync').timeBased().everyMinutes(EVERY).create()
+  old.forEach((t) => ScriptApp.deleteTrigger(t))
+  sync()
   console.log('できました。Google カレンダーに「タスク」が増えています')
 }
 
@@ -28,8 +28,15 @@ function sync() {
     for (const e of madeEvents(id)) {
       const key = e.extendedProperties.private.task
       const w = want.get(key)
-      if (w && w.title === e.summary && w.day === e.start.date) want.delete(key) // もう合っている
-      else Calendar.Events.remove(id, e.id)
+      if (!w) {
+        Calendar.Events.remove(id, e.id)
+        continue
+      }
+      // 消して作り直すと、途中で失敗したときになくなるので、書き換える
+      if (w.title !== e.summary || w.day !== e.start.date) {
+        Calendar.Events.patch({ summary: w.title, start: { date: w.day }, end: { date: plusDays(w.day, 1) } }, id, e.id)
+      }
+      want.delete(key)
     }
     for (const [key, w] of want) {
       Calendar.Events.insert({
@@ -50,7 +57,7 @@ function sync() {
 function openTasks(today) {
   const last = plusDays(today, AHEAD), found = new Map()
   for (const list of pages((pageToken) => Tasks.Tasklists.list({ maxResults: 100, pageToken }))) {
-    for (const t of pages((pageToken) => Tasks.Tasks.list(list.id, { maxResults: 100, showCompleted: false, pageToken }))) {
+    for (const t of pages((pageToken) => Tasks.Tasks.list(list.id, { maxResults: 100, showCompleted: false, showAssigned: true, pageToken }))) {
       const day = (t.due || '').slice(0, 10) // 時刻は Google が渡さない
       if (!day || day > last || t.status === 'completed' || t.deleted) continue
       const late = day < today

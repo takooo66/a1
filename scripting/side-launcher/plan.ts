@@ -10,6 +10,7 @@ const Device: any = (S as any).Device ?? G.Device
 export type Plan = { title: string; start: number; end: number; allDay: boolean; task?: boolean }
 
 const TASK = /^☐\s*/ // Google のタスクを写したもの（scripting/google-tasks）に付いている印
+const TASK_BACK = 7 // 写しが今日に移る前でも出せるように、タスクだけ何日前の分まで読むか
 const HOUR = 60 * 60 * 1000
 const PLAN_KEY = "side_launcher_plan"
 
@@ -44,17 +45,21 @@ export async function loadPlans(): Promise<Plan[]> {
   })
   try {
     const found: any[] = await Promise.race([
-      CalendarEvent.getAll(new Date(midnight(now)), new Date(midnight(now, 2))), late,
+      CalendarEvent.getAll(new Date(midnight(now, -TASK_BACK)), new Date(midnight(now, 2))), late,
     ])
     if (!planReadable()) G.Storage.set(READ_KEY, true)
     last = (found ?? [])
-      .map((e: any): Plan => ({
-        title: String(e.title ?? "").trim().replace(TASK, "") || "（名前なし）",
-        task: TASK.test(String(e.title ?? "").trim()),
-        start: +new Date(e.startDate),
-        end: +new Date(e.endDate),
-        allDay: !!e.isAllDay,
-      }))
+      .map((e: any): Plan => {
+        const title = String(e.title ?? "").trim()
+        const task = !!e.isAllDay && TASK.test(title)
+        return {
+          title: (task ? title.replace(TASK, "") : title) || "（名前なし）",
+          task,
+          start: +new Date(e.startDate),
+          end: +new Date(e.endDate),
+          allDay: !!e.isAllDay,
+        }
+      })
       .filter((p) => isFinite(p.start) && isFinite(p.end))
       .sort((a, b) => a.start - b.start || b.end - a.end)
     return last
@@ -96,7 +101,13 @@ export function dayPlan(plans: Plan[], now: number): DayPlan {
   const day = midnight(now), next = midnight(now, 1)
   const all = plans.filter((p) => p.start < next && (p.end > day || p.start >= day))
   const today = all.filter((p) => !p.task)
-  const late = (t: string) => /（\d+\/\d+から）$/.test(t) ? 0 : 1
+  const LATE = /（\d+\/\d+から）$/
+  const late = (t: string) => LATE.test(t) ? 0 : 1
+  // 前の日のまま残っている写しは、まだ終わっていないタスク
+  const taskName = (p: Plan) => {
+    const d = new Date(p.start)
+    return p.start >= day || LATE.test(p.title) ? p.title : `${p.title}（${d.getMonth() + 1}/${d.getDate()}から）`
+  }
   const timed = today.filter((p) => !p.allDay && !(p.start <= day && p.end >= next)) // 丸 1 日のものは終日と同じ
   const cut = timed.map((plan) => ({ plan, from: Math.max(plan.start, day), to: Math.min(Math.max(plan.end, plan.start), next) }))
 
@@ -139,7 +150,7 @@ export function dayPlan(plans: Plan[], now: number): DayPlan {
   return {
     blocks, hours, angleOf, more,
     allDay: today.filter((p) => !timed.includes(p)),
-    tasks: all.filter((p) => p.task).map((p) => p.title).sort((a, b) => late(a) - late(b)),
+    tasks: plans.filter((p) => p.task && p.start < next).map(taskName).sort((a, b) => late(a) - late(b)),
     tomorrow: plans.find((p) => !p.allDay && !p.task && p.start >= next) ?? null,
   }
 }
