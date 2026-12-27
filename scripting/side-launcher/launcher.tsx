@@ -1086,6 +1086,7 @@ function TaskList({ side, on, tasks, onTap }: { side: Side; on: boolean; tasks: 
 const BOX: Cmd[] = [{ t: "M", x: 1, y: 1 }, { t: "L", x: 8, y: 1 }, { t: "L", x: 8, y: 8 }, { t: "L", x: 1, y: 8 }, { t: "Z" }]
 
 // 今日 1 日を扇形の時間軸に並べる。針が朝から今まで走り、板が上から順に開いて、最後に次の予定が光る
+const REREAD = 1800 // 出してから予定を読み直すまで（ミリ秒）。開く動きが終わるのを待つ
 const SWEEP = 0.7 // 針が走る時間（秒）
 function PlanFan({ side, front, dir, open, active, onTouch }: {
   side: Side; front: number; dir: number; open: boolean; active: boolean; onTouch: () => boolean
@@ -1099,19 +1100,31 @@ function PlanFan({ side, front, dir, open, active, onTouch }: {
   const { count, onAppear } = usePieces(3)
   const turn = (a: number) => front - dir * a
 
+  // 回している最中に読んで作り直すと引っかかる。前に読めていれば、隠れて止まっている間に用意しておき、
+  // 出したあとは、開く動きが終わってから読み直す
+  const spare = !active && count > 3
   useEffect(() => {
-    if (!active) return
+    if (!active && (!spare || plans || !planReadable())) return
     let stale = false
-    setNow(Date.now())
-    loadPlans()
-      .then((next) => {
-        if (stale) return
-        setPlans(next)
-        setError("")
-      })
-      .catch((e: any) => { if (!stale) setError(String(e?.message ?? e)) })
-    return () => { stale = true }
-  }, [active, tries])
+    const known = lastPlans()
+    if (active) setNow(Date.now())
+    if (known) setPlans(known)
+    const read = () => {
+      loadPlans()
+        .then((next) => {
+          if (stale) return
+          setPlans(next)
+          setError("")
+        })
+        .catch((e: any) => { if (!stale && active) setError(String(e?.message ?? e)) })
+    }
+    if (!known) {
+      read()
+      return () => { stale = true }
+    }
+    const t = setTimeout(read, REREAD)
+    return () => { stale = true; clearTimeout(t) }
+  }, [active, spare, tries])
 
   // 出している間は、針と残り時間を進める
   useEffect(() => {

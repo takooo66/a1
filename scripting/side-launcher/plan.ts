@@ -10,7 +10,7 @@ const Device: any = (S as any).Device ?? G.Device
 export type Plan = { title: string; start: number; end: number; allDay: boolean; task?: boolean }
 
 const TASK = /^☐\s*/ // Google のタスクを写したもの（scripting/google-tasks）に付いている印
-const TASK_BACK = 7 // 写しが今日に移る前でも出せるように、タスクだけ何日前の分まで読むか
+const TASK_BACK = 3 // 写しが今日に移る前でも出せるように、タスクだけ何日前の分まで読むか
 const HOUR = 60 * 60 * 1000
 const PLAN_KEY = "side_launcher_plan"
 
@@ -48,7 +48,7 @@ export async function loadPlans(): Promise<Plan[]> {
       CalendarEvent.getAll(new Date(midnight(now, -TASK_BACK)), new Date(midnight(now, 2))), late,
     ])
     if (!planReadable()) G.Storage.set(READ_KEY, true)
-    last = (found ?? [])
+    const next = (found ?? [])
       .map((e: any): Plan => {
         const title = String(e.title ?? "").trim()
         const task = !!e.isAllDay && TASK.test(title)
@@ -62,6 +62,8 @@ export async function loadPlans(): Promise<Plan[]> {
       })
       .filter((p) => isFinite(p.start) && isFinite(p.end))
       .sort((a, b) => a.start - b.start || b.end - a.end)
+    // 中身が同じなら前のものを返す。画面を作り直さずに済む
+    if (!last || JSON.stringify(last) !== JSON.stringify(next)) last = next
     return last
   } finally {
     clearTimeout(timer)
