@@ -12,7 +12,7 @@ import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { askOpen, lastAsk, sendEnding } from "./signal"
 import { SKY } from "./sky"
 import { CHARM_AT, Charm, CHARM_BOX, CharmPair, GEAR, bigCharm, charmPair, gearArt, smallCharm } from "./charm"
-import { SLASH, Slant, ruleArt, slashArt } from "./slant"
+import { Slant, ruleArt } from "./slant"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
@@ -1104,7 +1104,7 @@ function SlantView({ art, on, dx, dy, bar }: { art: Slant; on: boolean; dx: numb
     <ZStack frame={f}>
       {layer(1, 0, (
         <ZStack frame={f}>
-          <PathShape path={pathOf(art.soft)} fill={ink(0.2)} frame={f} />
+          {art.soft.length ? <PathShape path={pathOf(art.soft)} fill={ink(0.2)} frame={f} /> : null}
           <PathShape path={pathOf(art.main)} fill={ink(0.36)} frame={f} />
           <PathShape path={pathOf(art.rim)} stroke={stroke(ink(0.45), 0.8)} frame={f} />
         </ZStack>
@@ -1120,28 +1120,6 @@ function SlantView({ art, on, dx, dy, bar }: { art: Slant; on: boolean; dx: numb
   )
 }
 
-// 「今日」の数字の後ろに走る飾り。板や文字より後ろに置く
-// dim = 文字と重なるので薄くする / low = 大きい数字がないので、文字の下の空いた所に出す
-function HeadSlash({ side, on, dim, low }: { side: Side; on: boolean; dim: boolean; low: boolean }) {
-  const screen = Device?.screen
-  const wide = screen?.width > 0 ? screen.width : 390, tall = screen?.height > 0 ? screen.height : 846
-  const way = side === "right" ? -1 : 1
-  const art = useMemo(() => slashArt(way), [way])
-  if (tall < 740) return <ZStack frame={{ width: 1, height: 1 }} />
-  const f = { width: SLASH, height: SLASH }
-  return (
-    <ZStack
-      frame={f}
-      offset={{ x: way * (wide - EDGE - (low ? 78 : 162)), y: (low ? 112 : 0) - Math.min(322, tall / 2 - 101) }}
-      animation={spring(0.5, 0.1, low)}
-    >
-      <ZStack frame={f} scaleEffect={low ? 0.9 : 1} opacity={dim && !low ? 0.5 : 1} animation={spring(0.4, 0, `${low}${dim}`)}>
-        <SlantView art={art} on={on} dx={-34 * way} dy={36} bar={1.8} />
-      </ZStack>
-    </ZStack>
-  )
-}
-
 // 右上（右に出しているときは左上）の、次の予定までの時間。rule = 数字の下の線を、斜めの板の付いた形にする
 function PlanHead({ side, on, label, big, unit, title, note, extra, onTap, size = 42, rule = false }: {
   rule?: boolean
@@ -1153,7 +1131,7 @@ function PlanHead({ side, on, label, big, unit, title, note, extra, onTap, size 
   if (tall < 740) return <ZStack frame={{ width: 1, height: 1 }} /> // 背の低い画面では板と重なる
   const way = side === "right" ? -1 : 1
   const width = Math.min(184, wide - 170)
-  const ruler = useMemo(() => (rule ? ruleArt(width, way) : null), [rule, width, way])
+  const ruler = useMemo(() => (rule ? ruleArt(width, way, !big) : null), [rule, width, way, !big])
   // 大きい数字がないときの文。幅に収まる範囲で大きくする
   const words = Math.min(19, (width - 4) / [...unit].reduce((sum, c) => sum + (c.charCodeAt(0) < 256 ? 0.6 : 1), 0.01))
   const row = (inside: any, delay: number, slide = 14) => (
@@ -1228,13 +1206,14 @@ function TaskList({ side, on, tasks, onTap }: { side: Side; on: boolean; tasks: 
     >
       <VStack spacing={3} frame={{ width, height: 110 }}>
         {row("label", 0, <Text font={11} foregroundStyle={ink(0.78)}>{`T O D O　${tasks.length}`}</Text>)}
+        {/* 3 件目からは、見出しの線の飾りと同じ高さになるので短くする */}
         {shown.map((t, i) => {
           const old = t.match(/^(.*)（(\d+\/\d+)から）$/) // 前の日から残っているもの
           const parts = [
             <ZStack key="box" frame={{ width: 9, height: 9 }}>
               <PathShape path={pathOf(BOX)} stroke={stroke(ink(0.8), 1)} frame={{ width: 9, height: 9 }} />
             </ZStack>,
-            <Text key="name" font={12.5} lineLimit={1} foregroundStyle={C.bright}>{fit(old ? old[1] : t, 12.5, width - (old ? 52 : 16))}</Text>,
+            <Text key="name" font={12.5} lineLimit={1} foregroundStyle={C.bright}>{fit(old ? old[1] : t, 12.5, width - (old ? 52 : 16) - (i > 1 ? 28 : 0))}</Text>,
             old ? <Text key="old" font={9.5} lineLimit={1} foregroundStyle={ink(0.7)}>{`${old[2]}〜`}</Text> : null,
           ]
           return row(`task-${i}`, i + 1, way > 0 ? parts : parts.reverse())
@@ -1349,7 +1328,6 @@ function PlanFan({ side, front, dir, open, active, calls, onTouch }: {
           ))}
         </ZStack>
       ) : null}
-      {count > 2 ? <HeadSlash side={side} on={lit && !(error && !plans)} dim={head.big.length * 24 + head.unit.length * 13 > 110 || !!head.extra} low={!head.big} /> : null}
       {blocks.slice(0, PLAN_SEATS).map((b, i) => (
         <PlanBlock
           key={`plan-${i}`}
@@ -1390,6 +1368,7 @@ function PlanFan({ side, front, dir, open, active, calls, onTouch }: {
         side={side}
         on={lit}
         {...head}
+        rule={!(error && !plans)}
         onTap={error && !plans ? () => { if (onTouch()) { setError(""); setTries(tries + 1) } } : undefined}
       />
     </ZStack>
