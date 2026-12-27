@@ -1,10 +1,11 @@
-// 使った跡の図形。よく開くアプリほど、外側の板が増えて、針と折れ線が伸びる（座標の計算だけ。描くのは launcher.tsx）
-// コマンドの画面と同じ部品（点線の帯・半透明の板・針・先が丸や角の折れ線）でそろえている
+// 使った跡の図形。よく開くアプリほど、外側の斜めの板が増えて伸びる（座標の計算だけ。描くのは launcher.tsx）
 
 import type { Art, Cmd } from "./art"
 
-export const TRAIL = 104 // 1 つ分の図形の大きさ
-export const TRAIL_AT = 281 // ホイールの中心から、図形の中心まで
+export const TRAIL = 130 // 1 つ分の図形の大きさ
+export const TRAIL_MID = 50 // 根元から、図形の中心まで
+export const TRAIL_AT = 252 // ホイールの中心から根元まで
+export const LEAN = 50 // 外向きから、どれだけ傾けるか（度）
 const STEPS = 12 // 使った量の段階。図形を使い回せるように、細かくしすぎない
 const FULL = 8 // いちばん使うアプリでも、この回数までは伸びきらない
 const BRIGHT = 3 // この回数から、いちばん使うアプリを光らせる
@@ -23,84 +24,87 @@ export function marksOf(uses: number[]): Mark[] {
 }
 
 export type Trail = {
-  strong: Cmd[]; weak: Cmd[]; edge: Cmd[] // 根元の帯と板、細い弧と目盛り
-  slabs: Cmd[] // 外へ伸びる板
-  needle: Art // 針と折れ線
+  solid: Cmd[] // 根元の板と太い線
+  main: Cmd[]; soft: Cmd[]; rim: Cmd[] // 太い板、薄い板、その縁
+  fine: Art // 横切る線、点の並び、破線
 }
 
 const rad = (a: number) => (a * Math.PI) / 180
+const SKEW = 0.9 // 板の端の切り口の傾き
+type P = [u: number, t: number] // u = 根元から先へ（長さに対する割合）、t = 横へのずれ
 
-// 右向き（0 度）に組み立てる。way = -1 なら上下を逆にして、右から出したときに左右の鏡になるようにする
-function build(step: number, way: number, seat: number): Trail {
+// 右向きに組み立てる。way = -1 なら上下を逆にして、右から出したときに左右の鏡になるようにする
+function build(step: number, way: number): Trail {
   const v = step / STEPS
-  const at = (a: number, r: number) => ({ x: TRAIL / 2 + r * Math.cos(rad(a)) - TRAIL_AT, y: TRAIL / 2 + way * r * Math.sin(rad(a)) })
-  const O = { cx: TRAIL / 2 - TRAIL_AT, cy: TRAIL / 2 }
-  const line = (...p: [number, number][]): Cmd[] => p.map(([a, r], i): Cmd => ({ t: i ? "L" : "M", ...at(a, r) }))
-  const shape = (...p: [number, number][]): Cmd[] => [...line(...p), { t: "Z" }]
-  const arc = (r: number, a: number, b: number): Cmd => ({ t: "A", ...O, r, a0: rad(a * way), da: rad((b - a) * way) })
-  const plate = (r0: number, r1: number, a: number, b: number): Cmd[] =>
-    [...line([a, r0], [a, r1]), arc(r1, a, b), { t: "L", ...at(b, r0) }, arc(r0, b, a), { t: "Z" }]
-  const dot = (a: number, r: number, k: number): Cmd => {
-    const p = at(a, r)
-    return { t: "C", cx: p.x, cy: p.y, r: k }
+  const long = 45 + v * 43, wide = 0.7 + v * 0.27
+  const n = v < 0.15 ? 1 : v < 0.3 ? 2 : v < 0.5 ? 3 : v < 0.8 ? 4 : 5
+  const at = ([u, t]: P) => ({ x: TRAIL / 2 - TRAIL_MID + u * long + SKEW * t * wide, y: TRAIL / 2 - way * t * wide })
+  const line = (...p: P[]): Cmd[] => p.map((q, i): Cmd => ({ t: i ? "L" : "M", ...at(q) }))
+  const slab = (u0: number, u1: number, t0: number, t1: number): Cmd[] =>
+    [...line([u0, t0], [u1, t0], [u1, t1], [u0, t1]), { t: "Z" }]
+  const solid: Cmd[] = [], main: Cmd[] = [], soft: Cmd[] = [], rim: Cmd[] = []
+  const fine: Art = { size: TRAIL, line: [], dot: [] }
+  const dot = (u: number, t: number, r: number) => {
+    const p = at([u, t])
+    fine.dot.push({ t: "C", cx: p.x, cy: p.y, r })
   }
-  const strong: Cmd[] = [], weak: Cmd[] = [], edge: Cmd[] = [], slabs: Cmd[] = []
-  const needle: Art = { size: TRAIL, line: [], dot: [] }
-
-  // 点線の帯。となりのアプリの帯とつながる
-  const cell = seat / 13
-  for (let i = 0; i < 13; i++) {
-    const a = (i - 6.5) * cell
-    const lit = step > 0 && Math.abs(a + cell / 2) < 1.4 + v * 7.6
-    ;(lit ? strong : weak).push(...plate(239, 246, a + 0.28, a + cell - 0.28))
+  const pale = (u0: number, u1: number, t0: number, t1: number) => {
+    soft.push(...slab(u0, u1, t0, t1))
+    rim.push(...slab(u0, u1, t0, t1))
   }
-  if (!step) return { strong, weak, edge, slabs, needle }
 
-  const w = 2 + v * 6.6 // 広がり（片側の角度）
-  const n = v < 0.12 ? 1 : v < 0.27 ? 2 : v < 0.5 ? 3 : v < 0.8 ? 4 : 5
-  strong.push(...plate(249, 257, -w, -w * 0.12), ...plate(249, 257, w * 0.62, w))
-  weak.push(...plate(249, 257, w * 0.04, w * 0.5))
-  edge.push(...line([-w - 0.8, 260]), arc(260, -w - 0.8, w + 0.8))
-  for (let d = -w; d <= w; d += 1.1) if (Math.abs(d) > 1) edge.push(...line([d, 261.5], [d, 265]))
-
-  const all = [[-0.72, 2.1, 1], [0.74, 1.7, 0.8], [-0.36, 1.1, 0.62], [0.4, 0.9, 0.9]]
-  if (n > 1) all.slice(0, n - 1).forEach(([d, wide, long], k) => {
-    const from = 268 + (k % 2) * 5
-    slabs.push(...plate(from, Math.min(320, from + (8 + v * 44) * long), d * w - wide / 2, d * w + wide / 2))
-  })
-
-  const bend = (a: number, turn: number, r1: number, r2: number) =>
-    needle.line.push(...line([a, 260], [a, r1], [a + turn, r1 + 6], [a + turn, r2]))
+  // 1: 根元の板と線
+  solid.push(...slab(0, 0.24, -1.8, 1.8), ...(n > 2 ? slab(0.24, 0.74, -0.4, 1.6) : slab(0.24, 1, -0.1, 1.3)))
+  // 2: 小さいかけら
+  if (n > 1) solid.push(...slab(0.2, 0.31, 4.6, 6))
+  // 3: 太い板と薄い板
   if (n > 2) {
-    bend(w * 0.2, 1.5, 266, 274 + v * 22)
-    needle.dot.push(dot(w * 0.2 + 1.5, 275.5 + v * 22, 1.8))
+    main.push(...slab(0.4, 0.9, -9.5, -4))
+    rim.push(...slab(0.4, 0.9, -9.5, -4))
+    solid.push(...slab(0.24, 0.4, -6.8, -5.2))
+    fine.line.push(...line([0.9, -5.4], [1.04, -5.4]))
+    pale(0.22, 0.52, -12.6, -9.5)
   }
+  // 4: 横切る線と点の並び
   if (n > 3) {
-    const a = -w * 0.15 - 1.7, r = 285.5 + v * 20
-    bend(-w * 0.15, -1.7, 270, r - 1.5)
-    needle.dot.push(...shape([a - 0.45, r - 1.9], [a + 0.45, r - 1.9], [a + 0.45, r + 1.9], [a - 0.45, r + 1.9]))
+    solid.push(...slab(0.34, 0.46, 3.9, 6.6), ...slab(0.94, 1.02, 3.9, 7))
+    fine.line.push(...line([0.46, 5], [0.94, 5]), ...line([0.86, 1.5], [0.86, 15]))
+    ;[0.5, 0.56, 0.62, 0.68].slice(0, n - 1).forEach((u, k) => {
+      fine.line.push(...line([u, -2.5], [u, 12]))
+      for (let j = 0; j <= k; j++) dot(u, 15.5 + j * 3.8, 0.95)
+    })
   }
+  // 5: 点の入った大きい板、破線、斜線の入った小さい板
   if (n > 4) {
-    const a = w * 0.62 + 2.1
-    bend(w * 0.62, 2.1, 272, 298)
-    needle.line.push(dot(a, 302, 4))
-    needle.dot.push(dot(a, 302, 2))
+    pale(0.46, 0.8, -25, -14.5)
+    pale(0.84, 0.98, -15.5, -12.6)
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) dot(0.5 + i * 0.05, -23 + j * 2.5, 0.5)
+    for (const u of [0.76, 0.93]) for (const t of [-3, -0.4, 2.2]) fine.line.push(...line([u, t], [u, t + 1.4]))
+    fine.line.push(...slab(0.78, 0.85, 18.5, 27), ...line([0.78, 29.5], [0.84, 29.5]), ...line([0.79, 32], [0.82, 32]))
+    for (const t of [20.2, 21.9, 23.6, 25.3]) fine.line.push(...line([0.78, t], [0.85, t]))
   }
-  if (n === 1) needle.dot.push(dot(0, 266, 1.3))
-  else {
-    const tip = [280, 292, 304, 322][n - 2], wide = tip - (9 + v * 24), half = 0.28 + v * 0.34
-    needle.line.push(...line([0, 260], [0, tip]))
-    needle.dot.push(...shape([0, wide - 7 - v * 5], [-half, wide], [0, tip], [half, wide]))
-  }
-  return { strong, weak, edge, slabs, needle }
+  return { solid, main, soft, rim, fine }
 }
 
-// 同じ段階の図形は 1 回だけ作る。seat = アプリの間隔（度）
+// 同じ段階の図形は 1 回だけ作る
 const made = new Map<string, Trail>()
-export function trailArt(step: number, way: number, seat: number): Trail {
-  const key = `${step}/${way}/${seat}`
-  if (!made.has(key)) made.set(key, build(step, way, seat))
+export function trailArt(step: number, way: number): Trail {
+  const key = `${step}/${way}`
+  if (!made.has(key)) made.set(key, build(step, way))
   return made.get(key)!
+}
+
+// 根元をつなぐ点線の帯の、アプリ 1 つ分。seat = アプリの間隔（度）
+export const BAND_AT = 242
+export function bandArt(size: number, seat: number): Cmd[] {
+  const cell = seat / 13
+  const at = (a: number, r: number) => ({ x: size / 2 - BAND_AT + r * Math.cos(rad(a)), y: size / 2 + r * Math.sin(rad(a)) })
+  // 1 こまは小さいので、弧ではなくまっすぐな線でつなぐ
+  return Array.from({ length: 13 }, (_, i) => (i - 6.5) * cell).flatMap((a): Cmd[] => {
+    const b = a + cell - 0.28
+    a += 0.28
+    return [{ t: "M", ...at(a, 239) }, { t: "L", ...at(a, 246) }, { t: "L", ...at(b, 246) }, { t: "L", ...at(b, 239) }, { t: "Z" }]
+  })
 }
 
 // いちばん使うアプリを囲む輪。コマンドの画面の「予定」と同じ形
