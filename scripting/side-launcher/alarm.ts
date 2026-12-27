@@ -1,10 +1,11 @@
 // 寝る前のアラーム。次の日の予定を見せて、予定ごとに「何分前に鳴らすか」でセットする。
-// 何分前かは予定の名前と場所で覚え、次からは選ぶだけで済む。
+// 何分前かは予定の名前と場所で覚え、次からは選ぶだけで済む。毎回場所が違う予定は、移動時間から逆算する（trip.ts）。
 // 時計アプリではなく、Scripting のアラーム（iOS 26 以上）にセットする
 
 import * as S from "scripting"
 import { clock, loadPlans } from "./plan"
 import type { Plan } from "./plan"
+import { planTrip } from "./trip"
 
 const G: any = globalThis
 const manager = (): any => (S as any).AlarmManager ?? G.AlarmManager
@@ -19,7 +20,8 @@ const MOST = 6 // 選べる予定の数
 
 // key = どの予定のアラームか。選び直したときに、同じ予定のものだけを入れ替える
 type Alarm = { id: string; at: number; key: string; label: string }
-type Rules = { title: Record<string, number[]>; place: Record<string, number[]> }
+// trip = 毎回、移動時間から決める予定の名前
+type Rules = { title: Record<string, number[]>; place: Record<string, number[]>; trip: Record<string, boolean> }
 
 const dayStart = (at: number, days = 0) => {
   const d = new Date(at)
@@ -42,15 +44,24 @@ export function nextDay(plans: Plan[], now: number) {
 
 // ---- 何分前か ----
 
-const loadRules = (): Rules => ({ title: {}, place: {}, ...G.Storage.get(RULE_KEY) })
+const loadRules = (): Rules => ({ title: {}, place: {}, trip: {}, ...G.Storage.get(RULE_KEY) })
 const plain = (t: string) => t.normalize("NFKC").trim().toLowerCase()
 
 // 名前で覚えたものが先。なければ、同じ場所のもの
 export function ruleOf(p: Plan, rules: Rules = loadRules()): number[] | null {
+  if (rules.trip[plain(p.title)]) return null
   return rules.title[plain(p.title)] ?? (p.place ? rules.place[plain(p.place)] : undefined) ?? null
+}
+const isTrip = (p: Plan) => !!loadRules().trip[plain(p.title)]
+function saveTrip(p: Plan) {
+  const rules = loadRules()
+  rules.trip[plain(p.title)] = true
+  delete rules.title[plain(p.title)]
+  G.Storage.set(RULE_KEY, rules)
 }
 function saveRule(p: Plan, mins: number[]) {
   const rules = loadRules()
+  delete rules.trip[plain(p.title)]
   rules.title[plain(p.title)] = mins
   if (p.place) rules.place[plain(p.place)] = mins
   G.Storage.set(RULE_KEY, rules)
@@ -155,17 +166,40 @@ async function askMins(p: Plan): Promise<number[] | null> {
   return mins
 }
 
-async function setFor(p: Plan, key: string, mins: number[]) {
-  const items = mins
-    .map((m) => ({ at: p.start - m * MIN, label: `${m ? `${m} 分前` : "時間です"}　${clock(p.start)} ${p.title}` }))
-    .filter((x) => x.at > Date.now())
+async function setAll(key: string, all: { at: number; label: string }[]) {
+  const items = all.filter((x) => x.at > Date.now())
   if (!items.length) {
     await tell("セットしていません", "鳴らす時刻がもう過ぎています")
     return
   }
   await replace(key, items)
-  const late = mins.length - items.length
+  const late = all.length - items.length
   await tell("アラームをセットしました", items.map((x) => `${dateOf(x.at)} ${clock(x.at)}`).join("\n") + (late ? `\n\n過ぎている ${late} 本は入れていません` : ""))
+}
+
+const setMins = (p: Plan, key: string, mins: number[]) =>
+  setAll(key, mins.map((m) => ({ at: p.start - m * MIN, label: `${m ? `${m} 分前` : "時間です"}　${clock(p.start)} ${p.title}` })))
+
+async function setTrip(p: Plan, key: string) {
+  const items = await planTrip(p)
+  if (!items) return
+  saveTrip(p)
+  await setAll(key, items)
+}
+
+// 決め方を選んでもらってセットする
+async function decide(p: Plan, key: string) {
+  const i = await G.Dialog.actionSheet({
+    title: `「${p.title}」の決め方`,
+    message: "次からも同じ決め方にします",
+    actions: [{ label: "移動時間から逆算する" }, { label: "何分前かを決める" }],
+  })
+  if (i === 0) await setTrip(p, key)
+  if (i !== 1) return
+  const mins = await askMins(p)
+  if (!mins) return
+  saveRule(p, mins)
+  await setMins(p, key, mins)
 }
 
 let busy = false
@@ -193,26 +227,17 @@ export async function askAlarm() {
     type Act = { label: string; destructive?: boolean; run: () => Promise<void> }
     const acts: Act[] = shown.map((p) => {
       const mins = ruleOf(p)
-      return {
-        label: mins ? `${p.title}：${mins.map((m) => clock(p.start - m * MIN)).join(" と ")}` : `${p.title}：何分前か決める`,
-        run: async () => {
-          const use = mins ?? await askMins(p)
-          if (!use) return
-          if (!mins) saveRule(p, use)
-          await setFor(p, keyOf(p), use)
-        },
-      }
+      if (isTrip(p)) return { label: `${p.title}：移動時間から逆算`, run: () => setTrip(p, keyOf(p)) }
+      if (!mins) return { label: `${p.title}：時刻を決める`, run: () => decide(p, keyOf(p)) }
+      return { label: `${p.title}：${mins.map((m) => clock(p.start - m * MIN)).join(" と ")}`, run: () => setMins(p, keyOf(p), mins) }
     })
-    const known = shown.filter((p) => ruleOf(p))
+    const known = shown.filter((p) => isTrip(p) || ruleOf(p))
     if (known.length) acts.push({
-      label: "何分前かを変える",
+      label: "決め方を変える",
       run: async () => {
         const i = known.length === 1 ? 0 : await G.Dialog.actionSheet({ title: "どの予定？", message: "", actions: known.map((p) => ({ label: p.title })) })
         const p = typeof i === "number" ? known[i] : undefined
-        const mins = p && await askMins(p)
-        if (!p || !mins) return
-        saveRule(p, mins)
-        await setFor(p, keyOf(p), mins)
+        if (p) await decide(p, keyOf(p))
       },
     })
     acts.push({

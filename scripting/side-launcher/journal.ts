@@ -26,6 +26,8 @@ const places = (): Place[] => {
 }
 export const journalSize = () => entries().length
 export const placeNames = () => places().map((p) => p.name)
+// 登録した「家」の位置。なければ null
+export const homeSpot = (): { lat: number; lon: number } | null => places().find((p) => /^(家|自宅|おうち)$/.test(p.name.trim())) ?? null
 export const clearJournal = () => G.Storage.set(LOG_KEY, [])
 
 // ---- 場所 ----
