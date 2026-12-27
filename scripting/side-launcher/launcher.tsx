@@ -6,7 +6,7 @@
 import * as S from "scripting"
 import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadShow, loadSide, loadTheme, saveFont, playHaptic, presetURL, saveGroups, saveHaptic, saveHomeMode, saveShow, saveSide, saveTheme, searchStore, isStorePage, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { AIM, Art, Cmd, APP_GLYPHS, GLYPHS, aimMarks, appRing, boldArcs, crosses, debris, emblem, geometry, hatch, hubRing, iconRing, orbits, outerRing, pickRing, rimArcs, signal, sparkles, spoke, thorns, waveRing } from "./art"
-import { ARM, Branch, CELL_AT, CHARGE, COMMANDS, Command, DOWN, GATE, HOLD, Joint, LINGER, NodeName, OPENS, Piece, Ray, Spot, TRACK, UP, arcGauge, armArt, cellPlate, finished, joints, knobArt, sceneArt, spot, trace, trackArt, treeArt, trunkArt, waves } from "./command"
+import { ARM, Branch, CELL_AT, CHARGE, COMMANDS, Command, DOWN, GATE, HOLD, Joint, LANCE, LINGER, NodeName, OPENS, Piece, Ray, Spot, THROUGH, TRACK, UP, arcGauge, armArt, cellPlate, finished, isStraight, joints, knobArt, lanceArt, sceneArt, spot, trace, trackArt, treeArt, trunkArt, waves } from "./command"
 import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { askOpen, lastAsk, sendEnding } from "./signal"
@@ -1542,7 +1542,7 @@ function MoneyBook({ first, onDone }: { first: string; onDone: () => void }) {
 // 奥へ引き、輪に沿って上か下へ曲げると、どの分類からでも予定や天気が開く
 
 const GATES = [1, -1].map((way) => ({
-  joints: joints(way), arm: armArt(way), up: trackArt(-1, way), down: trackArt(1, way), trunk: trunkArt(way), waves: waves(way),
+  joints: joints(way), arm: armArt(way), up: trackArt(-1, way), down: trackArt(1, way), trunk: trunkArt(way), waves: waves(way), lance: lanceArt(way),
 }))
 const KNOB = knobArt()
 const LAP = markRing(26)
@@ -1708,7 +1708,7 @@ function CommandPad({ side, list, ready, pad }: {
   const up = stage === 2 || stage === 3, done = stage === 3, gone = stage === 4
   const gate = GATES[way > 0 ? 0 : 1]
   const f = { width: GATE, height: GATE }
-  const canPlan = list.some((c) => c.id === "plan")
+  const canPlan = list.some((c) => c.id === "plan"), canPay = list.some((c) => c.id === "pay")
 
   // 出すときの電池・予定・気温。前に読めていれば、長押しの間に予定を読み直しておく
   const [plans, setPlans] = useState(null as Plan[] | null)
@@ -1729,13 +1729,15 @@ function CommandPad({ side, list, ready, pad }: {
 
   // つまみは道から外れない。奥まで引くと曲がり、そこからは輪に沿って動く
   const bent = hits.includes("bend")
-  const end = done ? (hits.includes("top") ? -1 : 1) : 0
+  const end = done ? (hits.includes("top") ? -1 : hits.includes("far") ? 2 : 1) : 0 // 2 は、奥へ突き抜けた
+  const straight = canPay && bent && !end && !!tip && isStraight(tip, way)
+  const past = end === 2 ? 1 : straight ? Math.min(1, ((tip!.x * way) - TRACK - 10) / (THROUGH - TRACK - 10)) : 0 // どこまで突き抜けたか
   const across = bent ? TRACK : Math.max(0, Math.min(TRACK, ((tip?.x ?? 0) * way - SLACK) * (TRACK / (TRACK - SLACK))))
   const finger = tip ? (Math.atan2(tip.y, Math.max(1, tip.x * way)) * 180) / Math.PI : 0
-  const turned = end ? (end < 0 ? UP : DOWN) : bent ? Math.max(canPlan ? UP : 0, Math.min(DOWN, finger)) : 0
-  const aim = end || (turned < -9 ? -1 : turned > 9 ? 1 : 0) // 向かっている方
+  const turned = past ? 0 : end ? (end < 0 ? UP : DOWN) : bent ? Math.max(canPlan ? UP : 0, Math.min(DOWN, finger)) : 0
+  const aim = end || (past ? 2 : 0) || (turned < -9 ? -1 : turned > 9 ? 1 : 0) // 向かっている方。2 は奥
   const amount = Math.round((bent ? turned / (turned < 0 ? UP : DOWN) : across / TRACK) * 100)
-  const knob = bent ? spot(turned, TRACK, way) : { x: across * way, y: 0 }
+  const knob = past ? { x: (end ? LANCE : tip!.x * way) * way, y: 0 } : bent ? spot(turned, TRACK, way) : { x: across * way, y: 0 }
   const click = spring(0.14, 0, `${hits.length}${done}`) // 曲がる所と行き先では、かちっとはまる
   const armLit = gate.arm.pieces.filter((p) => across >= p.at).length
   const upLit = gate.up.filter((p) => -turned >= p.at).length
@@ -1766,10 +1768,10 @@ function CommandPad({ side, list, ready, pad }: {
   const branches = useMemo(() => (
     <ZStack frame={f} opacity={up ? 1 : 0} animation={spring(up ? 0.01 : 0.14, 0, up)}>
       {halves.map((h) => (
-        <ZStack key={`half-${h.m}`} frame={f} opacity={aim === -h.m ? 0.28 : 1} animation={spring(0.24, 0, aim)}>{h.body}</ZStack>
+        <ZStack key={`half-${h.m}`} frame={f} opacity={aim && aim !== h.m ? 0.28 : 1} rotationEffect={end === 2 ? h.m * 9 * way : 0} animation={spring(0.24, 0, `${aim}${end}`)}>{h.body}</ZStack>
       ))}
     </ZStack>
-  ), [up, halves, aim])
+  ), [up, halves, aim, end])
   // 扇の下地と、電池・一日の目盛り。輪の側から外へ広がる
   const scene = useMemo(() => {
     const gauges = [!facts.next || !canPlan ? null : arcGauge(-1, facts.next.near, way), arcGauge(1, facts.day, way)]
@@ -1780,14 +1782,14 @@ function CommandPad({ side, list, ready, pad }: {
           return (
             <ZStack key={`scene-${i}`} frame={f} scaleEffect={shown ? 1 : 0.88} opacity={shown ? 1 : 0} animation={spring(shown ? 0.36 : 0.16, shown ? 0.2 : 0, shown)}>
               {[-1, 1].map((m, k) => canPlan || m > 0 ? (
-                <ZStack key={`slab-${m}`} frame={f} opacity={!aim ? 0.6 : aim === m ? 1 : 0.2} animation={spring(0.26, 0, aim)}>
+                <ZStack key={`slab-${m}`} frame={f} opacity={!aim ? 0.6 : aim === m ? 1 : 0.2} rotationEffect={end === 2 ? m * 9 * way : 0} animation={spring(0.26, 0, `${aim}${end}`)}>
                   <PathShape path={pathOf(art.soft[k].dot)} fill={ink(0.26)} frame={f} />
                   <PathShape path={pathOf(art.heavy[k].dot)} fill={C.shine} frame={f} opacity={0.88} />
                 </ZStack>
               ) : null)}
               <Lines art={art.line} color={ink(0.34)} width={0.8} />
               {i === 0 ? gauges.map((g, k) => g ? (
-                <ZStack key={`gauge-${k}`} frame={f} opacity={aim === (k ? -1 : 1) ? 0.3 : 1} animation={spring(0.24, 0, aim)}>
+                <ZStack key={`gauge-${k}`} frame={f} opacity={aim && aim !== (k ? 1 : -1) ? 0.3 : 1} animation={spring(0.24, 0, aim)}>
                   <PathShape path={pathOf(g.rest.dot)} fill={ink(0.2)} frame={f} />
                   <PathShape path={pathOf(g.lit.dot)} fill={ink(0.8)} frame={f} />
                 </ZStack>
@@ -1797,7 +1799,7 @@ function CommandPad({ side, list, ready, pad }: {
         })}
       </ZStack>
     )
-  }, [spread, side, canPlan, facts, aim, themeName])
+  }, [spread, side, canPlan, facts, aim, end, themeName])
 
   // なぞりに合わせて光るもの。光る本数が変わったときだけ描き直す
   const wave = up ? gate.waves.filter((w) => across >= w.at).length : 0
@@ -1805,7 +1807,7 @@ function CommandPad({ side, list, ready, pad }: {
   const glow = useMemo(() => (
     <ZStack frame={f}>
       {gate.waves.map((w, i) => (
-        <ZStack key={`wave-${i}`} frame={f} opacity={aim === -w.half || (!canPlan && w.half < 0) ? 0 : 0.7} animation={spring(0.24, 0, aim)}>
+        <ZStack key={`wave-${i}`} frame={f} opacity={(aim && aim !== w.half) || (!canPlan && w.half < 0) ? 0 : 0.7} animation={spring(0.24, 0, aim)}>
           <RayView ray={w} on={i < wave} />
         </ZStack>
       ))}
@@ -1862,7 +1864,7 @@ function CommandPad({ side, list, ready, pad }: {
   }, [up, side, canPlan, armLit, upLit, downLit, themeName])
 
   // 真ん中の輪と曲がる所は、指に合わせて歯車のように回る（少しずつ、段で動かす）
-  const turnHub = Math.round((across / TRACK) * 9) * 10 + Math.round(turned / 7) * 10
+  const turnHub = Math.round((across / TRACK) * 9) * 10 + Math.round(turned / 7) * 10 + Math.round(past * 6) * 10
   // 関節と、そこへ飛んでくる記号
   const nodes = useMemo(() => {
     const j = gate.joints
@@ -1884,9 +1886,9 @@ function CommandPad({ side, list, ready, pad }: {
     return (
       <ZStack frame={f}>
         <JointView joint={j.hub} at={{ x: 0, y: 0 }} up={up} spin={turnHub * way} delay={0} />
-        <JointView joint={j.bend} at={spot(0, TRACK, way)} up={up} spin={bent ? 45 - Math.round(turned / 7) * 10 * way : 0} delay={0} />
+        <JointView joint={j.bend} at={spot(0, TRACK, way)} up={up} spin={bent ? 45 - (Math.round(turned / 7) - Math.round(past * 6)) * 10 * way : 0} delay={0} />
         {canPlan ? <JointView joint={j.plan} at={spot(UP, TRACK, way)} up={up} spin={end < 0 ? 60 * way : 0} delay={0.24} dim={aim > 0 ? 0.4 : 1} /> : null}
-        <JointView joint={j.weather} at={spot(DOWN, TRACK, way)} up={up} spin={end > 0 ? 60 * way : 0} delay={0.24} dim={aim < 0 ? 0.4 : 1} />
+        <JointView joint={j.weather} at={spot(DOWN, TRACK, way)} up={up} spin={end === 1 ? 60 * way : 0} delay={0.24} dim={aim && aim !== 1 ? 0.4 : 1} />
         {/* 電池。線が届くと大きく回りながら開き、そのあとは指に合わせて逆向きに回る */}
         <JointView joint={j.cell} at={{ x: CELL_AT.x * way, y: CELL_AT.y }} up={up} spin={-turnHub * way} delay={0.4} dim={aim > 0 ? 0.4 : 1} wind={400} long={0.9} />
         {cell ? (
@@ -1895,10 +1897,43 @@ function CommandPad({ side, list, ready, pad }: {
           </ZStack>
         ) : null}
         {canPlan ? glyph("fly-plan", "calendar", spot(UP, TRACK, way), 0.82, aim > 0 ? 0.4 : 1) : null}
-        {glyph("fly-weather", "cloud.sun.fill", spot(DOWN, TRACK, way), 0.72, aim < 0 ? 0.4 : 1)}
+        {glyph("fly-weather", "cloud.sun.fill", spot(DOWN, TRACK, way), 0.72, aim && aim !== 1 ? 0.4 : 1)}
       </ZStack>
     )
   }, [up, gone, side, canPlan, bent, turnHub, end, aim, fly, facts, themeName])
+
+  // 奥へ突き抜ける槍と、その先の関節。扇が 2 段まで開いたら出す
+  const lanceUp = up && spread >= 2
+  const lanceLit = gate.lance.pieces.filter((p) => past >= p.at).length
+  const lanceDim = aim && aim !== 2 ? 0.3 : 1
+  const lance = useMemo(() => canPay ? (
+    <ZStack frame={f}>
+      <ZStack frame={f} opacity={lanceUp ? lanceDim : 0} animation={spring(0.24, 0, `${lanceUp}${lanceDim}`)}>
+        <Lines art={gate.lance.line} color={ink(0.5)} width={0.8} />
+        {gate.lance.pieces.map((p, i) => {
+          const g = { width: p.art.size, height: p.art.size }
+          return (
+            <ZStack key={`lance-${i}`} frame={g} offset={{ x: p.x, y: 0 }}>
+              <PathShape path={pathOf(p.art.dot)} fill={DARK} frame={g} />
+              <PathShape path={pathOf(p.art.dot)} stroke={stroke(ink(0.6), 0.9)} frame={g} />
+              <ZStack frame={g} scaleEffect={i < lanceLit ? 1 : 1.35} opacity={i < lanceLit ? 1 : 0} animation={spring(0.16, 0.2, i < lanceLit)}>
+                <Plates cmds={p.art.dot} size={p.art.size} />
+              </ZStack>
+            </ZStack>
+          )
+        })}
+        <ZStack frame={{ width: 70, height: 14 }} offset={{ x: LANCE * way, y: 33 }}>
+          <Text font={{ name: `${MONO}-Bold`, size: 9 }} lineLimit={1} foregroundStyle={C.bright}>PayPay</Text>
+        </ZStack>
+      </ZStack>
+      <JointView joint={gate.joints.weather} at={{ x: LANCE * way, y: 0 }} up={lanceUp} spin={Math.round(past * 6) * 15 * way} delay={0.08} dim={lanceDim} />
+      <ZStack frame={{ width: 40, height: 40 }} offset={{ x: LANCE * way, y: 0 }}>
+        <ZStack frame={{ width: 40, height: 40 }} scaleEffect={lanceUp ? 0.62 : 0.2} opacity={lanceUp ? lanceDim : 0} animation={spring(0.3, 0.1, `${lanceUp}${lanceDim}`)}>
+          <Glyph symbol="yensign.circle.fill" on={lanceUp} />
+        </ZStack>
+      </ZStack>
+    </ZStack>
+  ) : null, [canPay, lanceUp, lanceLit, lanceDim, Math.round(past * 6), side, themeName])
 
   // 文字。扇の線と同じ向きに置く
   const words = useMemo(() => {
@@ -1914,20 +1949,20 @@ function CommandPad({ side, list, ready, pad }: {
         </ZStack>
       )
     }
-    const code = `00-${bent ? "01" : "__"}-${done ? (end < 0 ? "02" : "03") : "__"}`
+    const code = `00-${bent ? "01" : "__"}-${done ? (end < 0 ? "02" : end === 1 ? "03" : "04") : "__"}`
     const x = (TRACK + 27 + 60) * way
     return (
       <ZStack frame={f} opacity={up ? 1 : 0} animation={fade(0.5)}>
-        {list.map(names)}
+        {list.filter((c) => c.id !== "pay").map(names)}
         {level === null ? null : (
           <ZStack frame={{ width: 50, height: 16 }} offset={{ x: CELL_AT.x * way, y: CELL_AT.y + 33 }}>
             <Text font={{ name: `${MONO}-Bold`, size: 9 }} foregroundStyle={C.bright}>{`${Math.round(level * 100)}%`}</Text>
           </ZStack>
         )}
-        <ZStack frame={{ width: 120, height: 18 }} offset={{ x, y: -7 }}>
+        <ZStack frame={{ width: 120, height: 18 }} offset={{ x, y: canPay ? -21 : -7 }}>
           <Line text={done ? "ACCESS GRANTED" : "COMMAND INPUT"} size={11} color={C.bright} width={120} right={nearSide} bold />
         </ZStack>
-        <ZStack frame={{ width: 120, height: 16 }} offset={{ x, y: 8 }}>
+        <ZStack frame={{ width: 120, height: 16 }} offset={{ x, y: canPay ? 22 : 8 }}>
           <HStack spacing={0} frame={{ width: 120, height: 16 }}>
             {nearSide ? <Line text={code} size={9} color={ink(0.6)} width={60} right /> : <Seconds on={up} right={false} />}
             {nearSide ? <Seconds on={up} right /> : <Line text={code} size={9} color={ink(0.6)} width={60} />}
@@ -1953,7 +1988,7 @@ function CommandPad({ side, list, ready, pad }: {
         ) : null}
       </ZStack>
     )
-  }, [up, side, facts, aim, bent, done, end, canPlan, list, themeName])
+  }, [up, side, facts, aim, bent, done, end, canPlan, canPay, list, themeName])
 
   if (!placedAll) return <ZStack frame={{ width: WHEEL, height: WHEEL }}>{trunk}</ZStack>
   const hand = spot(turned, TRACK + 48, way), dot = spot(turned, TRACK + 50, way)
@@ -1970,11 +2005,12 @@ function CommandPad({ side, list, ready, pad }: {
         {glow}
         {trunk}
         {track}
+        {lance}
         {nodes}
         {words}
 
         {/* 指に付いて回る線と、どこまで曲げたか */}
-        <ZStack frame={f} opacity={up && aim && !done ? 1 : 0} animation={spring(0.12, 0, `${up}${!!aim}${done}`)}>
+        <ZStack frame={f} opacity={up && aim && aim !== 2 && !done ? 1 : 0} animation={spring(0.12, 0, `${up}${aim}${done}`)}>
           {placed("hand", hand, 62, 1.2, turned * way, <Rectangle fill={C.bright} frame={{ width: 62, height: 1.2 }} />)}
           <ZStack frame={{ width: 6, height: 6 }} offset={dot}><Disc size={5.5} color={C.bright} /></ZStack>
           <ZStack frame={{ width: 30, height: 16 }} offset={{ x: dot.x + 14 * way, y: dot.y + 9 }}>
@@ -1996,7 +2032,7 @@ function CommandPad({ side, list, ready, pad }: {
           </ZStack>
         </ZStack>
         {/* 行き先に届いたときに広がる輪 */}
-        <ZStack frame={{ width: LAP.size, height: LAP.size }} offset={spot(end < 0 ? UP : DOWN, TRACK, way)}>
+        <ZStack frame={{ width: LAP.size, height: LAP.size }} offset={end === 2 ? { x: LANCE * way, y: 0 } : spot(end < 0 ? UP : DOWN, TRACK, way)}>
           <ZStack frame={{ width: LAP.size, height: LAP.size }} scaleEffect={done ? 2.4 : 0.8} opacity={done ? 0.8 : 0} animation={spring(0.36, 0, done)}>
             <Lines art={LAP} color={C.bright} width={0.7} />
           </ZStack>
@@ -2661,7 +2697,7 @@ function Editor(props: {
         {weather ? (
           <Section
             header={<Text>予定と天気</Text>}
-            footer={<Text>{`正面の記号をもう一度タップすると、${planOn ? "予定・" : ""}時間ごとの天気・曜日ごとの天気の順に切り替わります。予定は iPhone の「カレンダー」から読むだけで、書き換えません。${planOn ? "カレンダーと" : ""}位置情報の許可が必要です。\n\n真ん中の丸を長押しして、指を離さずに奥へ引き、${planOn ? "上へ曲げると予定、" : ""}下へ曲げると天気が、どの分類からでも開きます。`}</Text>}
+            footer={<Text>{`正面の記号をもう一度タップすると、${planOn ? "予定・" : ""}時間ごとの天気・曜日ごとの天気の順に切り替わります。予定は iPhone の「カレンダー」から読むだけで、書き換えません。${planOn ? "カレンダーと" : ""}位置情報の許可が必要です。\n\n真ん中の丸を長押しして、指を離さずに奥へ引き、${planOn ? "上へ曲げると予定、" : ""}下へ曲げると天気が、どの分類からでも開きます。曲げずに奥へ突き抜けると PayPay が開きます。`}</Text>}
           >
             <Button title={`今日の予定：${planOn ? "出す" : "出さない"}（タップで変更）`} action={() => { savePlanOn(!planOn); setPlanOn(!planOn) }} />
           </Section>
@@ -2920,6 +2956,17 @@ function Main({ group }: { group?: string }) {
     const w = screen?.width > 0 ? screen.width : 393, h = screen?.height > 0 ? screen.height : 852
     return { x: p.x - (side === "right" ? w - EDGE : EDGE), y: p.y - (h / 2 + 12) }
   }
+  // 奥へ突き抜けたとき。分類に入っている PayPay（開き方を変えていればその形）を開く
+  const pay = async () => {
+    const app = groups.flatMap((g: Group) => g.apps).find((a: App) => a.name === "PayPay") ?? PRESETS.find((p) => p.name === "PayPay")
+    if (!app) return shutPad()
+    launching.current = true
+    setFan(false) // コマンドが消えたあとに、アプリの扇を出さない
+    shutPad(true)
+    if (await openApp(app, finish)) return
+    endLaunch() // 開けなかったら元に戻す
+    setFan(true)
+  }
   // どの分類からでも開く。もう開いているときは、そのまま開く動きをやり直す（コマンドが閉じると、ひとりでに開き直す）
   const jump = (command: Command) => {
     const to = command.id === "plan" || !loadPlanOn() ? 0 : 1
@@ -2979,6 +3026,7 @@ function Main({ group }: { group?: string }) {
     c.done = true
     pad.current({ stage: 3, hits, tip: null })
     c.timers = [setTimeout(() => {
+      if (command.id === "pay") return void pay()
       shutPad(true)
       jump(command)
     }, 380)]

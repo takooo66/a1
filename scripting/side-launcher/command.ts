@@ -1,10 +1,10 @@
-// 真ん中を長押しして、奥へ引き、ダイヤルの輪に沿って上か下へ曲げるコマンド。点の場所と、順番の判定（計算だけ）
+// 真ん中を長押しして、奥へ引き、ダイヤルの輪に沿って上か下へ曲げるか、そのまま奥へ突き抜けるコマンド。点の場所と、順番の判定（計算だけ）
 
 import type { Art, Cmd } from "./art"
 
 export type Spot = { x: number; y: number }
-export type NodeName = "hub" | "bend" | "top" | "bottom"
-export type Command = { id: "plan" | "weather"; name: string; path: NodeName[] }
+export type NodeName = "hub" | "bend" | "top" | "bottom" | "far"
+export type Command = { id: "plan" | "weather" | "pay"; name: string; path: NodeName[] }
 
 export const TRACK = 145 // 指でなぞる輪の半径。ダイヤルの外の輪と同じ
 export const UP = -56 // 輪の上での、行き先の角度（奥が 0 度）
@@ -13,6 +13,9 @@ export const HOLD = 380 // 長押しとみなすまで（ミリ秒）
 export const CHARGE = 110 // 長押しの途中の印を出し始めるまで
 export const LINGER = 4000 // 長押しだけで指を離したとき、なぞるのを待つ時間
 const HIT = 40 // 指がここまで近づいたら、点を通ったとみなす
+const FAR = 262 // 突き抜ける先の点。曲げるときに勢いで行き過ぎても、届かない遠さにする
+const FAR_HIT = 52
+export const THROUGH = FAR - FAR_HIT // 奥へここまで引いたら、突き抜けたとみなす
 
 // 角度 a・半径 r の場所。way = 画面の内側の向き（左から出しているとき 1、右のとき -1。左右が逆になる）
 export function spot(a: number, r: number, way: number): Spot {
@@ -20,13 +23,20 @@ export function spot(a: number, r: number, way: number): Spot {
   return { x: r * Math.cos(t) * way, y: r * Math.sin(t) }
 }
 
-const ANGLES: Record<NodeName, number> = { hub: 0, bend: 0, top: UP, bottom: DOWN }
-export const nodeAt = (name: NodeName, way: number): Spot => spot(ANGLES[name], name === "hub" ? 0 : TRACK, way)
+const ANGLES: Record<NodeName, number> = { hub: 0, bend: 0, top: UP, bottom: DOWN, far: 0 }
+export const nodeAt = (name: NodeName, way: number): Spot => spot(ANGLES[name], name === "hub" ? 0 : name === "far" ? FAR : TRACK, way)
 
 export const COMMANDS: Command[] = [
   { id: "plan", name: "予定", path: ["hub", "bend", "top"] },
   { id: "weather", name: "天気", path: ["hub", "bend", "bottom"] },
+  { id: "pay", name: "PayPay", path: ["hub", "bend", "far"] },
 ]
+
+// 曲げずに、奥へ突き抜けようとしているか
+export const isStraight = (p: Spot, way: number): boolean => {
+  const x = p.x * way, y = Math.abs(p.y)
+  return x > TRACK + 10 && (y < x * 0.17 || (x > 195 && y < FAR_HIT))
+}
 
 // 点 p から線分 ab までの距離。速くなぞって、間の位置が飛んでも見落とさない
 function distance(p: Spot, a: Spot, b: Spot): number {
@@ -44,7 +54,7 @@ export function trace(list: Command[], hits: NodeName[], from: Spot, to: Spot, w
     const next = list
       .filter((c) => now.every((h, i) => c.path[i] === h) && c.path.length > now.length)
       .map((c) => c.path[now.length])
-      .find((name) => distance(nodeAt(name, way), from, to) < HIT)
+      .find((name) => distance(nodeAt(name, way), from, to) < (name === "far" ? FAR_HIT : HIT))
     if (next) {
       now = [...now, next]
       again = true
@@ -188,6 +198,21 @@ export function arcGauge(m: number, part: number, way: number): { lit: Art; rest
   const n = 18, on = Math.round(Math.max(0, Math.min(1, part)) * n)
   const cells = (a: number, b: number) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i).flatMap((i) => plate(O, 176, 182, m * (13 + i * 1.8), m * (14.1 + i * 1.8)))
   return { lit: mirror({ size: GATE, line: [], dot: cells(0, on) }, way), rest: mirror({ size: GATE, line: [], dot: cells(on, n) }, way) }
+}
+
+// 奥へ突き抜ける槍。先へ行くほど細い板が並び、引いた分だけはまる（at = 0〜1）
+export const LANCE = 288 // 先の関節の場所
+export function lanceArt(way: number): { line: Art; pieces: Piece[] } {
+  const size = 40, c = size / 2
+  const pieces = [[182, 9, 4.6], [204, 9, 3.8], [226, 9, 3], [247, 8, 2.2]].map(([x, w, h], i): Piece => {
+    const next = h - 0.8
+    const dot: Cmd[] = [
+      { t: "M", x: c - w, y: c - h }, { t: "L", x: c + w - 2, y: c - next }, { t: "L", x: c + w + 1, y: c },
+      { t: "L", x: c + w - 2, y: c + next }, { t: "L", x: c - w, y: c + h }, { t: "L", x: c - w + 3, y: c }, { t: "Z" },
+    ]
+    return { x: x * way, y: 0, at: 0.08 + i * 0.25, art: mirror({ size, line: [], dot }, way) }
+  })
+  return { line: mirror({ size: GATE, line: seg(at(TRACK + 20, 0), at(LANCE - 24, 0)), dot: [] }, way), pieces }
 }
 
 // 真ん中から奥へ伸びる腕。骨組みと、なぞると白くなる部品（at = そこまで引いたら白くなる場所）
