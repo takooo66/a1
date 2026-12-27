@@ -2323,6 +2323,10 @@ function Wheel(props: {
 const SAME_NAME = "ショートカットアプリに表示されている名前と、まったく同じにしてください"
 const SYMBOL_ROWS = Array.from({ length: Math.ceil(Object.keys(GLYPHS).length / 6) }, (_, i) => Object.keys(GLYPHS).slice(i * 6, i * 6 + 6))
 
+// 設定のページ。"" は最初の一覧
+type Part = "" | "apps" | "look" | "move" | "save"
+const PARTS: Record<Part, string> = { "": "ランチャーの設定", apps: "分類とアプリ", look: "見た目", move: "動き", save: "バックアップ" }
+
 function Editor(props: {
   groups: Group[]; first: number; side: Side; theme: ThemeName; onTheme: (t: ThemeName) => void
   backdrop: Backdrop; onBackdrop: (b: Backdrop) => void
@@ -2682,11 +2686,38 @@ function Editor(props: {
     </Button>
   )
 
+  const [part, setPart] = useState("" as Part)
+  const on = (p: Part) => part === p
+  const goTo = (p: Part) => { setMarking(-1); setPart(p) }
+  const link = (p: Part, icon: string, about: string) => (
+    <Button key={`part-${p}`} buttonStyle="plain" action={() => goTo(p)}>
+      <HStack spacing={12} contentShape="rect">
+        <Image systemName={icon} foregroundStyle="gray" />
+        <Text>{PARTS[p]}</Text>
+        <Spacer />
+        <Text font="footnote" foregroundStyle="gray">{about}</Text>
+        <Image systemName="chevron.right" foregroundStyle="gray" />
+      </HStack>
+    </Button>
+  )
+
+  // key をページごとに変えて、ページを移ったら一番上から見せる
   return (
     <NavigationStack>
-      <List navigationTitle="ランチャーの設定">
+      <List key={`part-${part}`} navigationTitle={PARTS[part as Part]}>
         <Section>
           <Button title="完了" action={() => onDone(at)} />
+          {on("") ? null : <Button title="‹ 設定の一覧にもどる" action={() => goTo("")} />}
+        </Section>
+        {on("") ? (
+          <Section>
+            {link("apps", "square.grid.2x2", "追加・編集・並べ替え")}
+            {link("look", "paintpalette", "色・背景・文字・振動")}
+            {link("move", "hand.tap", "出る側・タップ")}
+            {link("save", "arrow.clockwise", "保存・復元")}
+          </Section>
+        ) : null}
+        {on("look") ? <Section>
           <Button
             title={theme === "silver" ? "色：銀（タップで金に）" : "色：金（タップで銀に）"}
             action={() => onTheme(theme === "silver" ? "gold" : "silver")}
@@ -2695,6 +2726,8 @@ function Editor(props: {
             title={`アプリを開くときの演出：${show ? "する" : "しない"}（タップで変更）`}
             action={() => { saveShow(!show); setShow(!show) }}
           />
+        </Section> : null}
+        {on("move") ? <Section>
           <Button
             title={side === "right" ? "出てくる側：右（タップで左に）" : "出てくる側：左（タップで右に）"}
             action={() => onSide(side === "right" ? "left" : "right")}
@@ -2707,8 +2740,8 @@ function Editor(props: {
               setHome(next)
             }}
           />
-        </Section>
-        {canStay() ? (
+        </Section> : null}
+        {on("move") && canStay() ? (
           <Section
             header={<Text>すばやく出す（試作）</Text>}
             footer={<Text>使い終わったランチャーを裏で待たせておき、2 回目から Scripting の画面を挟まずに出します。ショートカットの「URL を開く」を、コピーした URL に変えてください。</Text>}
@@ -2720,7 +2753,7 @@ function Editor(props: {
             {staying ? <Button title="呼び出し用の URL をコピー" action={copyStayURL} /> : null}
           </Section>
         ) : null}
-        <Section
+        {on("look") ? <Section
           header={<Text>背景</Text>}
           footer={<Text>「ホーム画面」は、ホーム画面のスクリーンショットを敷いて、透けているように見せます。</Text>}
         >
@@ -2738,8 +2771,8 @@ function Editor(props: {
               action={() => onBackdrop({ ...backdrop, shade: !backdrop.shade })}
             />
           ) : null}
-        </Section>
-        <Section header={<Text>中央の文字のフォント</Text>}>
+        </Section> : null}
+        {on("look") ? <Section header={<Text>中央の文字のフォント</Text>}>
           {[...FONTS, ...(FONTS.some((f) => f.label === hubFont.label) ? [] : [hubFont])].map((f) => (
             <Button key={`font-${f.label}`} buttonStyle="plain" action={() => onFont(f)}>
               <HStack spacing={12} contentShape="rect">
@@ -2757,8 +2790,8 @@ function Editor(props: {
             </Button>
           ))}
           <Button title="iPhone のフォントから選ぶ" action={pickFont} />
-        </Section>
-        <Section header={<Text>回したときの振動（タップで試せます）</Text>}>
+        </Section> : null}
+        {on("look") ? <Section header={<Text>回したときの振動（タップで試せます）</Text>}>
           {availableHaptics().length === 0 ? <Text>この Scripting では、振動の機能が見つかりませんでした</Text> : null}
           {[...availableHaptics(), { name: "", label: "なし" }].map((h) => (
             <Button
@@ -2767,8 +2800,8 @@ function Editor(props: {
               action={() => pickHaptic(h.name)}
             />
           ))}
-        </Section>
-        <Section header={<Text>変更する分類</Text>}>
+        </Section> : null}
+        {on("apps") ? <Section header={<Text>変更する分類</Text>}>
           {groups.map((g, i) => (
             <Button key={`g-${i}`} title={`${i === at ? "● " : ""}${g.name}${g.kind ? "" : `（${g.apps.length}）`}`} action={() => { setAt(i); setMarking(-1) }} />
           ))}
@@ -2776,16 +2809,16 @@ function Editor(props: {
           {groups.some((g) => g.kind === "weather") ? null : (
             <Button title="＋ 今日（予定と天気）" action={() => { onGroups([...groups, WEATHER_GROUP]); setAt(groups.length); setMarking(-1) }} />
           )}
-        </Section>
-        <Section header={<Text>{`「${groups[at].name}」の設定`}</Text>}>
+        </Section> : null}
+        {on("apps") ? <Section header={<Text>{`「${groups[at].name}」の設定`}</Text>}>
           <Button title="名前を変える" action={rename} />
           <Button title="この分類を開く URL をコピー" action={copyURL} />
           {symbolRows(groups[at].symbol, (symbol) => setGroup({ symbol }))}
           {at > 0 ? <Button title="1 つ前へ" action={() => move(-1)} /> : null}
           {at < groups.length - 1 ? <Button title="1 つ後ろへ" action={() => move(1)} /> : null}
           {groups.length > 1 ? <Button title="この分類を削除" role="destructive" action={removeGroup} /> : null}
-        </Section>
-        {weather ? (
+        </Section> : null}
+        {on("apps") && weather ? (
           <Section
             header={<Text>予定と天気</Text>}
             footer={<Text>{`正面の記号をもう一度タップすると、${planOn ? "予定・" : ""}時間ごとの天気・曜日ごとの天気の順に切り替わります。予定は iPhone の「カレンダー」から読むだけで、書き換えません。${planOn ? "カレンダーと" : ""}位置情報の許可が必要です。\n\n真ん中の丸を長押しして、指を離さずに奥へ引き、${planOn ? "上へ曲げると予定、" : ""}下へ曲げると天気が、どの分類からでも開きます。曲げずに奥へ突き抜けると PayPay が開きます。`}</Text>}
@@ -2793,7 +2826,7 @@ function Editor(props: {
             <Button title={`今日の予定：${planOn ? "出す" : "出さない"}（タップで変更）`} action={() => { savePlanOn(!planOn); setPlanOn(!planOn) }} />
           </Section>
         ) : null}
-        {weather ? null : (
+        {on("apps") && !weather ? (
           <Section
             header={<Text>家計簿</Text>}
             footer={<Text>PayPay の履歴から、今月の残りと使った先を扇形に出します。正面の記号をもう一度タップすると、アプリと切り替わります。</Text>}
@@ -2806,8 +2839,8 @@ function Editor(props: {
               }}
             />
           </Section>
-        )}
-        {weather ? null : (
+        ) : null}
+        {on("apps") && !weather ? (
           <Section header={<Text>{`「${groups[at].name}」の中身（${PAGE} 個ごとに 1 ページ・タップで並べ替えや変更）`}</Text>}>
             {apps.flatMap((a, i) => [
               ...(i > 0 && i % PAGE === 0 ? [<Text key={`page-${i}`} font="footnote">{`ここから ${i / PAGE + 1} ページ目`}</Text>] : []),
@@ -2821,8 +2854,8 @@ function Editor(props: {
                 })
               : null}
           </Section>
-        )}
-        {weather ? null : (
+        ) : null}
+        {on("apps") && !weather ? (
           <Section
             header={<Text>よく使う順に並べ替え</Text>}
             footer={<Text>ランチャーから開いた回数を数えています。勝手には並べ替えません。</Text>}
@@ -2831,8 +2864,8 @@ function Editor(props: {
             <Button title="全部の分類を並べ替える" action={() => sortUse()} />
             {sorted ? <Button title="元の並びに戻す" action={unsortUse} /> : null}
           </Section>
-        )}
-        {weather ? null : (
+        ) : null}
+        {on("apps") && !weather ? (
           <Section
             header={<Text>アプリ以外を追加</Text>}
             footer={<Text>追加したあと、上の一覧でタップすると、名前や記号を変えられます。</Text>}
@@ -2840,27 +2873,27 @@ function Editor(props: {
             <Button title="＋ ショートカット" action={addShortcut} />
             <Button title="＋ サイト" action={addSite} />
           </Section>
-        )}
-        {weather ? null : (
+        ) : null}
+        {on("apps") && !weather ? (
           <Section header={<Text>App Store から探して追加</Text>}>
             <TextField title="アプリ名" value={term} onChanged={setTerm} />
             <Button title="検索" action={search} />
             {note ? <Text font="footnote">{note}</Text> : null}
             {found.map((a) => row(a, "plus.circle", () => addFound(a)))}
           </Section>
-        )}
-        {weather ? null : (
+        ) : null}
+        {on("apps") && !weather ? (
           <Section header={<Text>すぐ追加できるアプリ</Text>}>
             {rest.map((a) => row(a, "plus.circle", () => onApps([...apps, a])))}
           </Section>
-        )}
-        <Section
+        ) : null}
+        {on("save") ? <Section
           header={<Text>バックアップ</Text>}
           footer={<Text>分類・アプリ・見た目・背景の画像をまとめて保存します。iCloud Drive に置くと、機種変更しても残ります。</Text>}
         >
           <Button title="バックアップを保存" action={backUp} />
           <Button title="バックアップから戻す" action={restore} />
-        </Section>
+        </Section> : null}
       </List>
     </NavigationStack>
   )
