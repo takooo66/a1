@@ -11,6 +11,7 @@ import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeIm
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { askOpen, lastAsk, sendEnding } from "./signal"
 import { SKY } from "./sky"
+import { CHARM_AT, Charm, bigCharm, smallCharm } from "./charm"
 import { SLASH, Slant, ruleArt, slashArt } from "./slant"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
@@ -453,6 +454,46 @@ function TrailView({ mark, angle, way, on, wait }: { mark: Mark; angle: number; 
             <Lines art={art.needle} color={line} width={top ? 1.3 : 1} />
           </ZStack>
         )) : null}
+      </ZStack>
+    </ZStack>
+  )
+}
+
+// 余白の飾り。軸が外へ伸びて、軌道が回り込み、最後に星と矢じりが出る
+// short = 根元が、アプリの「使った跡」と重なる
+function CharmView({ art, angle, swing, on, short, wait }: { art: Charm; angle: number; swing: number; on: boolean; short: boolean; wait: number }) {
+  const wide = { width: FAN * 2, height: FAN * 2 }
+  const f = { width: art.size, height: art.size }
+  const move = (long: number, delay: number) => (on ? spring(long, 0, on, wait + delay) : spring(0.15, 0, on))
+  // back = 出る前に、どれだけ内側にいるか
+  const layer = (back: number, delay: number, body: any) => (
+    <ZStack frame={f} offset={{ x: on ? 0 : -back, y: 0 }} opacity={on ? 1 : 0} animation={move(0.45, delay)}>{body}</ZStack>
+  )
+  return (
+    <ZStack frame={wide}>
+      <ZStack frame={wide} rotationEffect={angle + (on ? 0 : swing)} animation={move(0.8, 0.15)}>
+        <ZStack frame={f} offset={{ x: art.at, y: 0 }}>
+          {art.orbit.line.length ? layer(0, 0.15, <Lines art={art.orbit} color={ink(0.5)} width={0.8} />) : null}
+          {layer(0, 0.4, <PathShape path={pathOf(art.star)} fill={C.bright} frame={f} />)}
+        </ZStack>
+      </ZStack>
+      <ZStack frame={wide} rotationEffect={angle}>
+        <ZStack frame={f} offset={{ x: art.at, y: 0 }}>
+          <ZStack frame={f} opacity={short ? 0 : 1} animation={spring(0.2, 0, short)}>
+            {layer(20, 0, <Lines art={art.head} color={ink(0.8)} width={1} />)}
+          </ZStack>
+          {layer(34, 0.08, (
+            <ZStack frame={f}>
+              <Lines art={art.stem} color={ink(0.8)} width={1} />
+              <PathShape path={pathOf(art.bar)} stroke={{ shapeStyle: ink(0.8), strokeStyle: { lineWidth: 3, lineCap: "butt" } }} frame={f} />
+            </ZStack>
+          ))}
+          <ZStack frame={f} scaleEffect={on ? 1 : 0.5} opacity={on ? 1 : 0} animation={move(0.5, 0.2)}>
+            {art.soft.length ? <PathShape path={pathOf(art.soft)} stroke={stroke(ink(0.42), 0.8)} frame={f} /> : null}
+            <Lines art={art.body} color={ink(0.85)} width={1} />
+          </ZStack>
+          {layer(50, 0.3, <PathShape path={pathOf(art.tip)} fill={C.bright} frame={f} />)}
+        </ZStack>
       </ZStack>
     </ZStack>
   )
@@ -2397,6 +2438,19 @@ function Wheel(props: {
       [mark.step, mark.top, angle, dir, on, wait, themeName],
     )
   })
+  // 余白の飾り。開くたびに形を変え、開いている間は変えない。右上に文字が出る分類では消す
+  const charms = useMemo(() => [bigCharm(-dir, Math.random()), smallCharm(-dir, Math.random())], [dir, calls])
+  const charmed = useRef(false)
+  if (!open) charmed.current = false
+  else if (fan) charmed.current = true
+  const charmOn = charmed.current && apps.length > 0 && !quiet && !launching && !((Device?.screen?.height ?? 846) < 740)
+  const charmShort = apps.length === PAGE - 1 // 6 個のときだけ、飾りと同じ角度にアプリが来る
+  const charm = useMemo(() => (
+    <ZStack frame={{ width: WHEEL, height: WHEEL }}>
+      <CharmView art={charms[0]} angle={front + dir * CHARM_AT} swing={dir * 14} on={charmOn} short={charmShort} wait={0.3} />
+      <CharmView art={charms[1]} angle={front - dir * CHARM_AT} swing={-dir * 10} on={charmOn} short={charmShort} wait={0.4} />
+    </ZStack>
+  ), [charms, front, dir, charmOn, charmShort, themeName])
   // 席はいつも PAGE 個。あとから増やすと、増えた分だけ動かずに急に出てしまう
   const seats = Array.from({ length: PAGE }, (_, i) => {
     const out = fan && (!launching || launch.index === i)
@@ -2423,6 +2477,7 @@ function Wheel(props: {
       {weatherFan}
       {planFan}
       {moneyFan}
+      {charm}
       {trails}
       {launchShow}
       {seats}
