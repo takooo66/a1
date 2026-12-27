@@ -13,7 +13,7 @@ import { askOpen, lastAsk, sendEnding } from "./signal"
 import { SKY } from "./sky"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
-import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
+import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
 import { canRestoreOrder, countUse, keepOrder, restoreOrder, sortByUse, usesOf } from "./usage"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast, tempNow } from "./weather"
@@ -1251,7 +1251,7 @@ function LastPay({ side, on, pay, now }: { side: Side; on: boolean; pay: Pay; no
     <ZStack frame={{ width, height: 56 }} offset={{ x: way * (20 - EDGE + width / 2 - (on ? 0 : 10)), y: 229 }} opacity={on ? 1 : 0} animation={spring(on ? 0.4 : 0.15, 0, on)}>
       <VStack spacing={3}>
         {row("L A S T", 9.5, ink(0.7))}
-        {row(pay.shop, 15, C.bright, true)}
+        {row(chainOf(pay.shop), 15, C.bright, true)}
         {row(`${yen(pay.yen)}・${dayText(pay.at, now)} ${clock(pay.at)}`, 10.5, ink(0.8))}
       </VStack>
     </ZStack>
@@ -1427,8 +1427,8 @@ function MoneyBook({ first, onDone }: { first: string; onDone: () => void }) {
   const choose = async (shop: string) => {
     const list = [...CATS, SKIP]
     const i = await G.Dialog.actionSheet({
-      title: `「${shop}」の分類`,
-      message: "この店の支払いは、前の分もこれからの分も、選んだ分類になります",
+      title: `「${chainOf(shop)}」の分類`,
+      message: "ほかの支店も、前の分もこれからの分も、選んだ分類になります",
       actions: list.map((label) => ({ label })),
     })
     if (typeof i !== "number" || !list[i]) return
@@ -1457,7 +1457,7 @@ function MoneyBook({ first, onDone }: { first: string; onDone: () => void }) {
   }
 
   const month = book ? monthOf(book, now, budget, back) : null
-  const unknown = book && month ? [...new Set(month.pays.filter((p) => isUnknown(book, p.shop)).map((p) => p.shop))] : []
+  const unknown = book && month ? [...new Set(month.pays.filter((p) => isUnknown(book, p.shop)).map((p) => chainOf(p.shop)))] : []
   const pays = book && month ? month.pays.filter((p) => !cat || catOf(book, p.shop) === cat) : []
   const skipped = book && month ? month.pays.some((p) => catOf(book, p.shop) === SKIP) : false
   const d = month ? new Date(month.start) : new Date(now)

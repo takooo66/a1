@@ -45,9 +45,15 @@ async function save(next: Book) {
   book = next
 }
 
+// 「セブン-イレブン - 〇〇店」のような名前から、支店の部分を外す
+export const chainOf = (shop: string): string => shop.split(/\s+[-－–—]/)[0].trim() || shop
+
+// 分類は支店ごとではなく、チェーンごとに覚える
 export async function setRule(shop: string, cat: string) {
   const b = await loadBook()
-  await save({ ...b, rules: { ...b.rules, [shop]: cat } })
+  const chain = chainOf(shop)
+  const rest = Object.entries(b.rules).filter(([name]) => chainOf(name) !== chain) // 支店ごとに覚えていた分は置き換える
+  await save({ ...b, rules: { ...Object.fromEntries(rest), [chain]: cat } })
 }
 
 export const clearBook = () => save({ pays: [], rules: {}, readAt: 0 })
@@ -161,8 +167,9 @@ function guess(shop: string): string {
   }
   return cat
 }
-export const catOf = (b: Book, shop: string): string => b.rules[shop] ?? (guess(shop) || OTHER)
-export const isUnknown = (b: Book, shop: string): boolean => !b.rules[shop] && !guess(shop)
+const ruleOf = (b: Book, shop: string): string | undefined => b.rules[shop] ?? b.rules[chainOf(shop)]
+export const catOf = (b: Book, shop: string): string => ruleOf(b, shop) ?? (guess(shop) || OTHER)
+export const isUnknown = (b: Book, shop: string): boolean => !ruleOf(b, shop) && !guess(shop)
 
 // ---- 集計 ----
 
