@@ -1753,9 +1753,8 @@ function Seconds({ on, right }: { on: boolean; right: boolean }) {
   return <Line text={`${s.getHours()}:${pad2(s.getMinutes())}:${pad2(s.getSeconds())}`} size={9} color={ink(0.8)} width={60} right={right} />
 }
 
-function CommandPad({ side, list, ready, pad }: {
+function CommandPad({ side, list, pad }: {
   side: Side; list: Command[]
-  ready: boolean // ダイヤルが止まっている。部品を先に用意してよい
   pad: { current: (next: Partial<PadState>) => void }
 }) {
   const [state, setState] = useState({ ...PAD_OFF, fly: 0 })
@@ -1764,16 +1763,17 @@ function CommandPad({ side, list, ready, pad }: {
     kept.current = { ...kept.current, ...next }
     setState(kept.current)
   }
-  // 部品が多いので、開いてすぐには置かない。動きが止まってから、見えないまま用意しておく
+  // 部品がとても多く、見えないまま置いておくだけで、分類を切り替えるたびに引っかかる。
+  // 真ん中を押している間だけ置き、使い終わってしばらくしたら片付ける
   const [placedAll, setPlacedAll] = useState(false)
   const { stage, hits, tip, fly } = state as PadState
   const wanted = stage > 0
   useEffect(() => {
-    if (placedAll || !(ready || wanted)) return
     if (wanted) return setPlacedAll(true)
-    const t = setTimeout(() => setPlacedAll(true), 500)
+    if (!placedAll) return
+    const t = setTimeout(() => setPlacedAll(false), 3000)
     return () => clearTimeout(t)
-  }, [ready, wanted, placedAll])
+  }, [wanted, placedAll])
 
   const way = side === "right" ? -1 : 1
   const up = stage === 2 || stage === 3, done = stage === 3, gone = stage === 4
@@ -2206,6 +2206,74 @@ function Wheel(props: {
     [side, money, moneyEarly, moneyOpen, visit],
   )
 
+  // アプリの出し入れのたびに輪やダイヤルまで組み直すと、回る動きが止まって見える。変わったときだけ作る。
+  // 押したときの動きは、いつも最新のものを使う
+  const acts = useRef({} as { onEdit: () => void; onOpen: typeof onOpen; onPick: (k: number) => void })
+  acts.current = {
+    onEdit, onOpen,
+    onPick: (k) => {
+      // 近い方へ回す
+      let d = (((k - picked) % slots) + slots) % slots
+      if (d > slots / 2) d -= slots
+      onSlot(slot + d)
+    },
+  }
+  const rings = useMemo(() => (
+    <ZStack frame={{ width: WHEEL, height: WHEEL }} opacity={quiet ? 0.6 : 1} animation={spring(0.3, 0, quiet)}>
+      <Rings turn={turn + (quiet ? QUIET_TURN * dir : 0)} />
+    </ZStack>
+  ), [turn, quiet, dir, themeName])
+  const dial = useMemo(() => (
+    <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={turn} animation={rolling}>
+      <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front} opacity={quiet ? 0.3 : 1} animation={spring(0.3, 0, quiet)}>
+        <Lines art={iconRingOf(slots)} color={ink(0.55)} />
+      </ZStack>
+      {Array.from({ length: slots }, (_, k) => (
+        <ZStack
+          key={`slot-${k}`}
+          frame={{ width: PICK, height: PICK }}
+          offset={polar(front + k * step + (quiet ? (k % 2 ? 26 : -18) : 0), quiet ? 34 + (k % 3) * 24 : RING)}
+          opacity={quiet ? 0 : 1}
+          animation={spring(quiet ? 0.3 : 0.4, quiet ? 0 : 0.15, quiet)}
+        >
+          <Button
+            buttonStyle="plain"
+            action={() => acts.current.onPick(k)}
+          >
+            <ZStack frame={{ width: PICK, height: PICK }} rotationEffect={-turn} animation={rolling}>
+              <Disc size={PICK - 8} color="rgba(7, 9, 18, 0.5)" />
+              <Glyph symbol={groups[k % n].symbol} on={k === picked} />
+            </ZStack>
+          </Button>
+        </ZStack>
+      ))}
+    </ZStack>
+  ), [turn, dragging, snap, groups, picked, slots, front, quiet, themeName])
+  const hubName = groups[((slot % n) + n) % n].name
+  // 完全に消すと、指を離して触り直したときに反応しないので、ごく薄く残す
+  const hub = useMemo(() => (
+    <ZStack frame={{ width: HUB, height: HUB }} scaleEffect={quiet ? 0.6 : 1} opacity={quiet ? 0.02 : 1} animation={spring(0.24, 0, quiet)}>
+    <Button buttonStyle="plain" action={() => acts.current.onEdit()}>
+      <ZStack frame={{ width: HUB, height: HUB }}>
+        <Disc size={HUB} color={C.hub} />
+        <Lines art={ART.emblem} color={ink(0.3)} />
+        <NameText name={hubName} hubFont={hubFont} width={HUB - 16} color={C.bright} />
+        <Image systemName="gearshape" font={10} foregroundStyle={ink(0.7)} offset={{ x: 0, y: 19 }} />
+      </ZStack>
+    </Button>
+    </ZStack>
+  ), [hubName, hubFont, quiet, themeName])
+  // 席はいつも PAGE 個。あとから増やすと、増えた分だけ動かずに急に出てしまう
+  const seats = Array.from({ length: PAGE }, (_, i) => {
+    const out = fan && (!launching || launch.index === i)
+    const grow = launch.index === i ? [1, 1.05, 1.16][launch.stage] : 1
+    const angle = angleOf(i)
+    return useMemo(
+      () => <FanApp key={`fan-${i}`} app={apps[i]} index={i} out={out} grow={grow} onOpen={(...a) => acts.current.onOpen(...a)} angle={angle} />,
+      [apps[i], out, grow, angle, themeName],
+    )
+  })
+
   return (
     <ZStack
       frame={{ width: WHEEL, height: WHEEL }}
@@ -2216,25 +2284,12 @@ function Wheel(props: {
       <ZStack frame={{ width: WHEEL, height: WHEEL }} opacity={quiet ? 1 : 0} animation={spring(0.2, 0, quiet)}>
         <Rectangle fill="rgba(2, 3, 6, 0.32)" frame={{ width: 1600, height: 2400 }} />
       </ZStack>
-      <ZStack frame={{ width: WHEEL, height: WHEEL }} opacity={quiet ? 0.6 : 1} animation={spring(0.3, 0, quiet)}>
-        <Rings turn={turn + (quiet ? QUIET_TURN * dir : 0)} />
-      </ZStack>
+      {rings}
       {weatherFan}
       {planFan}
       {moneyFan}
       {launchShow}
-      {/* 席はいつも PAGE 個。あとから増やすと、増えた分だけ動かずに急に出てしまう */}
-      {Array.from({ length: PAGE }, (_, i) => (
-        <FanApp
-          key={`fan-${i}`}
-          app={apps[i]}
-          index={i}
-          out={fan && (!launching || launch.index === i)}
-          grow={launch.index === i ? [1, 1.05, 1.16][launch.stage] : 1}
-          onOpen={onOpen}
-          angle={angleOf(i)}
-        />
-      ))}
+      {seats}
       <ZStack
         frame={{ width: PICK, height: PICK }}
         offset={polar(front, RING)}
@@ -2255,46 +2310,8 @@ function Wheel(props: {
           <Disc size={i === at ? 5 : 4} color={i === at ? C.bright : ink(0.4)} />
         </ZStack>
       )) : null}
-      <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={turn} animation={rolling}>
-        <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front} opacity={quiet ? 0.3 : 1} animation={spring(0.3, 0, quiet)}>
-          <Lines art={iconRingOf(slots)} color={ink(0.55)} />
-        </ZStack>
-        {Array.from({ length: slots }, (_, k) => (
-          <ZStack
-            key={`slot-${k}`}
-            frame={{ width: PICK, height: PICK }}
-            offset={polar(front + k * step + (quiet ? (k % 2 ? 26 : -18) : 0), quiet ? 34 + (k % 3) * 24 : RING)}
-            opacity={quiet ? 0 : 1}
-            animation={spring(quiet ? 0.3 : 0.4, quiet ? 0 : 0.15, quiet)}
-          >
-            <Button
-              buttonStyle="plain"
-              action={() => {
-                // 近い方へ回す
-                let d = (((k - picked) % slots) + slots) % slots
-                if (d > slots / 2) d -= slots
-                onSlot(slot + d)
-              }}
-            >
-              <ZStack frame={{ width: PICK, height: PICK }} rotationEffect={-turn} animation={rolling}>
-                <Disc size={PICK - 8} color="rgba(7, 9, 18, 0.5)" />
-                <Glyph symbol={groups[k % n].symbol} on={k === picked} />
-              </ZStack>
-            </Button>
-          </ZStack>
-        ))}
-      </ZStack>
-      {/* 完全に消すと、指を離して触り直したときに反応しないので、ごく薄く残す */}
-      <ZStack frame={{ width: HUB, height: HUB }} scaleEffect={quiet ? 0.6 : 1} opacity={quiet ? 0.02 : 1} animation={spring(0.24, 0, quiet)}>
-      <Button buttonStyle="plain" action={onEdit}>
-        <ZStack frame={{ width: HUB, height: HUB }}>
-          <Disc size={HUB} color={C.hub} />
-          <Lines art={ART.emblem} color={ink(0.3)} />
-          <NameText name={groups[((slot % n) + n) % n].name} hubFont={hubFont} width={HUB - 16} color={C.bright} />
-          <Image systemName="gearshape" font={10} foregroundStyle={ink(0.7)} offset={{ x: 0, y: 19 }} />
-        </ZStack>
-      </Button>
-      </ZStack>
+      {dial}
+      {hub}
       {pad}
     </ZStack>
   )
@@ -2996,8 +3013,8 @@ function Main({ group }: { group?: string }) {
   const todayAt = groups.findIndex((g: Group) => g.kind === "weather")
   const commands = todayAt < 0 ? [] : COMMANDS.filter((c) => c.id !== "plan" || loadPlanOn())
   const padView = useMemo(
-    () => <CommandPad side={side} list={commands} ready={settled} pad={pad} />,
-    [side, theme, commands.length, settled],
+    () => <CommandPad side={side} list={commands} pad={pad} />,
+    [side, theme, commands.length],
   )
   // through = 行き先が開く。広がりながら消えて、次の画面につながる
   function shutPad(through = false) {
