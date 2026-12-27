@@ -16,6 +16,7 @@ import { Slant, ruleArt } from "./slant"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
 import { askAlarm } from "./alarm"
+import { lookingAtMap } from "./trip"
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
 import { addPlace, clearJournal, journalSize, journalText, loadJournalOn, lookAround, placeNames, removePlace, saveJournalOn } from "./journal"
@@ -3274,7 +3275,7 @@ function Main({ group }: { group?: string }) {
   }
   useEffect(() => {
     stay.current = startStay({
-      busy: () => now.current.editing,
+      busy: () => now.current.editing || lookingAtMap(), // マップで経路を見ている間は、選んでいる途中のまま待つ
       hide: fold,
       show: (wanted) => {
         const at = groupIndex(now.current.groups, wanted)

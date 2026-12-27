@@ -11,6 +11,7 @@ const MIN = 60 * 1000
 const SPARE = 10 // 早めに着くための余裕（分）
 const READY = 60 // 出る何分前に準備を始めるか
 const WALK = 30 // 電車の時間が分からないとき、歩きでこの分数までなら歩きとみなす
+const AWAY = 2500 // マップへ切り替わるのを待つ時間（ミリ秒）
 const LATE = 15000 // 返事をあきらめるまで（ミリ秒）
 
 const api = (name: string): any => (S as any)[name] ?? G[name]
@@ -51,6 +52,36 @@ async function pickSpot(first: string): Promise<Spot | null> {
     }
     note = found.length ? "駅名やお店の名前を入れてください" : `「${query}」は見つかりませんでした。駅名などで入れ直してください`
     query = ""
+  }
+}
+
+// Apple のマップで、家から行き先までの電車の経路を開く。戻ってくるまで待つ
+let looking = false
+export const lookingAtMap = () => looking
+async function showRoute(to: Spot) {
+  const home = homeSpot()
+  if (!home) return
+  const c = to.coordinate
+  const events = api("AppEvents")?.scenePhase
+  let left = false, back = () => {}
+  const returned = new Promise<void>((done) => { back = done })
+  const listen = (phase: string) => {
+    if (phase === "background") left = true
+    else if (phase === "active" && left) back()
+  }
+  looking = true
+  try {
+    events?.addListener?.(listen)
+    const ok = await G.Safari.openURL(`https://maps.apple.com/?saddr=${home.lat},${home.lon}&daddr=${c.latitude},${c.longitude}&dirflg=r`)
+    if (ok === false) throw new Error("マップを開けませんでした")
+    await new Promise((r) => setTimeout(r, AWAY))
+    if (left) await returned
+    await new Promise((r) => setTimeout(r, 400)) // 戻ってすぐだと、次の選択画面が出ないことがある
+  } catch (e: any) {
+    await G.Dialog.alert({ title: "経路を開けません", message: String(e?.message ?? e) })
+  } finally {
+    try { events?.removeListener?.(listen) } catch {}
+    looking = false
   }
 }
 
@@ -109,7 +140,10 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string }[]
           to.name, `${move.how} ${move.min} 分（ほかに余裕 ${SPARE} 分）`, "",
           `準備　${clock(ready)}`, `出る　${clock(leave)}`,
         ].join("\n"),
-        actions: [{ label: "この 2 本をセットする" }, { label: "移動の分数を直す" }, { label: "行き先を変える" }],
+        actions: [
+          { label: "この 2 本をセットする" }, { label: "移動の分数を直す" }, { label: "行き先を変える" },
+          ...(homeSpot() ? [{ label: "マップで経路を見る" }] : []),
+        ],
       })
       if (i === 0) return [
         { at: ready, label: `準備　${clock(leave)} に出る` },
@@ -117,6 +151,7 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string }[]
       ]
       if (i === 1) move = await askTravel(to, String(move.min), "家からの分数を入れてください") ?? move
       else if (i === 2) break
+      else if (i === 3) await showRoute(to)
       else return null
     }
     if (!move) return null
