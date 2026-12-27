@@ -450,30 +450,52 @@ function TrailView({ mark, emblem, angle, way, on, wait }: { mark: Mark; emblem:
 }
 
 // 余白の飾り。軸が外へ伸びて、軌道が回り込み、最後に矢じりが出る
-function CharmView({ art, angle, swing, on, wait }: { art: Charm; angle: number; swing: number; on: boolean; wait: number }) {
+// 回している間（moving）は、弓を引くように軸と矢じりが引っ込んで、軌道が流れる。止まると飛び出して戻る
+// spin = 主役の形の回転。ダイヤルに合わせて、分類 1 つで 1 周する
+function CharmView({ art, angle, swing, on, moving, drift, spin, rolling, wait }: {
+  art: Charm; angle: number; swing: number; on: boolean; moving: boolean; drift: number; spin: number; rolling: any; wait: number
+}) {
   const wide = { width: FAN * 2, height: FAN * 2 }
   const f = { width: art.size, height: art.size }
-  const move = (long: number, delay: number) => (on ? spring(long, 0, on, wait + delay) : spring(0.15, 0, on))
-  // back = 出る前に、どれだけ内側にいるか
-  const layer = (back: number, delay: number, body: any) => (
-    <ZStack frame={f} offset={{ x: on ? 0 : -back, y: 0 }} opacity={on ? 1 : 0} animation={move(0.45, delay)}>{body}</ZStack>
+  // 出てくるときだけ順に遅らせる。回し終わったときは、すぐに戻す
+  const before = useRef(false)
+  const first = on && !before.current
+  useEffect(() => { before.current = on }, [on])
+  const pose = `${on}/${moving}/${moving ? drift : 0}`
+  const move = (long: number, delay: number) =>
+    !on ? spring(0.15, 0, pose) : first ? spring(long, 0, pose, wait + delay) : moving ? spring(0.28, 0, pose) : spring(0.5, 0.38, pose)
+  // back = 出る前に、どれだけ内側にいるか / pull = 回している間に引っ込む長さ
+  const layer = (back: number, pull: number, delay: number, body: any) => (
+    <ZStack frame={f} offset={{ x: on ? (moving ? -pull : 0) : -back, y: 0 }} opacity={on ? 1 : 0} animation={move(0.45, delay)}>{body}</ZStack>
   )
+  // ダイヤルが動くたびに変わるのは主役の回転だけなので、ほかは作り直さない
+  const orbit = useMemo(() => (art.orbit.line.length ? (
+    <ZStack frame={wide} rotationEffect={angle + (on ? (moving ? drift * 9 : 0) : swing)} animation={move(0.8, 0.15)}>
+      <ZStack frame={f} offset={{ x: art.at, y: 0 }}>
+        {layer(0, 0, 0.15, <Lines art={art.orbit} color={ink(0.5)} width={0.8} />)}
+      </ZStack>
+    </ZStack>
+  ) : null), [art, angle, swing, pose, themeName])
+  const stem = useMemo(() => (
+    <ZStack frame={f}>
+      {layer(20, 4, 0, <Lines art={art.head} color={ink(0.8)} width={0.8} />)}
+      {layer(34, 8, 0.08, <Lines art={art.stem} color={ink(0.85)} width={0.8} />)}
+      {layer(50, 20, 0.3, <PathShape path={pathOf(art.tip)} fill={C.bright} frame={f} />)}
+    </ZStack>
+  ), [art, pose, themeName])
+  const body = useMemo(() => (
+    <ZStack frame={f} scaleEffect={on ? (moving ? 0.86 : 1) : 0.5} opacity={on ? 1 : 0} animation={move(0.5, 0.2)}>
+      {art.pale.length ? <PathShape path={pathOf(art.pale)} fill={ink(0.32)} frame={f} /> : null}
+      <Lines art={art.body} color={ink(0.95)} width={0.8} />
+    </ZStack>
+  ), [art, pose, themeName])
   return (
     <ZStack frame={wide}>
-      <ZStack frame={wide} rotationEffect={angle + (on ? 0 : swing)} animation={move(0.8, 0.15)}>
-        <ZStack frame={f} offset={{ x: art.at, y: 0 }}>
-          {art.orbit.line.length ? layer(0, 0.15, <Lines art={art.orbit} color={ink(0.5)} width={0.8} />) : null}
-        </ZStack>
-      </ZStack>
+      {orbit}
       <ZStack frame={wide} rotationEffect={angle}>
         <ZStack frame={f} offset={{ x: art.at, y: 0 }}>
-          {layer(20, 0, <Lines art={art.head} color={ink(0.8)} width={0.8} />)}
-          {layer(34, 0.08, <Lines art={art.stem} color={ink(0.85)} width={0.8} />)}
-          <ZStack frame={f} scaleEffect={on ? 1 : 0.5} opacity={on ? 1 : 0} animation={move(0.5, 0.2)}>
-            {art.pale.length ? <PathShape path={pathOf(art.pale)} fill={ink(0.32)} frame={f} /> : null}
-            <Lines art={art.body} color={ink(0.95)} width={0.8} />
-          </ZStack>
-          {layer(50, 0.3, <PathShape path={pathOf(art.tip)} fill={C.bright} frame={f} />)}
+          {stem}
+          <ZStack frame={f} rotationEffect={spin} animation={rolling}>{body}</ZStack>
         </ZStack>
       </ZStack>
     </ZStack>
@@ -2424,15 +2446,22 @@ function Wheel(props: {
   // 余白の飾り。開くたびに形を変え、開いている間は変えない。右上に文字が出る分類では消す
   const charms = useMemo(() => [bigCharm(-dir, Math.random()), smallCharm(-dir, Math.random())], [dir, calls])
   const charmed = useRef(false)
-  if (!open) charmed.current = false
+  if (!open || !apps.length) charmed.current = false
   else if (fan) charmed.current = true
   const charmOn = charmed.current && apps.length > 0 && !quiet && !launching && !((Device?.screen?.height ?? 846) < 740)
+  // 回し始めてから、次の扇が出るまで
+  const calm = useRef(turn)
+  if (fan) calm.current = turn
+  const moving = !fan
+  const drift = Math.sign(turn - calm.current)
+  const spin = charmOn ? (rest / step - slot) * 360 : -slot * 360
+  const spinning = dragging ? spring(0.08, 0, spin) : snap ? spring(0.35, 0.15, spin) : spring(0.7, 0.22, spin)
   const charm = useMemo(() => (
     <ZStack frame={{ width: WHEEL, height: WHEEL }}>
-      <CharmView art={charms[0]} angle={front + dir * CHARM_AT} swing={dir * 14} on={charmOn} wait={0.3} />
-      <CharmView art={charms[1]} angle={front - dir * CHARM_AT} swing={-dir * 10} on={charmOn} wait={0.4} />
+      <CharmView art={charms[0]} angle={front + dir * CHARM_AT} swing={dir * 14} on={charmOn} moving={moving} drift={drift} spin={spin} rolling={spinning} wait={0.3} />
+      <CharmView art={charms[1]} angle={front - dir * CHARM_AT} swing={-dir * 10} on={charmOn} moving={moving} drift={drift} spin={-spin} rolling={spinning} wait={0.4} />
     </ZStack>
-  ), [charms, front, dir, charmOn, themeName])
+  ), [charms, front, dir, charmOn, moving, drift, spin, dragging, snap, themeName])
   // 席はいつも PAGE 個。あとから増やすと、増えた分だけ動かずに急に出てしまう
   const seats = Array.from({ length: PAGE }, (_, i) => {
     const out = fan && (!launching || launch.index === i)
