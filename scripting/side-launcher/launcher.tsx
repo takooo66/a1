@@ -366,11 +366,21 @@ function Turning({ art, color, width, turn, rate, drift, beat }: {
   )
 }
 
+// ダイヤルから外へ行くほど、遅れて付いてくる
+const LAG = {
+  orbit: (turn: number) => spring(0.8, 0.2, turn), // 薄い円
+  gear: (turn: number) => spring(0.95, 0.26, turn), // 余白の輪
+  charm: (turn: number) => spring(1.15, 0.38, turn), // 矢。最後にふらっと揺れる
+}
+
 function Rings({ turn }: { turn: number }) {
   const beat = useBeat()
   return (
     <ZStack frame={{ width: WHEEL, height: WHEEL }}>
-      <Turning art={ART.orbits} color={ink(0.28)} turn={turn} rate={0.15} drift={2} beat={beat} />
+      {/* 外の薄い円は、ダイヤルと同じ角度だけ回す。ひとりでに進む分は、内側でゆっくり動かす */}
+      <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={turn} animation={LAG.orbit(turn)}>
+        <Turning art={ART.orbits} color={ink(0.28)} turn={0} rate={1} drift={2} beat={beat} />
+      </ZStack>
       <ZStack frame={{ width: WHEEL, height: WHEEL }} onTapGesture={() => {}}>
         <Disc size={WHEEL} color={C.disc} />
       </ZStack>
@@ -2456,7 +2466,7 @@ function Wheel(props: {
       <CharmView art={small} angle={to} on={k === lit} slow={slow} wait={0.4} />
     </ZStack>
   ) : <CharmPairView key={`charm-${k}`} pair={pair} on={k === lit} />)), [charms, lit, first, slow, themeName])
-  // ダイヤル → 輪 → 矢 の順に、外側ほど遅れて付いてきて、最後にふらっと揺れて止まる
+  // ダイヤル → 薄い円（Rings）→ 輪 → 矢 の順に、外側ほど遅れて付いてきて、最後にふらっと揺れて止まる
   const gearView = useMemo(() => (
     <ZStack
       frame={{ width: GEAR, height: GEAR }}
@@ -2468,8 +2478,8 @@ function Wheel(props: {
   ), [charms, free, free && slow, themeName])
   const charm = (
     <ZStack frame={{ width: WHEEL, height: WHEEL }}>
-      <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front + turn + dir * CHARM_AT} animation={spring(0.85, 0.2, turn)}>{gearView}</ZStack>
-      <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front + turn} animation={spring(1.1, 0.38, turn)}>{charmViews}</ZStack>
+      <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front + turn + dir * CHARM_AT} animation={LAG.gear(turn)}>{gearView}</ZStack>
+      <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front + turn} animation={LAG.charm(turn)}>{charmViews}</ZStack>
     </ZStack>
   )
   // 席はいつも PAGE 個。あとから増やすと、増えた分だけ動かずに急に出てしまう
