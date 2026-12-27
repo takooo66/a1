@@ -10,11 +10,18 @@ import { fetchNow, skyFromParam, Now } from "./weather"
 
 const { Widget, Text, ZStack } = S as any
 
-function nextHalfHour(now: Date): Date {
-  const d = new Date(now)
-  d.setSeconds(0, 0)
-  d.setMinutes(d.getMinutes() < 30 ? 30 : 60)
-  return d
+// 次に描き直す時刻：表情が切りかわる時刻（0・4・12・16・21 時の 5 秒すぎ）か、1 時間後の早いほう
+// （30 分ごとに頼むと、iOS が描き直しを後回しにして、朝の閉じた目のまま夕方まで残ることがあった）
+function nextReload(now: Date): Date {
+  const starts = [0, 4, 12, 16, 21]
+  const h = now.getHours()
+  const next = new Date(now)
+  next.setMinutes(0, 5, 0)
+  const start = starts.find((r) => r > h)
+  if (start === undefined) next.setDate(next.getDate() + 1)
+  next.setHours(start ?? 0)
+  const hourLater = new Date(now.getTime() + 60 * 60 * 1000)
+  return next < hourLater ? next : hourLater
 }
 
 async function run() {
@@ -50,7 +57,7 @@ async function run() {
         </ZStack>
       )
     }
-    Widget.present(view, { policy: "after", date: nextHalfHour(now) })
+    Widget.present(view, { policy: "after", date: nextReload(now) })
   } catch (e: any) {
     console.error("LilGuy:", e)
     Widget.present(<Text font="caption2">LilGuy エラー: {String(e?.message ?? e).slice(0, 120)}</Text>, {
