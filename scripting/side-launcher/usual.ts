@@ -1,4 +1,4 @@
-// 「いつもの」。コマンドで開く、よく使うアプリの扇。分類には並べない。
+// 「Daily」。コマンドで開く、よく使うアプリの扇。分類には並べない。
 // 固定のアプリは指で覚えられるよう場所を変えず、空いた席にだけ、最近よく開くアプリを入れる
 
 import { App, Group, PRESETS } from "./apps"
@@ -45,5 +45,5 @@ export function usualGroup(groups: Group[]): Group {
     .slice(0, SEATS - fixed.length)
     .map((x) => x.app)
   const top = auto.filter((_, i) => i % 2 === 1).reverse(), bottom = auto.filter((_, i) => i % 2 === 0)
-  return { name: "いつもの", symbol: "star.fill", apps: [...top, ...fixed, ...bottom] }
+  return { name: "Daily", symbol: "star.fill", apps: [...top, ...fixed, ...bottom] }
 }

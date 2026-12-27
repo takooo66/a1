@@ -2733,7 +2733,7 @@ function Editor(props: {
 
   const [marking, setMarking] = useState(-1) // 記号を選んでいる項目
 
-  // 「いつもの」に固定するアプリ
+  // 「Daily」に固定するアプリ
   const [fixed, setFixed] = useState(loadUsual())
   const fix = (keys: string[]) => { saveUsual(keys); setFixed(loadUsual()) }
   const edit = async (i: number) => {
@@ -2793,7 +2793,7 @@ function Editor(props: {
         },
       },
       {
-        label: fixed.includes(usualKey(app)) ? "「いつもの」の固定をやめる" : "「いつもの」に固定する",
+        label: fixed.includes(usualKey(app)) ? "「Daily」の固定をやめる" : "「Daily」に固定する",
         run: async () => {
           const key = usualKey(app)
           if (fixed.includes(key)) return fix(fixed.filter((k) => k !== key))
@@ -3119,7 +3119,7 @@ function Editor(props: {
         ) : null}
         {on("apps") && !weather ? (
           <Section
-            header={<Text>いつもの（固定するアプリ）</Text>}
+            header={<Text>Daily（固定するアプリ）</Text>}
             footer={<Text>{`真ん中の丸を長押しして、指を離さずに奥へ引き、そのまま真ん中へ戻すと開きます。${SEATS} 個まで固定でき、空いた席には最近よく開くアプリが入ります。タップすると外れます。足すときは、上の一覧でアプリをタップします。`}</Text>}
           >
             {fixedApps(groups).map((a) => row(a, "minus.circle", () => fix(fixed.filter((k: string) => k !== usualKey(a)))))}
@@ -3194,7 +3194,7 @@ function Main({ group }: { group?: string }) {
   const [shown, setShown] = useState(first) // 扇形に出しているのがどの分類か
   const [page, setPage] = useState(0) // 正面の分類の何ページ目か
   const [shownPage, setShownPage] = useState(0) // 扇形に出しているページ
-  // コマンドで開く「いつもの」。正面の分類の代わりに出し、回すか正面の記号をタップすると元の分類に戻る
+  // コマンドで開く「Daily」。正面の分類の代わりに出し、回すか正面の記号をタップすると元の分類に戻る
   const [usual, setUsual] = useState(null as Group | null)
   const [shownUsual, setShownUsual] = useState(null as Group | null) // 扇形に出しているもの
   const [fan, setFan] = useState(false)

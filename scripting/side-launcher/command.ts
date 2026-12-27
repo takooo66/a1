@@ -30,7 +30,7 @@ export const COMMANDS: Command[] = [
   { id: "plan", name: "予定", path: ["hub", "bend", "top"] },
   { id: "weather", name: "天気", path: ["hub", "bend", "bottom"] },
   { id: "pay", name: "PayPay", path: ["hub", "bend", "far"] },
-  { id: "usual", name: "いつもの", path: ["hub", "bend", "hub"] },
+  { id: "usual", name: "Daily", path: ["hub", "bend", "hub"] },
 ]
 
 // 曲げずに、奥へ突き抜けようとしているか
