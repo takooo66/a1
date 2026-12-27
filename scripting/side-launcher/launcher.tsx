@@ -1387,7 +1387,7 @@ function MoneyFan({ side, front, dir, open, active, visit, onTouch, onBook }: {
 }
 const TODAY_MARK: Cmd[] = [{ t: "M", x: 1.5, y: 6 }, { t: "L", x: 10, y: 1.6 }, { t: "L", x: 10, y: 10.4 }, { t: "Z" }]
 
-const HOW_TO = "PayPay アプリの「取引履歴」の右上のボタンから期間を選んで申請し、準備ができたと通知が来たら、24 時間以内にファイルを保存します。そのファイルをここで選びます。同じ支払いは二重に入らないので、期間が重なっても大丈夫です。"
+const HOW_TO = "PayPay アプリの「取引履歴」の右上のボタンから期間を選んで申請し（1 回に 1 年分まで）、準備ができたと通知が来たら、24 時間以内にファイルを保存します。そのファイルをここで選びます。同じ支払いは二重に入らないので、期間が重なっても大丈夫です。"
 const LIST_MAX = 100
 
 // 支払いの一覧。読み込みと予算、分類の直しもここでする
@@ -1457,11 +1457,33 @@ function MoneyBook({ first, onDone }: { first: string; onDone: () => void }) {
   }
 
   const month = book ? monthOf(book, now, budget, back) : null
-  const lost: Record<string, number> = {}
-  if (book && month) for (const p of month.pays) if (isUnknown(book, p.shop)) lost[chainOf(p.shop)] = (lost[chainOf(p.shop)] ?? 0) + p.yen
-  const unknown = Object.entries(lost).sort((a, b) => b[1] - a[1])
-  const pays = book && month ? month.pays.filter((p) => !cat || catOf(book, p.shop) === cat) : []
-  const skipped = book && month ? month.pays.some((p) => catOf(book, p.shop) === SKIP) : false
+  // 読み込んだ全部の期間から、額の多い順に
+  const unknown = useMemo(() => {
+    const lost = new Map<string, number>()
+    for (const p of book?.pays ?? []) if (isUnknown(book!, p)) lost.set(chainOf(p.shop), (lost.get(chainOf(p.shop)) ?? 0) + p.yen)
+    return [...lost].sort((a, b) => b[1] - a[1])
+  }, [book])
+  // 1 つ選ぶと次の店が出る。閉じたらそこまで
+  const sortAll = async () => {
+    const list = [...CATS, SKIP, "飛ばす"]
+    try {
+      for (let k = 0; k < unknown.length; k++) {
+        const [shop, sum] = unknown[k]
+        const i = await G.Dialog.actionSheet({
+          title: `${shop}　${yen(sum)}`,
+          message: `${k + 1} / ${unknown.length}　閉じると、ここまでを残してやめます`,
+          actions: list.map((label) => ({ label })),
+        })
+        if (typeof i !== "number" || !list[i]) break
+        if (i < list.length - 1) await setRule(shop, list[i])
+      }
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "保存できませんでした", message: String(e?.message ?? e) })
+    }
+    await refresh()
+  }
+  const pays = book && month ? month.pays.filter((p) => !cat || catOf(book, p) === cat) : []
+  const skipped = book && month ? month.pays.some((p) => catOf(book, p) === SKIP) : false
   const d = month ? new Date(month.start) : new Date(now)
   const older = !!book?.pays.length && book.pays[book.pays.length - 1].at < +d
   return (
@@ -1474,8 +1496,10 @@ function MoneyBook({ first, onDone }: { first: string; onDone: () => void }) {
           {error ? <Text foregroundStyle="red">{error}</Text> : null}
         </Section>
         {unknown.length ? (
-          <Section header={<Text>{`分からなかった店（${unknown.length}）`}</Text>} footer={<Text>タップして分類を選ぶと、次からは自動で分かれます。今は「その他」に入っています。</Text>}>
+          <Section header={<Text>{`分からなかった店（${unknown.length}）`}</Text>} footer={<Text>タップして分類を選ぶと、次からは自動で分かれます。今は「その他」に入っています。1 年分を読み込んで分けておくと、あとはほとんど自動になります。</Text>}>
+            {unknown.length > 1 ? <Button title="続けて分ける" action={sortAll} /> : null}
             {unknown.slice(0, 20).map(([shop, sum]) => <Button key={`shop-${shop}`} title={`${shop}　${yen(sum)}`} action={() => choose(shop)} />)}
+            {unknown.length > 20 ? <Text font="footnote">{`ほかに ${unknown.length - 20} 店`}</Text> : null}
           </Section>
         ) : null}
         {month && book?.pays.length ? (
@@ -1488,7 +1512,7 @@ function MoneyBook({ first, onDone }: { first: string; onDone: () => void }) {
           </Section>
         ) : null}
         {month && book?.pays.length ? (
-          <Section header={<Text>{`${cat || "すべて"}の支払い（${pays.length} 件・タップで分類を変更）`}</Text>}>
+          <Section footer={skipped ? <Text>{`人への送金は、はじめは「${SKIP}」に入ります。割り勘などで数えたいときは、タップして分類を選んでください。`}</Text> : null} header={<Text>{`${cat || "すべて"}の支払い（${pays.length} 件・タップで分類を変更）`}</Text>}>
             {pays.length ? null : <Text foregroundStyle="gray">この月の支払いはありません</Text>}
             {pays.slice(0, LIST_MAX).map((p) => (
               <Button key={p.id} buttonStyle="plain" action={() => choose(p.shop)}>

@@ -8,7 +8,7 @@ const G: any = globalThis
 // ---- 記録 ----
 
 export const CATS = ["食費", "買い物", "遊び", "交通", "その他"]
-export const SKIP = "数えない" // 立て替えや、自分の口座への送金など
+export const SKIP = "数えない" // 人への送金や立て替えなど
 const OTHER = "その他"
 
 // yen がマイナスのものは返金
@@ -168,8 +168,10 @@ function guess(shop: string): string {
   return cat
 }
 const ruleOf = (b: Book, shop: string): string | undefined => b.rules[shop] ?? b.rules[chainOf(shop)]
-export const catOf = (b: Book, shop: string): string => ruleOf(b, shop) ?? (guess(shop) || OTHER)
-export const isUnknown = (b: Book, shop: string): boolean => !ruleOf(b, shop) && !guess(shop)
+// 人への送金（取引内容が「送った金額」など。id の 2 つ目に入っている）
+const isSent = (p: Pay): boolean => /送/.test(p.id.split("|")[1] ?? "")
+export const catOf = (b: Book, p: Pay): string => ruleOf(b, p.shop) ?? (isSent(p) ? SKIP : guess(p.shop) || OTHER)
+export const isUnknown = (b: Book, p: Pay): boolean => !ruleOf(b, p.shop) && !isSent(p) && !guess(p.shop)
 
 // ---- 集計 ----
 
@@ -184,7 +186,7 @@ export function monthOf(b: Book, now: number, budget: number, back = 0): Month {
   const start = new Date(d.getFullYear(), d.getMonth() - back, 1), end = new Date(d.getFullYear(), d.getMonth() - back + 1, 1)
   const days = new Date(end.getTime() - 1).getDate()
   const pays = b.pays.filter((p) => p.at >= +start && p.at < +end)
-  const sums = CATS.map((c) => Math.max(0, pays.reduce((sum, p) => sum + (catOf(b, p.shop) === c ? p.yen : 0), 0)))
+  const sums = CATS.map((c) => Math.max(0, pays.reduce((sum, p) => sum + (catOf(b, p) === c ? p.yen : 0), 0)))
   const spent = sums.reduce((x, y) => x + y, 0), left = budget - spent
   const today = back ? days : d.getDate()
   return {
