@@ -100,8 +100,10 @@ export function sortGroups(all: Group[], plan: Plan): Group[] {
     apps: g.apps.flatMap(({ optional, ...item }) => {
       const app = { ...PRESETS.find((p) => p.name === item.name), ...item }
       const had = now.flatMap((n) => n.apps).filter((a) => !used.has(a) && same(a, app))
-      had.forEach((a) => used.add(a))
-      if (had.length) return [had[0]] // 自分で直した URL や記号を残す
+      const pick = had.find((a) => a.url === app.url) ?? had.find((a) => !!a.storeId && a.storeId === app.storeId) ?? had[0]
+      // まとめるのは URL も同じものだけ。名前が同じだけのものは、元の分類に残す
+      had.filter((a) => a.url === pick?.url).forEach((a) => used.add(a))
+      if (pick) return [pick] // 自分で直した URL や記号を残す
       return !optional && app.url ? [app as App] : []
     }),
   }))
@@ -110,8 +112,12 @@ export function sortGroups(all: Group[], plan: Plan): Group[] {
     const rest = g.apps.filter((a) => !used.has(a))
     const to = next.find((n) => n.name === g.name)
     if (to) to.apps.push(...rest)
-    else if (rest.length && next.length < MAX_GROUPS) next.push({ ...g, apps: rest })
-    else next[next.length - 1].apps.push(...rest)
+    else if ((rest.length || g.money) && next.length < MAX_GROUPS) next.push({ ...g, apps: rest })
+    else {
+      const end = next[next.length - 1]
+      end.apps.push(...rest)
+      end.money ??= g.money
+    }
   }
   return [...next.filter((g) => g.apps.length || g.money), ...all.filter((g) => g.kind)]
 }

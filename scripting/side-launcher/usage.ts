@@ -50,23 +50,43 @@ export function sortByUse(apps: App[], page: number): App[] {
 
 // ---- 元の並びに戻す ----
 
-type Order = Record<string, number> // URL → 並べ替える前に、分類の中で何番目だったか
-const savedOrder = (): Order | null => G.Storage.get(ORDER_KEY)
+type Places = Record<string, number> // URL → 並べ替える前に、分類の中で何番目だったか
+type Order = Record<string, Places> // 分類の名前ごと。同じアプリが 2 つの分類にあっても混ざらない
+const OLD = "" // 分類を分けずに覚えていた版の記録
+function savedOrder(): Order | null {
+  const saved = G.Storage.get(ORDER_KEY)
+  if (!saved) return null
+  return Object.values(saved).some((v) => typeof v === "number") ? { [OLD]: saved } : saved
+}
 export const canRestoreOrder = () => !!savedOrder()
 
 // 初めて並べ替えるときの並びを覚えておく。2 回目からは、すでに覚えたものを変えない
 export function keepOrder(groups: Group[]) {
-  const order: Order = {}
-  for (const g of groups) g.apps.forEach((a, i) => { order[a.url] = i })
-  G.Storage.set(ORDER_KEY, { ...order, ...(savedOrder() ?? {}) })
+  const order: Order = { ...(savedOrder() ?? {}) }
+  for (const g of groups) {
+    const places: Places = {}
+    g.apps.forEach((a, i) => { places[a.url] = i })
+    order[g.name] = { ...places, ...(order[g.name] ?? order[OLD] ?? {}) }
+  }
+  G.Storage.set(ORDER_KEY, order)
+}
+
+// 分類の名前を変えても、元の並びに戻せるようにする
+export function renameOrder(from: string, to: string) {
+  const order = savedOrder()
+  if (!order?.[from] || from === to) return
+  const { [from]: places, ...rest } = order
+  G.Storage.set(ORDER_KEY, { ...rest, [to]: places })
 }
 
 export function restoreOrder(groups: Group[]): Group[] {
   const order = savedOrder() ?? {}
   G.Storage.set(ORDER_KEY, null)
   // 覚えていない（並べ替えていない）分類はそのまま。あとから足したアプリは後ろに置く
-  return groups.map((g) =>
-    g.apps.some((a) => a.url in order)
-      ? { ...g, apps: [...g.apps].sort((a, b) => (order[a.url] ?? 1000) - (order[b.url] ?? 1000)) }
-      : g)
+  return groups.map((g) => {
+    const places = order[g.name] ?? order[OLD] ?? {}
+    return g.apps.some((a) => a.url in places)
+      ? { ...g, apps: [...g.apps].sort((a, b) => (places[a.url] ?? 1000) - (places[b.url] ?? 1000)) }
+      : g
+  })
 }
