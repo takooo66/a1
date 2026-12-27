@@ -15,6 +15,7 @@ import { CHARM_AT, Charm, CHARM_BOX, CharmPair, GEAR, bigCharm, charmPair, gearA
 import { Slant, ruleArt } from "./slant"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
+import { askAlarm } from "./alarm"
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
 import { addPlace, clearJournal, journalSize, journalText, loadJournalOn, lookAround, placeNames, removePlace, saveJournalOn } from "./journal"
@@ -1374,7 +1375,9 @@ function PlanFan({ side, front, dir, open, active, calls, onTouch }: {
         on={lit}
         {...head}
         rule={!(error && !plans)}
-        onTap={error && !plans ? () => { if (onTouch()) { setError(""); setTries(tries + 1) } } : undefined}
+        onTap={error && !plans
+          ? () => { if (onTouch()) { setError(""); setTries(tries + 1) } }
+          : lit ? () => { if (onTouch()) askAlarm() } : undefined}
       />
     </ZStack>
   )

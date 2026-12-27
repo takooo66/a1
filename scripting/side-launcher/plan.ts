@@ -7,7 +7,7 @@ const G: any = globalThis
 const CalendarEvent: any = (S as any).CalendarEvent ?? G.CalendarEvent
 const Device: any = (S as any).Device ?? G.Device
 
-export type Plan = { title: string; start: number; end: number; allDay: boolean; task?: boolean }
+export type Plan = { title: string; start: number; end: number; allDay: boolean; task?: boolean; place?: string }
 
 const TASK = /^☐\s*/ // Google のタスクを写したもの（scripting/google-tasks）に付いている印
 const TASK_BACK = 3 // 写しが今日に移る前でも出せるように、タスクだけ何日前の分まで読むか
@@ -58,6 +58,7 @@ export async function loadPlans(): Promise<Plan[]> {
           start: +new Date(e.startDate),
           end: +new Date(e.endDate),
           allDay: !!e.isAllDay,
+          place: String(e.location ?? "").trim(),
         }
       })
       .filter((p) => isFinite(p.start) && isFinite(p.end))

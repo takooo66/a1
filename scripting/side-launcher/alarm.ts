@@ -1,0 +1,252 @@
+// 寝る前のアラーム。次の日の予定を見せて、予定ごとに「何分前に鳴らすか」でセットする。
+// 何分前かは予定の名前と場所で覚え、次からは選ぶだけで済む。
+// 時計アプリではなく、Scripting のアラーム（iOS 26 以上）にセットする
+
+import * as S from "scripting"
+import { clock, loadPlans } from "./plan"
+import type { Plan } from "./plan"
+
+const G: any = globalThis
+const manager = (): any => (S as any).AlarmManager ?? G.AlarmManager
+const uuid = (): string => ((S as any).UUID ?? G.UUID).string()
+
+const KEY = "side_launcher_alarms"
+const RULE_KEY = "side_launcher_alarm_rules"
+const MIN = 60 * 1000
+const FIRST = "60 35" // まだ覚えていない予定で、はじめに入れておく分数
+const NIGHT = 5 // この時刻までは、まだ寝る前とみなして「今日」の予定を出す
+const MOST = 6 // 選べる予定の数
+
+// key = どの予定のアラームか。選び直したときに、同じ予定のものだけを入れ替える
+type Alarm = { id: string; at: number; key: string; label: string }
+type Rules = { title: Record<string, number[]>; place: Record<string, number[]> }
+
+const dayStart = (at: number, days = 0) => {
+  const d = new Date(at)
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() + days)
+  return d.getTime()
+}
+const dateOf = (at: number) => {
+  const d = new Date(at)
+  return `${d.getMonth() + 1}/${d.getDate()}（${"日月火水木金土"[d.getDay()]}）`
+}
+
+// 出す日と、その日の予定。timed = 時刻の決まっている、これからの予定
+export function nextDay(plans: Plan[], now: number) {
+  const tonight = new Date(now).getHours() >= NIGHT
+  const day = dayStart(now, tonight ? 1 : 0), next = dayStart(day, 1)
+  const list = plans.filter((p) => !p.task && (p.allDay ? p.start < next && p.end > day : p.start >= day && p.start < next && p.start > now))
+  return { day, tonight, list, timed: list.filter((p) => !p.allDay) }
+}
+
+// ---- 何分前か ----
+
+const loadRules = (): Rules => ({ title: {}, place: {}, ...G.Storage.get(RULE_KEY) })
+const plain = (t: string) => t.normalize("NFKC").trim().toLowerCase()
+
+// 名前で覚えたものが先。なければ、同じ場所のもの
+export function ruleOf(p: Plan, rules: Rules = loadRules()): number[] | null {
+  return rules.title[plain(p.title)] ?? (p.place ? rules.place[plain(p.place)] : undefined) ?? null
+}
+function saveRule(p: Plan, mins: number[]) {
+  const rules = loadRules()
+  rules.title[plain(p.title)] = mins
+  if (p.place) rules.place[plain(p.place)] = mins
+  G.Storage.set(RULE_KEY, rules)
+}
+
+// 「60 35」「60分前、35分前」を、早く鳴る順の分数にする。読めなければ null
+export function parseMins(text: string): number[] | null {
+  const parts = text.normalize("NFKC").replace(/分前?|前/g, " ").split(/[\s,、・と]+/).filter(Boolean)
+  if (!parts.length || parts.length > 5 || !parts.every((x) => /^\d{1,3}$/.test(x))) return null
+  return [...new Set(parts.map(Number))].sort((a, b) => b - a)
+}
+
+// 「7:30」「730」「7時半」などを、次にその時刻になるときに直す。読めなければ null
+export function parseTime(text: string, now: number): number | null {
+  const s = text.normalize("NFKC").replace(/\s/g, "").replace(/半$/, "30分")
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s) ?? /^(\d{1,2})時(?:(\d{1,2})分?)?$/.exec(s) ?? /^(\d{1,2})(\d{2})$/.exec(s) ?? /^(\d{1,2})$/.exec(s)
+  if (!m) return null
+  const h = Number(m[1]), min = Number(m[2] ?? 0)
+  if (h > 23 || min > 59) return null
+  const d = new Date(now)
+  d.setHours(h, min, 0, 0)
+  if (d.getTime() <= now) d.setDate(d.getDate() + 1)
+  return d.getTime()
+}
+
+// ---- セットと取り消し ----
+
+const idsIn = async (): Promise<string[]> => ((await manager().alarms()) ?? []).map((a: any) => String(a.id).toLowerCase())
+const has = (ids: string[], id: string) => ids.includes(id.toLowerCase())
+const saved = (): Alarm[] => {
+  const v = G.Storage.get(KEY)
+  return Array.isArray(v) ? v : []
+}
+
+// 今セットしてあるもの。鳴り終わったものや、消えているものは控えからも外す
+async function current(): Promise<Alarm[]> {
+  let list = saved().filter((a) => a.at > Date.now())
+  try {
+    const ids = await idsIn()
+    list = list.filter((a) => has(ids, a.id))
+    G.Storage.set(KEY, list)
+  } catch {} // 確かめられないときは、控えを信じる
+  return list.sort((a, b) => a.at - b.at)
+}
+
+async function drop(list: Alarm[]) {
+  for (const a of list) {
+    const ok = await manager().cancel(a.id)
+    if (ok === false && has(await idsIn(), a.id)) throw new Error("前のアラームを消せませんでした")
+    G.Storage.set(KEY, saved().filter((x) => x.id !== a.id))
+  }
+}
+
+async function add(a: Omit<Alarm, "id">): Promise<Alarm> {
+  const M = manager()
+  const attributes = M.Attributes.create({
+    alert: M.AlertPresentation.create({
+      title: a.label,
+      stopButton: M.Button.create({ title: "止める", textColor: "#ffffff", systemImageName: "stop.fill" }),
+    }),
+    tintColor: "#c9b27c",
+  })
+  const configuration = attributes && M.Configuration.alarm({
+    schedule: M.Schedule.fixed(new Date(a.at)), attributes, sound: M.Sound.default(),
+  })
+  if (!configuration) throw new Error("アラームの中身を作れませんでした")
+  const next = { ...a, id: uuid() }
+  await M.schedule(next.id, configuration)
+  G.Storage.set(KEY, [...saved(), next])
+  return next
+}
+
+// 全部入ったのを確かめてから、同じ予定の前のものを消す。途中で失敗したら、足した分を戻して前のものを残す
+async function replace(key: string, items: { at: number; label: string }[]) {
+  const old = (await current()).filter((a) => a.key === key)
+  const added: Alarm[] = []
+  try {
+    for (const it of items) added.push(await add({ ...it, key }))
+    const ids = await idsIn()
+    if (!added.every((a) => has(ids, a.id))) throw new Error("アラームが入ったことを確かめられませんでした")
+  } catch (e) {
+    try { await drop(added) } catch {}
+    throw e
+  }
+  await drop(old)
+}
+
+// ---- 選ぶ画面 ----
+
+const tell = (title: string, message: string) => G.Dialog.alert({ title, message })
+const timesOf = (list: Alarm[]) => list.map((a) => `${dateOf(a.at)} ${clock(a.at)}　${a.label}`).join("\n")
+
+async function askMins(p: Plan): Promise<number[] | null> {
+  const text = await G.Dialog.prompt({
+    title: `「${p.title}」の何分前に鳴らす？`,
+    message: "空白で区切ると何本でもセットできます。次からも同じ分数にします",
+    defaultValue: ruleOf(p)?.join(" ") ?? FIRST,
+  })
+  if (!text?.trim()) return null
+  const mins = parseMins(text)
+  if (!mins) await tell("セットしていません", "分数を読めませんでした。60 35 のように入れてください")
+  return mins
+}
+
+async function setFor(p: Plan, key: string, mins: number[]) {
+  const items = mins
+    .map((m) => ({ at: p.start - m * MIN, label: `${m ? `${m} 分前` : "時間です"}　${clock(p.start)} ${p.title}` }))
+    .filter((x) => x.at > Date.now())
+  if (!items.length) {
+    await tell("セットしていません", "鳴らす時刻がもう過ぎています")
+    return
+  }
+  await replace(key, items)
+  const late = mins.length - items.length
+  await tell("アラームをセットしました", items.map((x) => `${dateOf(x.at)} ${clock(x.at)}`).join("\n") + (late ? `\n\n過ぎている ${late} 本は入れていません` : ""))
+}
+
+let busy = false
+export async function askAlarm() {
+  if (busy) return
+  busy = true
+  try {
+    if (!manager()?.isAvailable) {
+      await tell("アラームを使えません", "この iPhone か、この版の Scripting では使えません（iOS 26 以上が必要です）")
+      return
+    }
+    let plans: Plan[] = [], unread = false
+    try { plans = await loadPlans() } catch { unread = true }
+    const { day, tonight, list, timed } = nextDay(plans, Date.now())
+    const alarms = await current()
+    const shown = timed.slice(0, MOST)
+    // 同じ名前の予定が 1 日に 2 つあっても分かるように、何番目かも付ける
+    const keyOf = (p: Plan) => `${day}/${plain(p.title)}/${timed.filter((x) => plain(x.title) === plain(p.title)).indexOf(p)}`
+
+    const lines = list.slice(0, 8).map((p) => `${p.allDay ? "終日" : clock(p.start)}　${p.title}`)
+    if (list.length > 8) lines.push(`ほか ${list.length - 8} 件`)
+    if (!lines.length) lines.push(unread ? "予定を読めませんでした" : "予定はありません")
+    if (alarms.length) lines.push("", "セット中のアラーム", timesOf(alarms))
+
+    type Act = { label: string; destructive?: boolean; run: () => Promise<void> }
+    const acts: Act[] = shown.map((p) => {
+      const mins = ruleOf(p)
+      return {
+        label: mins ? `${p.title}：${mins.map((m) => clock(p.start - m * MIN)).join(" と ")}` : `${p.title}：何分前か決める`,
+        run: async () => {
+          const use = mins ?? await askMins(p)
+          if (!use) return
+          if (!mins) saveRule(p, use)
+          await setFor(p, keyOf(p), use)
+        },
+      }
+    })
+    const known = shown.filter((p) => ruleOf(p))
+    if (known.length) acts.push({
+      label: "何分前かを変える",
+      run: async () => {
+        const i = known.length === 1 ? 0 : await G.Dialog.actionSheet({ title: "どの予定？", message: "", actions: known.map((p) => ({ label: p.title })) })
+        const p = typeof i === "number" ? known[i] : undefined
+        const mins = p && await askMins(p)
+        if (!p || !mins) return
+        saveRule(p, mins)
+        await setFor(p, keyOf(p), mins)
+      },
+    })
+    acts.push({
+      label: "時刻を入力する",
+      run: async () => {
+        const text = await G.Dialog.prompt({ title: "鳴らす時刻", message: "例：7:30、730、7時半", defaultValue: "" })
+        if (!text?.trim()) return
+        const at = parseTime(text, Date.now())
+        if (at === null) {
+          await tell("セットしていません", "時刻を読めませんでした。7:30 のように入れてください")
+          return
+        }
+        await replace(`time/${at}`, [{ at, label: "時間です" }]) // 時刻が違えば、何本でも足せる
+        await tell("アラームをセットしました", `${dateOf(at)} ${clock(at)}`)
+      },
+    })
+    if (alarms.length) acts.push({
+      label: "アラームをすべて消す",
+      destructive: true,
+      run: async () => {
+        await drop(alarms)
+        await tell("アラームを消しました", timesOf(alarms))
+      },
+    })
+    const i = await G.Dialog.actionSheet({
+      title: `${tonight ? "明日" : "今日"} ${dateOf(day)}`,
+      message: lines.join("\n"),
+      actions: acts.map(({ label, destructive }) => (destructive ? { label, destructive } : { label })),
+    })
+    if (typeof i === "number" && acts[i]) await acts[i].run()
+  } catch (e: any) {
+    const left = await current()
+    await tell("アラームでエラーが出ました", `${String(e?.message ?? e)}\n\n${left.length ? `今セットしてあるもの\n${timesOf(left)}` : "アラームはセットされていません。時計アプリでかけてください"}`)
+  } finally {
+    busy = false
+  }
+}
