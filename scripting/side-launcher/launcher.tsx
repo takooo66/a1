@@ -1403,8 +1403,13 @@ function CommandPad({ side, list, ready, pad }: {
           const shown = spread > i
           return (
             <ZStack key={`scene-${i}`} frame={f} scaleEffect={shown ? 1 : 0.88} opacity={shown ? 1 : 0} animation={spring(shown ? 0.36 : 0.16, shown ? 0.2 : 0, shown)}>
-              <Lines art={art.line} color={ink(0.2)} width={0.9} />
-              <PathShape path={pathOf(art.plates.dot)} fill={ink(0.3)} frame={f} />
+              {[-1, 1].map((m, k) => canPlan || m > 0 ? (
+                <ZStack key={`slab-${m}`} frame={f} opacity={!aim ? 0.6 : aim === m ? 1 : 0.2} animation={spring(0.26, 0, aim)}>
+                  <PathShape path={pathOf(art.soft[k].dot)} fill={ink(0.26)} frame={f} />
+                  <PathShape path={pathOf(art.heavy[k].dot)} fill={C.shine} frame={f} opacity={0.88} />
+                </ZStack>
+              ) : null)}
+              <Lines art={art.line} color={ink(0.34)} width={0.8} />
               {i === 0 ? gauges.map((g, k) => g ? (
                 <ZStack key={`gauge-${k}`} frame={f} opacity={aim === (k ? -1 : 1) ? 0.3 : 1} animation={spring(0.24, 0, aim)}>
                   <PathShape path={pathOf(g.rest.dot)} fill={ink(0.2)} frame={f} />

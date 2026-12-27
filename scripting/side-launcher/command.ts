@@ -137,18 +137,36 @@ const O = GATE / 2
 const at = (x: number, y: number): Spot => ({ x: O + x, y: O + y })
 // 扇は、奥へ引いた分だけ 3 段で外へ広がる。OPENS = 段が開く所（引いた距離）
 export const OPENS = [40, 80, 120]
-const levelAt = (r: number) => (r < 232 ? 1 : r < 294 ? 2 : 3)
+const levelAt = (r: number) => (r < 226 ? 1 : r < 260 ? 2 : 3)
 
-// 輪と中心が同じ、扇の下地。1 段ずつ分けておく
-export function sceneArt(way: number): { line: Art; plates: Art }[] {
-  const arcs = [[213, -47, -13], [213, 13, 40], [292, -48, -35], [292, -17, -8], [292, 8, 52], [330, -40, -24], [330, 30, 44]]
-  const plates = [[-29, -24, 214, 226], [26, 32, 200, 208], [40, 43, 293, 301]]
+// 輪と中心が同じ、扇の下地。1 段ずつ分けておく。heavy = 塗りつぶした板、soft = 薄い板、line = 弧と細かい目盛り
+type Slab = [a: number, b: number, r0: number, r1: number]
+const HEAVY: Slab[] = [
+  // 輪のすぐ外の帯
+  [-34, -27, 187, 198], [-20, -14, 187, 198], [13, 21, 187, 200], [23, 25, 187, 200], [35, 45, 187, 200],
+  // 中ほどの帯
+  [-18, -14.5, 226, 240], [14, 16, 236, 252], [18, 27, 236, 252], [36, 45, 236, 252],
+  // 外へ突き出す細長い板
+  [-7.4, -6.2, 284, 320], [-36.6, -35.6, 326, 372], [11, 12.4, 262, 322], [20.6, 21.6, 266, 338], [30.4, 31.8, 262, 340], [48.2, 50.4, 262, 334],
+]
+const SOFT: Slab[] = [
+  [-26, -21, 187, 198], [26, 34, 187, 200], [14, 45, 204, 208], [-24, -19, 226, 240], [28, 35, 236, 252],
+  [40, 41, 262, 344], [14.2, 14.9, 262, 334], [-44, -41, 268, 282],
+]
+export function sceneArt(way: number): { line: Art; heavy: Art[]; soft: Art[] }[] {
+  const arcs = [[213, -47, -13], [212, 13, 45], [292, -48, -35], [292, -17, -8], [292, 8, 52], [330, -40, -33], [330, 30, 44]]
+  const combs = [[212, 218, 13, 45, 1.5], [216, 222, -44, -32, 1.5], [296, 304, 23, 39, 1.1], [296, 304, -47, -38, 1.1]]
+  // [予定の側, 天気の側]
+  const slabs = (list: Slab[], i: number): Art[] => [-1, 1].map((m) => mirror({ size: GATE, line: [], dot: list.filter((p) => levelAt(p[2]) === i + 1 && p[0] * m > 0).flatMap(([a, b, r0, r1]) => plate(O, r0, r1, a, b)) }, way))
   return OPENS.map((_, i) => {
-    const line: Art = { size: GATE, line: [], dot: [] }, plate2: Art = { size: GATE, line: [], dot: [] }
+    const line: Art = { size: GATE, line: [], dot: [] }
     for (const [r, a, b] of arcs) if (levelAt(r) === i + 1) line.line.push(...curve(O, r, a, b))
+    for (const [r0, r1, a, b, step] of combs) if (levelAt(r0) === i + 1) {
+      let k = 0
+      for (let t = a; t <= b; t += step) line.line.push(...seg(on(O, t, r0), on(O, t, k++ % 5 ? r1 : r1 + 5)))
+    }
     if (i === 1) for (let a = -47; a <= 52; a += 3) if (Math.abs(a) > 11) line.dot.push(ring(on(O, a, 252), 0.8))
-    for (const [a, b, r0, r1] of plates) if (levelAt(r0) === i + 1) plate2.dot.push(...plate(O, r0, r1, a, b))
-    return { line: mirror(line, way), plates: mirror(plate2, way) }
+    return { line: mirror(line, way), heavy: slabs(HEAVY, i), soft: slabs(SOFT, i) }
   })
 }
 // 奥へ引く間に、輪の側から順に光る弧。at = そこまで引いたら光る
@@ -309,6 +327,11 @@ export function treeArt(way: number, plan: boolean): { list: Branch[]; rays: Ray
     })
   }
   const dot = (a: number, r: number, k: number) => ring(p([a, r]), k)
+  // 二重丸
+  const eye = (a: number, r: number, k: number): Cmd[] => [dot(a, r, k), ...Array.from({ length: 4 }, (_, i) => i * 90).flatMap((t) => {
+    const c = p([a, r])
+    return plate(0, k + 3, k + 4, t, t + 90).map((m): Cmd => m.t === "M" || m.t === "L" ? { ...m, x: m.x + c.x, y: m.y + c.y } : m.t === "A" ? { ...m, cx: m.cx + c.x, cy: m.cy + c.y } : m)
+  })]
   const cube = (a: number, r: number, k = 2.4): Cmd[] => [[-45, 1], [45, 1], [135, 1], [225, 1]].map(([t], i): Cmd => {
     const c = p([a, r]), v = on(0, a + t, k * 1.41)
     return { t: i ? "L" : "M", x: c.x + v.x, y: c.y + v.y }
@@ -332,15 +355,13 @@ export function treeArt(way: number, plan: boolean): { list: Branch[]; rays: Ray
   ray([[-27.5, 188], [-27.5, 280]], 1.1, 0.75)
   ray([[-31, 330], [-31, 352]], 0.9, 0.5, cube(-31, 356))
   ray([[-23, 196], [-23, 236]], 0.8, 0.35, [dot(-23, 241, 1.6)])
-  ray([[-13.5, 190], [-13.5, 244], [-11.5, 258], [-11.5, 304]], 1, 0.6, [dot(-11.5, 310, 4.2)])
+  ray([[-13.5, 190], [-13.5, 244], [-11.5, 258], [-11.5, 304]], 1, 0.6, eye(-11.5, 312, 3.4))
   // 下半分
-  ray([[14, 188], [14, 238], [17, 252], [17, 310]], 1, 0.6, cube(17, 314))
-  ray([[19, 188], [19, 226]], THICK, 0.6)
-  ray([[23, 216], [23, 318]], 0.8, 0.35, [dot(23, 322, 1.6)], 0)
-  ray([[29, 214], [29, 270], [26, 284], [26, 332]], 1.1, 0.75, [dot(26, 337, 2), dot(26, 343, 1.4)])
-  ray([[33, 188], [33, 296]], 0.8, 0.32, [dot(33, 301, 1.6)])
-  ray([[38, 188], [38, 236], [35.5, 250], [35.5, 322]], 1, 0.6, [dot(35.5, 328, 3.4)])
-  ray([[41.5, 200], [41.5, 262]], 0.8, 0.35)
-  ray([[46, 296], [46, 322], [43, 336], [43, 350]], 0.9, 0.5, cube(43, 354, 2))
+  ray([[14, 206], [14, 238], [17, 262], [17, 310]], 1, 0.6, cube(17, 314))
+  ray([[23.5, 262], [23.5, 330]], 0.8, 0.35, [dot(23.5, 335, 1.6)], 0)
+  ray([[28.5, 214], [28.5, 262], [26, 284], [26, 330]], 1.1, 0.75, [dot(26, 336, 2), dot(26, 342, 1.4)])
+  ray([[34, 204], [34, 300]], 0.8, 0.4, [dot(34, 305, 1.6)])
+  ray([[39, 204], [39, 246], [35.5, 262], [35.5, 318]], 1, 0.6, eye(35.5, 326, 3))
+  ray([[46, 282], [46, 322], [43, 336], [43, 350]], 0.9, 0.5, cube(43, 354, 2))
   return { list, rays, needles }
 }
