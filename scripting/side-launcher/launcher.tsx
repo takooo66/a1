@@ -6,7 +6,7 @@
 import * as S from "scripting"
 import { App, availableHaptics, FONTS, Group, HomeMode, HubFont, MAX_GROUPS, PRESETS, ThemeName, Side, WEATHER_GROUP, appGroups, fetchIcons, groupIndex, groupURL, loadFont, loadGroups, loadHaptic, loadHomeMode, loadShow, loadSide, loadTheme, saveFont, playHaptic, presetURL, saveGroups, saveHaptic, saveHomeMode, saveShow, saveSide, saveTheme, searchStore, isStorePage, shortcutItem, shortcutName, siteItem, siteName, storePage, toURL, urlsOf } from "./apps"
 import { AIM, Art, Cmd, APP_GLYPHS, GLYPHS, aimMarks, appRing, boldArcs, crosses, debris, emblem, geometry, hatch, hubRing, iconRing, orbits, outerRing, pickRing, rimArcs, signal, sparkles, spoke, thorns, waveRing } from "./art"
-import { ARM, Branch, CHARGE, COMMANDS, Command, DOWN, GATE, HOLD, Joint, LINGER, NodeName, OPENS, Piece, Ray, Spot, TRACK, UP, arcGauge, armArt, finished, joints, knobArt, sceneArt, spot, trace, trackArt, treeArt, trunkArt, waves } from "./command"
+import { ARM, Branch, CELL_AT, CHARGE, COMMANDS, Command, DOWN, GATE, HOLD, Joint, LINGER, NodeName, OPENS, Piece, Ray, Spot, TRACK, UP, arcGauge, armArt, cellPlate, finished, joints, knobArt, sceneArt, spot, trace, trackArt, treeArt, trunkArt, waves } from "./command"
 import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeImage, saveBackdrop } from "./backdrop"
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { askOpen, lastAsk, sendEnding } from "./signal"
@@ -1245,16 +1245,19 @@ function RayView({ ray, on, delay = 0 }: { ray: Pick<Ray, "art"> & { width?: num
 }
 
 // 関節。出るときに回りながら大きくなり、spin で回る
-function JointView({ joint, at, up, spin, delay, dim = 1 }: { joint: Joint; at: Spot; up: boolean; spin: number; delay: number; dim?: number }) {
+function JointView({ joint, at, up, spin, delay, dim = 1, wind = 140, long = 0.42 }: {
+  joint: Joint; at: Spot; up: boolean; spin: number; delay: number; dim?: number
+  wind?: number; long?: number // 出るときに回る角度と、かける時間
+}) {
   const f = { width: joint.size, height: joint.size }
   return (
     <ZStack frame={f} offset={at}>
       <ZStack
         frame={f}
-        rotationEffect={up ? spin : spin - 140}
+        rotationEffect={up ? spin : spin - wind}
         scaleEffect={up ? 1 : 0.2}
         opacity={up ? dim : 0}
-        animation={spring(up ? 0.42 : 0.24, up ? 0.18 : 0, `${up}${spin}${dim}`, up && !spin && dim === 1 ? delay : 0)}
+        animation={spring(up ? (spin ? 0.42 : long) : 0.24, up ? 0.18 : 0, `${up}${spin}${dim}`, up && !spin && dim === 1 ? delay : 0)}
       >
         <Disc size={joint.back} color={DARK} />
         <Lines art={joint.fine} color={C.bright} width={1} />
@@ -1393,7 +1396,7 @@ function CommandPad({ side, list, ready, pad }: {
   ), [up, halves, aim])
   // 扇の下地と、電池・一日の目盛り。輪の側から外へ広がる
   const scene = useMemo(() => {
-    const gauges = [facts.level === null || !canPlan ? null : arcGauge(-1, facts.level, way), arcGauge(1, facts.day, way)]
+    const gauges = [!facts.next || !canPlan ? null : arcGauge(-1, facts.next.near, way), arcGauge(1, facts.day, way)]
     return (
       <ZStack frame={f}>
         {sceneArt(way).map((art, i) => {
@@ -1482,6 +1485,7 @@ function CommandPad({ side, list, ready, pad }: {
   // 関節と、そこへ飛んでくる記号
   const nodes = useMemo(() => {
     const j = gate.joints
+    const cell = facts.level === null ? null : cellPlate(facts.level, way)
     const start = spot(fly, RING, way)
     const glyph = (key: string, symbol: string, to: Spot, size: number, dim: number) => (
       <ZStack
@@ -1502,6 +1506,13 @@ function CommandPad({ side, list, ready, pad }: {
         <JointView joint={j.bend} at={spot(0, TRACK, way)} up={up} spin={bent ? 45 - Math.round(turned / 7) * 10 * way : 0} delay={0} />
         {canPlan ? <JointView joint={j.plan} at={spot(UP, TRACK, way)} up={up} spin={end < 0 ? 60 * way : 0} delay={0.24} dim={aim > 0 ? 0.4 : 1} /> : null}
         <JointView joint={j.weather} at={spot(DOWN, TRACK, way)} up={up} spin={end > 0 ? 60 * way : 0} delay={0.24} dim={aim < 0 ? 0.4 : 1} />
+        {/* 電池。線が届くと大きく回りながら開き、そのあとは指に合わせて逆向きに回る */}
+        <JointView joint={j.cell} at={{ x: CELL_AT.x * way, y: CELL_AT.y }} up={up} spin={-turnHub * way} delay={0.4} dim={aim > 0 ? 0.4 : 1} wind={400} long={0.9} />
+        {cell ? (
+          <ZStack frame={{ width: cell.size, height: cell.size }} offset={{ x: CELL_AT.x * way, y: CELL_AT.y }} opacity={up ? (aim > 0 ? 0.4 : 1) : 0} animation={spring(up ? 0.22 : 0.14, 0, `${up}${aim > 0}`, up && !turnHub ? 0.8 : 0)}>
+            <Plates cmds={cell.dot} size={cell.size} />
+          </ZStack>
+        ) : null}
         {canPlan ? glyph("fly-plan", "calendar", spot(UP, TRACK, way), 0.82, aim > 0 ? 0.4 : 1) : null}
         {glyph("fly-weather", "cloud.sun.fill", spot(DOWN, TRACK, way), 0.72, aim < 0 ? 0.4 : 1)}
       </ZStack>
@@ -1527,7 +1538,11 @@ function CommandPad({ side, list, ready, pad }: {
     return (
       <ZStack frame={f} opacity={up ? 1 : 0} animation={fade(0.5)}>
         {list.map(names)}
-        {level === null || !canPlan ? null : tag("battery", -9.5, 233, 0, <ZStack frame={{ width: 110, height: 18 }} opacity={spread ? 1 : 0} animation={spring(0.2, 0, spread > 0)}><Line text={`${Math.round(level * 100)}%`} size={9} color={ink(0.8)} width={110} right={nearSide} /></ZStack>)}
+        {level === null ? null : (
+          <ZStack frame={{ width: 50, height: 16 }} offset={{ x: CELL_AT.x * way, y: CELL_AT.y + 33 }}>
+            <Text font={{ name: `${MONO}-Bold`, size: 9 }} foregroundStyle={C.bright}>{`${Math.round(level * 100)}%`}</Text>
+          </ZStack>
+        )}
         <ZStack frame={{ width: 120, height: 18 }} offset={{ x, y: -7 }}>
           <Line text={done ? "ACCESS GRANTED" : "COMMAND INPUT"} size={11} color={C.bright} width={120} right={nearSide} bold />
         </ZStack>
@@ -1557,7 +1572,7 @@ function CommandPad({ side, list, ready, pad }: {
         ) : null}
       </ZStack>
     )
-  }, [up, side, facts, aim, bent, done, end, spread > 0, canPlan, list, themeName])
+  }, [up, side, facts, aim, bent, done, end, canPlan, list, themeName])
 
   if (!placedAll) return <ZStack frame={{ width: WHEEL, height: WHEEL }}>{trunk}</ZStack>
   const hand = spot(turned, TRACK + 48, way), dot = spot(turned, TRACK + 50, way)

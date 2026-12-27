@@ -98,8 +98,8 @@ function joint(way: number, size: number, back: number, plates: Cmd[], line: Cmd
 }
 const QUARTERS = [0, 90, 180, 270]
 
-export function joints(way: number): { hub: Joint; bend: Joint; plan: Joint; weather: Joint } {
-  const h = 45, b = 24, p = 36, w = 26
+export function joints(way: number): { hub: Joint; bend: Joint; plan: Joint; weather: Joint; cell: Joint } {
+  const h = 45, b = 24, p = 36, w = 26, s = 36
   const four = (c: number, r0: number, r1: number, from: number, long: number) =>
     QUARTERS.flatMap((a) => plate(c, r0, r1, a + from, a + from + long))
   return {
@@ -113,8 +113,18 @@ export function joints(way: number): { hub: Joint; bend: Joint; plan: Joint; wea
       QUARTERS.flatMap((a) => gem(on(p, a, 30), 2.2))),
     weather: joint(way, w * 2, 46, [...plate(w, 16, 18.5, -60, 60), ...plate(w, 16, 18.5, 120, 240)], [ring({ x: w, y: w }, 21)],
       QUARTERS.flatMap((a) => gem(on(w, a, 21), 1.9))),
+    // 電池。輪の板の長さは残りに合わせて別に描く
+    cell: joint(way, s * 2, 42, plate(s, 27, 30, -78, -28),
+      [ring({ x: s, y: s }, 19), ring({ x: s, y: s }, 14.2), ...[-72, -61, -50, -39].flatMap((a) => seg(on(s, a, 19), on(s, a, 27)))],
+      [...star(s, 6.5, 0.2), ...gem(on(s, -142, 19), 3)]),
   }
 }
+export const CELL_AT: Spot = { x: 270, y: -143 } // 電池の関節の場所
+export function cellPlate(level: number, way: number): Art {
+  const size = 40, plates = plate(size / 2, 12.5, 16, -90, -90 + Math.max(0.02, Math.min(0.999, level)) * 360)
+  return mirror({ size, line: [], dot: plates }, way)
+}
+
 // つまみ。輪と四つ星
 export function knobArt(): Art {
   const size = 44, c = size / 2
@@ -131,8 +141,8 @@ const levelAt = (r: number) => (r < 232 ? 1 : r < 294 ? 2 : 3)
 
 // 輪と中心が同じ、扇の下地。1 段ずつ分けておく
 export function sceneArt(way: number): { line: Art; plates: Art }[] {
-  const arcs = [[213, -47, -13], [213, 13, 40], [292, -48, -8], [292, 8, 52], [330, -40, -24], [330, 30, 44]]
-  const plates = [[-29, -24, 214, 226], [26, 32, 200, 208], [-12, -9, 284, 291], [40, 43, 293, 301]]
+  const arcs = [[213, -47, -13], [213, 13, 40], [292, -48, -35], [292, -17, -8], [292, 8, 52], [330, -40, -24], [330, 30, 44]]
+  const plates = [[-29, -24, 214, 226], [26, 32, 200, 208], [40, 43, 293, 301]]
   return OPENS.map((_, i) => {
     const line: Art = { size: GATE, line: [], dot: [] }, plate2: Art = { size: GATE, line: [], dot: [] }
     for (const [r, a, b] of arcs) if (levelAt(r) === i + 1) line.line.push(...curve(O, r, a, b))
@@ -143,10 +153,19 @@ export function sceneArt(way: number): { line: Art; plates: Art }[] {
 }
 // 奥へ引く間に、輪の側から順に光る弧。at = そこまで引いたら光る
 export function waves(way: number): { at: number; half: number; art: Art }[] {
-  return [[OPENS[0], 192, 13, 45], [OPENS[1], 213, 13, 40], [OPENS[2], 292, 8, 48]].flatMap(([at, r, a, b]) =>
-    [-1, 1].map((m) => ({ at, half: m, art: mirror({ size: GATE, line: curve(O, r, m * a, m * b), dot: [] }, way) })))
+  // 上の外側の弧は、電池の関節と数字の所を空ける
+  const arcs: [number, number, [number, number][]][] = [
+    [0, -1, [[192, -45], [192, -13]]], [0, 1, [[192, 13], [192, 45]]],
+    [1, -1, [[213, -40], [213, -13]]], [1, 1, [[213, 13], [213, 40]]],
+    [2, -1, [[292, -48], [292, -35], [292, -17], [292, -8]]], [2, 1, [[292, 8], [292, 48]]],
+  ]
+  return arcs.map(([level, half, ends]) => {
+    const line: Cmd[] = []
+    for (let k = 0; k < ends.length; k += 2) line.push(...curve(O, ends[k][0], ends[k][1], ends[k + 1][1]))
+    return { at: OPENS[level], half, art: mirror({ size: GATE, line, dot: [] }, way) }
+  })
 }
-// 扇の内側に沿う目盛り。上が電池、下が一日。part（0〜1）まで明るい
+// 扇の内側に沿う目盛り。上が次の予定までの近さ、下が一日。part（0〜1）まで明るい
 export function arcGauge(m: number, part: number, way: number): { lit: Art; rest: Art } {
   const n = 18, on = Math.round(Math.max(0, Math.min(1, part)) * n)
   const cells = (a: number, b: number) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i).flatMap((i) => plate(O, 176, 182, m * (13 + i * 1.8), m * (14.1 + i * 1.8)))
@@ -297,18 +316,23 @@ export function treeArt(way: number, plan: boolean): { list: Branch[]; rays: Ray
   const THICK = 2.6
   if (plan) list.push(...creep(way, 0, UP, 0, 0.16, 1.4, 0.9).map((b) => ({ ...b, half: -1 })))
   list.push(...creep(way, 0, DOWN, 0, 0.16, 1.4, 0.9).map((b) => ({ ...b, half: 1 })))
+  // 電池の関節へ。予定の関節からまっすぐ、曲がる所から破線で
+  const link = (points: Spot[], delay: number, dashed = 99) =>
+    list.push(...sprout(way, points, delay, 0.24, 1.2, 1, [], dashed).map((b) => ({ ...b, half: -1 })))
+  if (plan) link([at(on(0, UP, TRACK).x, on(0, UP, TRACK).y), at(CELL_AT.x - 21, CELL_AT.y + 2.5)], 0.12)
+  link([at(TRACK, 0), at(166, -37), at(196, -63), at(CELL_AT.x - 19, CELL_AT.y + 23)], 0.06, 1)
   // 両端の針
   ray([[UP, 184], [UP, 408]], 1.4, 1, needle(UP, 0, 296, 384, 5))
   ray([[DOWN, 178], [DOWN, 322]], 1.4, 1, [...needle(DOWN, 0, 184, 206, 3), ...needle(DOWN, 0, 236, 306, 5)])
   // 上半分
   ray([[-44.5, 294], [-44.5, 330], [-47, 344], [-47, 378]], 0.9, 0.5, [dot(-47, 383, 2)])
-  ray([[-38, 188], [-38, 258], [-41, 272], [-41, 350]], 1, 0.6, [dot(-41, 355, 2), dot(-41, 361, 1.4)])
-  ray([[-35, 188], [-35, 244], [-38, 258 + 10], [-38, 312]], 0.8, 0.32)
-  ray([[-31, 196], [-31, 236]], THICK, 0.6)
-  ray([[-27, 188], [-27, 286], [-30, 300], [-30, 352]], 1.1, 0.75, cube(-30, 356))
-  ray([[-23.5, 230], [-23.5, 322]], 0.8, 0.35, [dot(-23.5, 326, 1.6)], 0)
-  ray([[-19, 188], [-19, 232], [-16, 246], [-16, 306]], 1, 0.6, [dot(-16, 312, 4.2)])
-  ray([[-14, 188], [-14, 222]], 0.8, 0.35, [dot(-14, 227, 1.6)])
+  ray([[-41, 218], [-41, 268], [-44, 282], [-44, 312]], 0.8, 0.35)
+  ray([[-38, 222], [-38, 292], [-41, 306], [-41, 350]], 1, 0.6, [dot(-41, 355, 2), dot(-41, 361, 1.4)])
+  ray([[-34, 188], [-34, 226]], THICK, 0.6)
+  ray([[-27.5, 188], [-27.5, 280]], 1.1, 0.75)
+  ray([[-31, 330], [-31, 352]], 0.9, 0.5, cube(-31, 356))
+  ray([[-23, 196], [-23, 236]], 0.8, 0.35, [dot(-23, 241, 1.6)])
+  ray([[-13.5, 190], [-13.5, 244], [-11.5, 258], [-11.5, 304]], 1, 0.6, [dot(-11.5, 310, 4.2)])
   // 下半分
   ray([[14, 188], [14, 238], [17, 252], [17, 310]], 1, 0.6, cube(17, 314))
   ray([[19, 188], [19, 226]], THICK, 0.6)
