@@ -33,7 +33,7 @@ async function run() {
     const forced = skyFromParam(param)
     let w: Now = {}
     if (!forced) {
-      w = await Promise.race([fetchNow().catch(() => ({}) as Now), new Promise<Now>((r) => setTimeout(() => r({}), 3000))])
+      w = await fetchNow().catch(() => ({}) as Now)
     }
     const m = moodFor(hour, forced ?? w.sky, forced ? undefined : w.temp, w.isDay)
     // パラメータに「左」「右」で片目だけ（ロック画面に横長を 2 つ並べて、左右 1 つずつにする）

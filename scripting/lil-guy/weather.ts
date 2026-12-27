@@ -1,5 +1,5 @@
 // 今の天気と気温を iPhone の天気データ（WeatherKit）から読む（widget.tsx から使う）
-// 30 分以内に取れた値があれば取りに行かない。取れなければ前の値（3 時間以内）か、なし
+// 30 分以内に取れた値があれば取りに行かない。取れなければ前の値（3 時間以内）か、なし。全体で 3 秒まで待つ
 
 import * as S from "scripting"
 import { Sky } from "./eyes"
@@ -13,6 +13,7 @@ const KEY = "lil-guy.weather"
 const FRESH_MS = 30 * 60 * 1000
 const KEEP_MS = 3 * 60 * 60 * 1000
 const LIMIT_MS = 2500
+const TOTAL_MS = 3000
 
 export type Now = { sky?: Sky; temp?: number; isDay?: boolean }
 
@@ -43,18 +44,19 @@ export async function fetchNow(): Promise<Now> {
   try { old = Storage?.get(KEY) } catch {}
   const now = Date.now()
   if (old && now - old.at < FRESH_MS) return old
-  try {
-    const loc = await withTimeout(Location.requestCurrent(), LIMIT_MS)
-    if (!loc) throw new Error("no location")
-    const w: any = await withTimeout(Weather.requestCurrent(loc), LIMIT_MS)
-    const sky = skyOf(w?.condition !== undefined ? String(w.condition) : undefined, w?.symbolName !== undefined ? String(w.symbolName) : undefined)
-    if (!sky) throw new Error("no weather")
-    const res: Now = { sky, temp: toC(w?.temperature), isDay: typeof w?.isDaylight === "boolean" ? w.isDaylight : undefined }
-    try { Storage?.set(KEY, { ...res, at: Date.now() }) } catch {}
-    return res
-  } catch {
-    return old && now - old.at < KEEP_MS ? old : {}
-  }
+  const kept: Now = old && now - old.at < KEEP_MS ? old : {}
+  return (await withTimeout(load().catch(() => null), TOTAL_MS)) ?? kept
+}
+
+async function load(): Promise<Now> {
+  const loc = await withTimeout(Location.requestCurrent(), LIMIT_MS)
+  if (!loc) throw new Error("no location")
+  const w: any = await withTimeout(Weather.requestCurrent(loc), LIMIT_MS)
+  const sky = skyOf(w?.condition !== undefined ? String(w.condition) : undefined, w?.symbolName !== undefined ? String(w.symbolName) : undefined)
+  if (!sky) throw new Error("no weather")
+  const res: Now = { sky, temp: toC(w?.temperature), isDay: typeof w?.isDaylight === "boolean" ? w.isDaylight : undefined }
+  try { Storage?.set(KEY, { ...res, at: Date.now() }) } catch {}
+  return res
 }
 
 // パラメータで天気をためす（「晴れ」「くもり」「きり」「雨」「雪」「雷」）
