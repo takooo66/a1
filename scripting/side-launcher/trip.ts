@@ -1,8 +1,8 @@
 // 予定の場所までの移動時間から、家を出る時刻と準備を始める時刻を逆算する。
-// 場所の検索と移動時間は Apple のマップに聞く。家の位置は、使い方の記録で登録した「家」を使う
+// 場所の検索と移動時間は Apple のマップに聞く。出発はふだん「家」（使い方の記録で登録した場所）で、途中で変えられる
 
 import * as S from "scripting"
-import { homeSpot } from "./journal"
+import { knownSpots } from "./journal"
 import { clock } from "./plan"
 import type { Plan } from "./plan"
 
@@ -22,14 +22,16 @@ function wait<T>(job: Promise<T>): Promise<T> {
   return Promise.race([job, late]).finally(() => clearTimeout(timer))
 }
 
-type Spot = { name: string; coordinate: any }
+type Spot = { name: string; coordinate: { latitude: number; longitude: number } }
 
-// 行き先を選んでもらう。null = やめた
-async function pickSpot(first: string): Promise<Spot | null> {
+const known = () => knownSpots().map((p) => ({ home: p.home, spot: { name: p.name, coordinate: { latitude: p.lat, longitude: p.lon } } as Spot }))
+
+// 場所を探して選んでもらう。what = 「行き先」か「出発場所」。null = やめた
+async function pickSpot(what: string, first = ""): Promise<Spot | null> {
   let query = first, note = "例：渋谷駅。Apple のマップで探します"
   while (true) {
     if (!query) {
-      const text = await G.Dialog.prompt({ title: "行き先はどこ？", message: note, defaultValue: "" })
+      const text = await G.Dialog.prompt({ title: `${what}はどこ？`, message: note, defaultValue: "" })
       if (!text?.trim()) return null
       query = text.trim()
     }
@@ -40,28 +42,39 @@ async function pickSpot(first: string): Promise<Spot | null> {
     if (found.length) {
       const names = found.map((m) => String(m.name ?? query))
       const i = await G.Dialog.actionSheet({
-        title: "行き先はここ？",
+        title: `${what}はここ？`,
         message: `「${query}」の検索結果`,
         actions: [
           ...found.map((m, k) => ({ label: m.formattedAddress ? `${names[k]}（${String(m.formattedAddress).replace(/\s+/g, " ").slice(0, 40)}）` : names[k] })),
-          { label: "行き先を入れ直す" },
+          { label: `${what}を入れ直す` },
         ],
       })
       if (typeof i !== "number") return null
-      if (found[i]) return { name: names[i], coordinate: found[i].coordinate }
+      if (found[i]) return { name: names[i], coordinate: { latitude: found[i].coordinate.latitude, longitude: found[i].coordinate.longitude } }
     }
     note = found.length ? "駅名やお店の名前を入れてください" : `「${query}」は見つかりませんでした。駅名などで入れ直してください`
     query = ""
   }
 }
 
-// Apple のマップで、家から行き先までの電車の経路を開く。戻ってくるまで待つ
+// 出発場所を選んでもらう。登録した場所が先で、ほかは検索する
+async function pickFrom(): Promise<Spot | null> {
+  const list = known().map((k) => k.spot)
+  if (!list.length) return pickSpot("出発場所")
+  const i = await G.Dialog.actionSheet({
+    title: "どこから出る？",
+    message: "この 1 回だけです。次はまた家からになります",
+    actions: [...list.map((p) => ({ label: p.name })), { label: "ほかの場所を探す" }],
+  })
+  if (typeof i !== "number") return null
+  return list[i] ?? pickSpot("出発場所")
+}
+
+// Apple のマップで、出発場所から行き先までの電車の経路を開く。戻ってくるまで待つ
 let looking = false
 export const lookingAtMap = () => looking
-async function showRoute(to: Spot) {
-  const home = homeSpot()
-  if (!home) return
-  const c = to.coordinate
+async function showRoute(from: Spot, to: Spot) {
+  const at = ({ coordinate: c }: Spot) => `${c.latitude},${c.longitude}`
   const events = api("AppEvents")?.scenePhase
   let left = false, back = () => {}
   const returned = new Promise<void>((done) => { back = done })
@@ -72,7 +85,7 @@ async function showRoute(to: Spot) {
   looking = true
   try {
     events?.addListener?.(listen)
-    const ok = await G.Safari.openURL(`https://maps.apple.com/?saddr=${home.lat},${home.lon}&daddr=${c.latitude},${c.longitude}&dirflg=r`)
+    const ok = await G.Safari.openURL(`https://maps.apple.com/?saddr=${at(from)}&daddr=${at(to)}&dirflg=r`)
     if (ok === false) throw new Error("マップを開けませんでした")
     await new Promise((r) => setTimeout(r, AWAY))
     if (left) await returned
@@ -87,14 +100,12 @@ async function showRoute(to: Spot) {
 
 type Move = { min: number; how: string }
 
-async function travel(to: Spot, arrive: number): Promise<Move | null> {
-  const home = homeSpot()
-  if (!home) return null
+async function travel(from: Spot, to: Spot, arrive: number): Promise<Move | null> {
   const ask = async (transportType: string): Promise<number | null> => {
     try {
       const eta = await wait<any>(api("MapDirections").calculateETA({
-        source: { latitude: home.lat, longitude: home.lon },
-        destination: { latitude: to.coordinate.latitude, longitude: to.coordinate.longitude },
+        source: from.coordinate,
+        destination: to.coordinate,
         transportType,
         arrivalDate: new Date(arrive),
       }))
@@ -110,9 +121,9 @@ async function travel(to: Spot, arrive: number): Promise<Move | null> {
   return walk !== null && walk <= WALK ? { min: walk, how: "歩いて" } : null
 }
 
-async function askTravel(to: Spot, now: string, note: string): Promise<Move | null> {
+async function askTravel(from: Spot, to: Spot, now: string, note: string): Promise<Move | null> {
   while (true) {
-    const text = await G.Dialog.prompt({ title: `${to.name}まで何分？`, message: note, defaultValue: now })
+    const text = await G.Dialog.prompt({ title: `${from.name}から${to.name}まで何分？`, message: note, defaultValue: now })
     if (!text?.trim()) return null
     const m = /^(\d{1,3})分?$/.exec(text.normalize("NFKC").trim())
     if (m) return { min: Number(m[1]), how: "入力した時間で" }
@@ -122,39 +133,41 @@ async function askTravel(to: Spot, now: string, note: string): Promise<Move | nu
 
 // 鳴らす時刻を決めてもらう。null = やめた
 export async function planTrip(p: Plan): Promise<{ at: number; label: string }[] | null> {
-  let query = p.place && !/^https?:/i.test(p.place) ? p.place.replace(/\s+/g, " ") : ""
+  const place = p.place && !/^https?:/i.test(p.place) ? p.place.replace(/\s+/g, " ") : ""
+  let to = await pickSpot("行き先", place)
+  if (!to) return null
+  let from = known().find((k) => k.home)?.spot ?? await pickFrom()
+  if (!from) return null
+  let move: Move | null = null
   while (true) {
-    const to = await pickSpot(query)
-    if (!to) return null
-    let move = await travel(to, p.start - SPARE * MIN)
-    if (!move) {
-      move = await askTravel(to, "", homeSpot()
-        ? "移動時間を調べられませんでした。乗換案内などで見た分数を入れてください"
-        : "「家」が登録されていないので、調べられません。分数を入れてください")
-    }
-    while (move) {
-      const leave = p.start - (move.min + SPARE) * MIN, ready = leave - READY * MIN
-      const i = await G.Dialog.actionSheet({
-        title: `${clock(p.start)}　${p.title}`,
-        message: [
-          to.name, `${move.how} ${move.min} 分（ほかに余裕 ${SPARE} 分）`, "",
-          `準備　${clock(ready)}`, `出る　${clock(leave)}`,
-        ].join("\n"),
-        actions: [
-          { label: "この 2 本をセットする" }, { label: "移動の分数を直す" }, { label: "行き先を変える" },
-          ...(homeSpot() ? [{ label: "マップで経路を見る" }] : []),
-        ],
-      })
-      if (i === 0) return [
-        { at: ready, label: `準備　${clock(leave)} に出る` },
-        { at: leave, label: `出る時間　${clock(p.start)} ${p.title}` },
-      ]
-      if (i === 1) move = await askTravel(to, String(move.min), "家からの分数を入れてください") ?? move
-      else if (i === 2) break
-      else if (i === 3) await showRoute(to)
-      else return null
-    }
+    move ??= await travel(from, to, p.start - SPARE * MIN)
+      ?? await askTravel(from, to, "", "移動時間を調べられませんでした。乗換案内などで見た分数を入れてください")
     if (!move) return null
-    query = ""
+    const leave = p.start - (move.min + SPARE) * MIN, ready = leave - READY * MIN
+    const i = await G.Dialog.actionSheet({
+      title: `${clock(p.start)}　${p.title}`,
+      message: [
+        `${from.name} → ${to.name}`, `${move.how} ${move.min} 分（ほかに余裕 ${SPARE} 分）`, "",
+        `準備　${clock(ready)}`, `出る　${clock(leave)}`,
+      ].join("\n"),
+      actions: [
+        { label: "この 2 本をセットする" }, { label: "出発場所を変える" }, { label: "行き先を変える" },
+        { label: "移動の分数を直す" }, { label: "マップで経路を見る" },
+      ],
+    })
+    if (i === 0) return [
+      { at: ready, label: `準備　${clock(leave)} に出る` },
+      { at: leave, label: `出る時間　${clock(p.start)} ${p.title}` },
+    ]
+    // 選び直すのをやめたときは、前のままの画面に戻る
+    if (i === 1 || i === 2) {
+      const next = i === 1 ? await pickFrom() : await pickSpot("行き先")
+      if (!next) continue
+      if (i === 1) from = next
+      else to = next
+      move = null
+    } else if (i === 3) move = await askTravel(from, to, String(move.min), "移動にかかる分数を入れてください") ?? move
+    else if (i === 4) await showRoute(from, to)
+    else return null
   }
 }
