@@ -16,7 +16,7 @@ import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, da
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
 import { canRestoreOrder, countUse, keepOrder, renameOrder, restoreOrder, sortByUse, usesOf, usesOfAll } from "./usage"
-import { BAND_AT, LEAN, Mark, NO_MARK, TRAIL, TRAIL_AT, TRAIL_MID, bandArt, crownArt, marksOf, trailArt } from "./trail"
+import { Mark, NO_MARK, TRAIL, TRAIL_AT, crownArt, marksOf, trailArt } from "./trail"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast, tempNow } from "./weather"
 
 const {
@@ -89,7 +89,6 @@ let themeName: ThemeName = loadTheme()
 let C = THEMES[themeName]
 const ink = (a: number) => `rgba(${C.line}, ${a})`
 const CROWN = crownArt(78)
-const BAND = bandArt(TRAIL, FAN_STEP)
 
 function applyTheme(name: ThemeName) {
   themeName = name
@@ -416,15 +415,16 @@ function Crown() {
   )
 }
 
-// 使った跡。アプリが出たあとに、帯 → 根元の板 → 太い板 → 細かい線の順に、斜めに滑り込む
+// 使った跡。アプリが出たあとに、根元の帯 → 板 → 針の順に、外へ伸びて出る
 function TrailView({ mark, angle, way, on, wait }: { mark: Mark; angle: number; way: number; on: boolean; wait: number }) {
   const { step, top } = mark
+  const art = trailArt(step, way, FAN_STEP)
   const v = step / 12
   const wide = { width: FAN * 2, height: FAN * 2 }
   const f = { width: TRAIL, height: TRAIL }
   const fill = (cmds: Cmd[], color: string) => (cmds.length ? <PathShape path={pathOf(cmds)} fill={color} frame={f} /> : null)
-  const line = top ? C.bright : ink(0.62 + v * 0.3)
-  // back = 出る前に、どれだけ手前にいるか
+  const line = top ? C.bright : ink(0.6 + v * 0.35)
+  // back = 出る前に、どれだけ内側にいるか
   const layer = (back: number, delay: number, long: number, body: any) => (
     <ZStack
       frame={f}
@@ -435,31 +435,24 @@ function TrailView({ mark, angle, way, on, wait }: { mark: Mark; angle: number; 
       {body}
     </ZStack>
   )
-  const blade = () => {
-    const art = trailArt(step, way)
-    return (
-      <ZStack frame={f} offset={{ x: TRAIL_AT, y: 0 }}>
-        <ZStack frame={f} rotationEffect={-LEAN * way}>
-          <ZStack frame={f} offset={{ x: TRAIL_MID, y: 0 }}>
-            {art.main.length ? layer(46, 0.1, 0.36, (
-              <ZStack frame={f}>
-                {top ? <PathShape path={pathOf(art.rim)} stroke={stroke(ink(0.18), 4)} frame={f} /> : null}
-                {fill(art.soft, ink(top ? 0.28 : 0.22))}
-                {fill(art.main, top ? C.bright : ink(0.4 + v * 0.16))}
-                <PathShape path={pathOf(art.rim)} stroke={stroke(line, 0.8)} frame={f} />
-              </ZStack>
-            )) : null}
-            {layer(28, 0.04, 0.3, fill(art.solid, line))}
-            {art.fine.line.length ? layer(18, 0.2, 0.34, <Lines art={art.fine} color={line} width={0.9} />) : null}
-          </ZStack>
-        </ZStack>
-      </ZStack>
-    )
-  }
   return (
     <ZStack frame={wide} rotationEffect={angle}>
-      <ZStack frame={f} offset={{ x: BAND_AT, y: 0 }}>{layer(12, 0, 0.28, fill(BAND, ink(0.17)))}</ZStack>
-      {step ? blade() : null}
+      <ZStack frame={f} offset={{ x: TRAIL_AT, y: 0 }}>
+        {step ? layer(20, 0.08, 0.32, fill(art.slabs, ink(top ? 0.5 : 0.2 + v * 0.2))) : null}
+        {layer(12, 0, 0.28, (
+          <ZStack frame={f}>
+            {fill(art.weak, ink(top ? 0.42 : 0.15 + v * 0.15))}
+            {fill(art.strong, top ? C.bright : ink(0.3 + v * 0.45))}
+            {step ? <PathShape path={pathOf(art.edge)} stroke={stroke(line, top ? 1.3 : 0.9)} frame={f} /> : null}
+          </ZStack>
+        ))}
+        {step ? layer(30, 0.15, 0.38, (
+          <ZStack frame={f}>
+            {top && art.needle.line.length ? <PathShape path={pathOf(art.needle.line)} stroke={stroke(ink(0.18), 4)} frame={f} /> : null}
+            <Lines art={art.needle} color={line} width={top ? 1.3 : 1} />
+          </ZStack>
+        )) : null}
+      </ZStack>
     </ZStack>
   )
 }
