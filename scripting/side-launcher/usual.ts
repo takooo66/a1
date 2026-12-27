@@ -32,10 +32,12 @@ export const fixedApps = (groups: Group[]): App[] =>
 export function usualGroup(groups: Group[]): Group {
   const fixed = fixedApps(groups).slice(0, SEATS)
   const taken = new Set(fixed.map(usualKey))
+  // PayPay は専用のコマンドで開けるので、自動では入れない（固定はできる）
+  for (const p of PRESETS) if (p.name === "PayPay") taken.add(usualKey(p)).add(p.name)
   const recent = recentUse()
   const rest = groups.flatMap((g) => g.apps).filter((a) => {
     const key = usualKey(a)
-    return !taken.has(key) && !!taken.add(key)
+    return !taken.has(key) && !taken.has(a.name) && !!taken.add(key)
   })
   // 最近の記録がないものは、今までに数えた回数の順
   const auto = rest
