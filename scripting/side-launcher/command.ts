@@ -98,7 +98,7 @@ const flip = (cmds: Cmd[], size: number): Cmd[] => cmds.map((c): Cmd =>
   c.t === "M" || c.t === "L" ? { ...c, x: size - c.x }
     : c.t === "C" ? { ...c, cx: size - c.cx }
       : c.t === "A" ? { ...c, cx: size - c.cx, a0: Math.PI - c.a0, da: -c.da } : c)
-const mirror = (art: Art, way: number): Art =>
+export const mirror = (art: Art, way: number): Art =>
   way > 0 ? art : { size: art.size, line: flip(art.line, art.size), dot: flip(art.dot, art.size) }
 
 // 関節。plates = 銀の板、fine = 細い線と点、back = 後ろを隠す丸の大きさ

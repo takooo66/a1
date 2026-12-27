@@ -11,6 +11,7 @@ import { BLURS, Backdrop, DIMS, blurredHome, homeImage, loadBackdrop, pickHomeIm
 import { applyBackup, exportBackup, isSort, readBackup } from "./backup"
 import { askOpen, lastAsk, sendEnding } from "./signal"
 import { SKY } from "./sky"
+import { SLASH, Slant, ruleArt, slashArt } from "./slant"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
@@ -1044,8 +1045,59 @@ function PlanBlock({ block, side, turn, now, out, on, delay, onTap }: {
   )
 }
 
-// 右上（右に出しているときは左上）の、次の予定までの時間
-function PlanHead({ side, on, label, big, unit, title, note, extra, onTap, size = 42 }: {
+// 斜めの板と線の飾り。板 → 光る板と太い線 → 細かい線の順に、dx・dy だけずれた所から滑り込む
+function SlantView({ art, on, dx, dy, bar }: { art: Slant; on: boolean; dx: number; dy: number; bar: number }) {
+  const f = { width: art.size, height: art.size }
+  const layer = (far: number, delay: number, body: any) => (
+    <ZStack
+      frame={f}
+      offset={{ x: on ? 0 : dx * far, y: on ? 0 : dy * far }}
+      opacity={on ? 1 : 0}
+      animation={on ? spring(0.42, 0, on, delay) : spring(0.15, 0, on)}
+    >
+      {body}
+    </ZStack>
+  )
+  return (
+    <ZStack frame={f}>
+      {layer(1, 0, (
+        <ZStack frame={f}>
+          <PathShape path={pathOf(art.soft)} fill={ink(0.2)} frame={f} />
+          <PathShape path={pathOf(art.main)} fill={ink(0.36)} frame={f} />
+          <PathShape path={pathOf(art.rim)} stroke={stroke(ink(0.45), 0.8)} frame={f} />
+        </ZStack>
+      ))}
+      {layer(1.7, 0.07, (
+        <ZStack frame={f}>
+          <PathShape path={pathOf(art.bar)} stroke={stroke(ink(0.75), bar)} frame={f} />
+          <PathShape path={pathOf(art.solid)} fill={C.bright} frame={f} />
+        </ZStack>
+      ))}
+      {layer(0.6, 0.18, <Lines art={art.fine} color={ink(0.55)} width={0.8} />)}
+    </ZStack>
+  )
+}
+
+// 「今日」の数字の後ろに走る飾り。板や文字より後ろに置く
+function HeadSlash({ side, on, dim }: { side: Side; on: boolean; dim: boolean }) {
+  const screen = Device?.screen
+  const wide = screen?.width > 0 ? screen.width : 390, tall = screen?.height > 0 ? screen.height : 846
+  const way = side === "right" ? -1 : 1
+  const art = useMemo(() => slashArt(way), [way])
+  if (tall < 740) return <ZStack frame={{ width: 1, height: 1 }} />
+  const f = { width: SLASH, height: SLASH }
+  return (
+    <ZStack frame={f} offset={{ x: way * (wide - EDGE - 162), y: -Math.min(322, tall / 2 - 101) }}>
+      <ZStack frame={f} opacity={dim ? 0.5 : 1}>
+        <SlantView art={art} on={on} dx={-34 * way} dy={36} bar={1.8} />
+      </ZStack>
+    </ZStack>
+  )
+}
+
+// 右上（右に出しているときは左上）の、次の予定までの時間。rule = 数字の下の線を、斜めの板の付いた形にする
+function PlanHead({ side, on, label, big, unit, title, note, extra, onTap, size = 42, rule = false }: {
+  rule?: boolean
   side: Side; on: boolean; label: string; big: string; unit: string; title: string; note: string; extra: string; onTap?: () => void; size?: number
 }) {
   const screen = Device?.screen
@@ -1054,6 +1106,7 @@ function PlanHead({ side, on, label, big, unit, title, note, extra, onTap, size 
   if (tall < 740) return <ZStack frame={{ width: 1, height: 1 }} /> // 背の低い画面では板と重なる
   const way = side === "right" ? -1 : 1
   const width = Math.min(184, wide - 170)
+  const ruler = useMemo(() => (rule ? ruleArt(width, way) : null), [rule, width, way])
   const row = (inside: any, delay: number, slide = 14) => (
     <HStack
       spacing={5}
@@ -1084,7 +1137,9 @@ function PlanHead({ side, on, label, big, unit, title, note, extra, onTap, size 
           <Text key="big" font={size} fontWeight="thin" lineLimit={1} foregroundStyle={C.bright}>{big}</Text>,
           unit ? <Text key="unit" font={13} lineLimit={1} foregroundStyle={C.bright}>{unit}</Text> : null,
         ], 0.06) : row(<Text font={14} lineLimit={1} foregroundStyle={C.bright}>{unit}</Text>, 0.06)}
-        <Rectangle fill={ink(0.5)} frame={{ width, height: 0.8 }} opacity={on ? 1 : 0} animation={spring(0.45, 0, on, on ? 0.05 : 0)} />
+        {ruler ? (
+          <ZStack frame={{ width, height: 0.8 }}><SlantView art={ruler} on={on} dx={-30 * way} dy={0} bar={1} /></ZStack>
+        ) : <Rectangle fill={ink(0.5)} frame={{ width, height: 0.8 }} opacity={on ? 1 : 0} animation={spring(0.45, 0, on, on ? 0.05 : 0)} />}
         {title ? row(<Text font={12.5} lineLimit={1} foregroundStyle={ink(0.95)}>{fit(title, 12.5, width)}</Text>, 0.12) : null}
         {note ? row(<Text font={10} lineLimit={1} foregroundStyle={ink(0.65)}>{fit(note, 10, width)}</Text>, 0.16) : null}
         <Spacer minLength={0} />
@@ -1245,6 +1300,7 @@ function PlanFan({ side, front, dir, open, active, calls, onTouch }: {
           ))}
         </ZStack>
       ) : null}
+      {count > 2 ? <HeadSlash side={side} on={lit && !!head.big} dim={head.big.length > 2 || head.unit.length > 4 || !!head.extra} /> : null}
       {blocks.slice(0, PLAN_SEATS).map((b, i) => (
         <PlanBlock
           key={`plan-${i}`}
@@ -1359,7 +1415,7 @@ function MoneyHead({ side, on, month, now, onTap }: { side: Side; on: boolean; m
     return () => clearTimeout(t)
   }, [on, step])
   const big = yen(Math.abs(month.budget - (month.spent * step) / COUNTS))
-  return <PlanHead side={side} on={on} big={big} unit="" extra="" size={big.length > 7 ? 32 : 40} {...moneyHead(month, now)} onTap={onTap} />
+  return <PlanHead side={side} on={on} big={big} unit="" extra="" size={big.length > 7 ? 32 : 40} rule {...moneyHead(month, now)} onTap={onTap} />
 }
 
 // 最後の支払い。左下（右に出しているときは右下）
