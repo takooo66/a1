@@ -96,6 +96,7 @@ export function sortGroups(all: Group[], plan: Plan): Group[] {
   const next: Group[] = plan.map((g) => ({
     name: g.name,
     symbol: now.find((n) => n.name === g.name)?.symbol ?? g.symbol,
+    money: now.find((n) => n.name === g.name)?.money,
     apps: g.apps.flatMap(({ optional, ...item }) => {
       const app = { ...PRESETS.find((p) => p.name === item.name), ...item }
       const had = now.flatMap((n) => n.apps).filter((a) => !used.has(a) && same(a, app))
@@ -112,7 +113,7 @@ export function sortGroups(all: Group[], plan: Plan): Group[] {
     else if (rest.length && next.length < MAX_GROUPS) next.push({ ...g, apps: rest })
     else next[next.length - 1].apps.push(...rest)
   }
-  return [...next.filter((g) => g.apps.length), ...all.filter((g) => g.kind)]
+  return [...next.filter((g) => g.apps.length || g.money), ...all.filter((g) => g.kind)]
 }
 
 export async function applyBackup(b: Backup) {
