@@ -1457,7 +1457,9 @@ function MoneyBook({ first, onDone }: { first: string; onDone: () => void }) {
   }
 
   const month = book ? monthOf(book, now, budget, back) : null
-  const unknown = book && month ? [...new Set(month.pays.filter((p) => isUnknown(book, p.shop)).map((p) => chainOf(p.shop)))] : []
+  const lost: Record<string, number> = {}
+  if (book && month) for (const p of month.pays) if (isUnknown(book, p.shop)) lost[chainOf(p.shop)] = (lost[chainOf(p.shop)] ?? 0) + p.yen
+  const unknown = Object.entries(lost).sort((a, b) => b[1] - a[1])
   const pays = book && month ? month.pays.filter((p) => !cat || catOf(book, p.shop) === cat) : []
   const skipped = book && month ? month.pays.some((p) => catOf(book, p.shop) === SKIP) : false
   const d = month ? new Date(month.start) : new Date(now)
@@ -1473,7 +1475,7 @@ function MoneyBook({ first, onDone }: { first: string; onDone: () => void }) {
         </Section>
         {unknown.length ? (
           <Section header={<Text>{`分からなかった店（${unknown.length}）`}</Text>} footer={<Text>タップして分類を選ぶと、次からは自動で分かれます。今は「その他」に入っています。</Text>}>
-            {unknown.slice(0, 20).map((shop) => <Button key={`shop-${shop}`} title={shop} action={() => choose(shop)} />)}
+            {unknown.slice(0, 20).map(([shop, sum]) => <Button key={`shop-${shop}`} title={`${shop}　${yen(sum)}`} action={() => choose(shop)} />)}
           </Section>
         ) : null}
         {month && book?.pays.length ? (
