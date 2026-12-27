@@ -95,6 +95,17 @@ export async function loadForecast(): Promise<Forecast> {
   return f
 }
 
+// from から to までに雨や雪が降りそうか。降りそうなら最初の時刻と確率、降らなければ "dry"、予報が届かなければ null
+export type Wet = { at: number; chance?: number; snow: boolean }
+export async function rainBetween(from: number, to: number): Promise<Wet | "dry" | null> {
+  const saved = savedForecast()
+  const f = isFresh(saved) ? saved : await loadForecast().catch(() => saved)
+  const hours = (f?.hours ?? []).filter((w) => w.at > from - HOUR && w.at < to)
+  const wet = hours.find((w) => w.kind === "rain" || w.kind === "storm" || w.kind === "snow" || (w.chance ?? 0) >= 0.5)
+  if (wet) return { at: wet.at, chance: wet.chance, snow: wet.kind === "snow" }
+  return hours.length && hours[hours.length - 1].at >= to - 2 * HOUR ? "dry" : null
+}
+
 const round = (t: number) => String(Math.round(t)).replace("-0", "0")
 const rainText = (chance: number | undefined, kind: Kind) =>
   chance === undefined ? KIND_NAMES[kind] : `降水 ${Math.round(chance * 100)}%`
