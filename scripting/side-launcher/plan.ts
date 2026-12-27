@@ -7,8 +7,9 @@ const G: any = globalThis
 const CalendarEvent: any = (S as any).CalendarEvent ?? G.CalendarEvent
 const Device: any = (S as any).Device ?? G.Device
 
-export type Plan = { title: string; start: number; end: number; allDay: boolean }
+export type Plan = { title: string; start: number; end: number; allDay: boolean; task?: boolean }
 
+const TASK = /^☐\s*/ // Google のタスクを写したもの（scripting/google-tasks）に付いている印
 const HOUR = 60 * 60 * 1000
 const PLAN_KEY = "side_launcher_plan"
 
@@ -48,7 +49,8 @@ export async function loadPlans(): Promise<Plan[]> {
     if (!planReadable()) G.Storage.set(READ_KEY, true)
     last = (found ?? [])
       .map((e: any): Plan => ({
-        title: String(e.title ?? "").trim() || "（名前なし）",
+        title: String(e.title ?? "").trim().replace(TASK, "") || "（名前なし）",
+        task: TASK.test(String(e.title ?? "").trim()),
         start: +new Date(e.startDate),
         end: +new Date(e.endDate),
         allDay: !!e.isAllDay,
@@ -85,13 +87,16 @@ export type DayPlan = {
   hours: { hour: number; angle: number }[]
   angleOf: (at: number) => number
   allDay: Plan[]
+  tasks: string[] // 今日やること。前の日から残っているものが先
   more: number // 置ききれなかった予定の数
   tomorrow: Plan | null
 }
 
 export function dayPlan(plans: Plan[], now: number): DayPlan {
   const day = midnight(now), next = midnight(now, 1)
-  const today = plans.filter((p) => p.start < next && (p.end > day || p.start >= day))
+  const all = plans.filter((p) => p.start < next && (p.end > day || p.start >= day))
+  const today = all.filter((p) => !p.task)
+  const late = (t: string) => /（\d+\/\d+から）$/.test(t) ? 0 : 1
   const timed = today.filter((p) => !p.allDay && !(p.start <= day && p.end >= next)) // 丸 1 日のものは終日と同じ
   const cut = timed.map((plan) => ({ plan, from: Math.max(plan.start, day), to: Math.min(Math.max(plan.end, plan.start), next) }))
 
@@ -134,7 +139,8 @@ export function dayPlan(plans: Plan[], now: number): DayPlan {
   return {
     blocks, hours, angleOf, more,
     allDay: today.filter((p) => !timed.includes(p)),
-    tomorrow: plans.find((p) => !p.allDay && p.start >= next) ?? null,
+    tasks: all.filter((p) => p.task).map((p) => p.title).sort((a, b) => late(a) - late(b)),
+    tomorrow: plans.find((p) => !p.allDay && !p.task && p.start >= next) ?? null,
   }
 }
 
