@@ -1,4 +1,4 @@
-// 余白の飾り。真ん中から放射状に伸びる軸に、月や太陽・星・刃を、開くたびに違う組み合わせで付ける
+// 余白の飾り。真ん中から放射状に伸びる軸に、月や太陽・刃を、開くたびに違う組み合わせで付ける
 // （座標の計算だけ。描くのは launcher.tsx）
 
 import type { Art, Cmd } from "./art"
@@ -12,14 +12,15 @@ export type Charm = {
   stem: Art // 軸と、そばの線・刃
   body: Art; pale: Cmd[] // 主役の形と、薄く塗る面
   orbit: Art // 主役を通る軌道
-  star: Cmd[]; tip: Cmd[] // 光る星と、矢じり
+  tip: Cmd[] // 光る矢じり
 }
 
-type Kind = "moon" | "sun" | "delta" | "rhomb"
+export type Kind = "moon" | "sun" | "delta" | "rhomb"
 const rad = (a: number) => (a * Math.PI) / 180
 
+// 「使った跡」（trail.ts）でも、同じ部品を使う
 // 組み立てる向き: 原点 = ホイールの中心、+y = 外側、x = 横。最後に、右向き（0 度）の図形に直す
-function maker(size: number, at: number, way: number, seed: number) {
+export function maker(size: number, at: number, way: number, seed: number) {
   let s = Math.floor(seed * 4294967296) | 0
   const rnd = () => {
     s = (s + 0x6d2b79f5) | 0
@@ -45,12 +46,6 @@ function maker(size: number, at: number, way: number, seed: number) {
     const d = (half / r) * (180 / Math.PI)
     return arc(0, 0, r, 90 - d, 90 + d)
   }
-  // 縦に長い、鋭い星。画面に対してまっすぐ立てる
-  const star = (x: number, y: number, r: number, tilt: number): Cmd[] =>
-    shape(...Array.from({ length: 24 }, (_, i): [number, number] => {
-      const q = [1, 0.46, 0.2, 0.12, 0.2, 0.46][i % 6] * r * (i % 12 < 3 || i % 12 > 9 ? 1.3 : 0.62), a = rad(i * 15 + tilt)
-      return [x + q * Math.cos(a), y + q * Math.sin(a)]
-    }))
   // 両端の尖った細い刃
   const blade = (x: number, from: number, end: number, half: number) =>
     shape([x, from], [x + half, from + (end - from) * 0.3], [x, end], [x - half, from + (end - from) * 0.3])
@@ -59,11 +54,11 @@ function maker(size: number, at: number, way: number, seed: number) {
   const beads = (end: number, long: number) => [dot(0, end - long - 7, 0.8), dot(0, end - long - 3.5, 1.1)]
 
   // 主役の形。gap = 軸の線を抜く所（月の身の中）
-  function main(kind: Kind, r: number, side: number): { line: Cmd[]; fill: Cmd[]; pale: Cmd[]; gap: [number, number][] } {
+  function main(kind: Kind, r: number, side: number, lean?: number): { line: Cmd[]; fill: Cmd[]; pale: Cmd[]; gap: [number, number][] } {
     const gap: [number, number][] = []
     if (kind === "moon") {
       const x = side * -r * 0.13, d = r * 0.24, q = r * 0.89
-      const turn = pick(side > 0 ? [-35, 35, 60, -60] : [215, 145, 120, 240])
+      const turn = lean ?? pick(side > 0 ? [-35, 35, 60, -60] : [215, 145, 120, 240])
       const c = (d * d + r * r - q * q) / (2 * d), h = Math.sqrt(r * r - c * c)
       const a = Math.atan2(h, c) * (180 / Math.PI), b = Math.atan2(h, c - d) * (180 / Math.PI)
       const ix = x + d * Math.cos(rad(turn)), iy = at + d * Math.sin(rad(turn))
@@ -106,13 +101,13 @@ function maker(size: number, at: number, way: number, seed: number) {
     return [...out, ...line([0, y], [0, end])]
   }
   const art = (l: Cmd[], d: Cmd[]): Art => ({ size, line: l, dot: d })
-  return { rnd, int, pick, to, line, dot, arc, cross, star, blade, tip, beads, main, axis, art }
+  return { rnd, int, pick, to, line, dot, arc, cross, blade, tip, beads, main, axis, art }
 }
 
 // 上の大きい方。画面の角へ向かう
 export function bigCharm(way: number, seed: number): Charm {
   const size = 390, at = 394, end = 484
-  const { rnd, int, pick, line, dot, arc, cross, star, blade, tip, beads, main, axis, art } = maker(size, at, way, seed)
+  const { rnd, int, pick, line, dot, arc, cross, blade, tip, beads, main, axis, art } = maker(size, at, way, seed)
   const w = pick([-1, 1]), kind = pick<Kind>(["moon", "moon", "moon", "moon", "sun", "delta", "rhomb"])
   const r = kind === "moon" ? int(24, 27) : int(20, 22)
   const { line: body, fill, pale, gap } = main(kind, r, w)
@@ -125,7 +120,6 @@ export function bigCharm(way: number, seed: number): Charm {
     ...line([w * 5.5, out + 2], [w * 5.5, out + 34]),
   ], [
     ...blade(0, 329, 345, 2.2), ...beads(end, 34), ...blade(-w * 7.5, out - 8, out + 30, 1.5),
-    ...(rnd() < 0.8 ? star(w * 17, out + 5, 4.6, CHARM_AT) : []), ...star(-w * 15, out + 26, 3.8, CHARM_AT),
   ])
   // 軌道。主役の所は切っておく
   const cut = ((r * 1.5) / at) * (180 / Math.PI), orbit = art([], [])
@@ -137,25 +131,21 @@ export function bigCharm(way: number, seed: number): Charm {
       orbit.dot.push(dot((at + 6) * Math.cos(m), (at + 6) * Math.sin(m), 0.9))
     }
   }
-  const s = rad(90 - w * (cut + 3.2))
   return {
-    size, at, head, stem, body: art(body, fill), pale, orbit,
-    star: star(at * Math.cos(s), at * Math.sin(s), 10, CHARM_AT), tip: tip(end, 34, 2.7),
+    size, at, head, stem, body: art(body, fill), pale, orbit, tip: tip(end, 34, 2.7),
   }
 }
 
 // 下の小さい方。主役が外側の輪の上に乗る
 export function smallCharm(way: number, seed: number): Charm {
   const size = 130, at = 338, end = 384
-  const { int, pick, line, dot, cross, star, blade, tip, beads, main, axis, art } = maker(size, at, way, seed)
+  const { int, pick, line, dot, cross, blade, tip, beads, main, axis, art } = maker(size, at, way, seed)
   const w = pick([-1, 1]), kind = pick<Kind>(["moon", "moon", "moon", "moon", "sun", "rhomb"]), r = kind === "moon" ? int(13, 14) : int(10, 12)
   const { line: body, fill, pale, gap } = main(kind, r, w)
-  const s = rad(90 - w * 5.2)
   return {
     size, at,
     head: art([...line([-w * 5, 280], [-w * 5, 301]), ...cross(308, 9), ...cross(311.5, 4.5), ...line([0, 284], [0, 322])], [0, 4.5, 9].map((d) => dot(w * 5, 285 + d, 0.9))),
     stem: art([...axis(322, end - 19, gap), ...line([w * 5, at + r + 4], [w * 5, at + r + 22])], [...beads(end, 19), ...blade(-w * 5.5, at + r, at + r + 19, 1.2)]),
-    body: art(body, fill), pale, orbit: art([], []),
-    star: star(at * Math.cos(s), at * Math.sin(s), 7, -CHARM_AT), tip: tip(end, 19, 2),
+    body: art(body, fill), pale, orbit: art([], []), tip: tip(end, 19, 2),
   }
 }

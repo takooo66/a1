@@ -18,7 +18,7 @@ import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, da
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
 import { canRestoreOrder, countUse, keepOrder, renameOrder, restoreOrder, sortByUse, usesOf, usesOfAll } from "./usage"
-import { Mark, NO_MARK, TRAIL, TRAIL_AT, crownArt, marksOf, trailArt } from "./trail"
+import { Emblem, Mark, NO_MARK, TRAIL, TRAIL_AT, crownArt, emblemsOf, marksOf, trailArt } from "./trail"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast, tempNow } from "./weather"
 
 const {
@@ -417,49 +417,39 @@ function Crown() {
   )
 }
 
-// 使った跡。アプリが出たあとに、根元の帯 → 板 → 針の順に、外へ伸びて出る
-function TrailView({ mark, angle, way, on, wait }: { mark: Mark; angle: number; way: number; on: boolean; wait: number }) {
+const NO_EMBLEM: Emblem = { kind: "moon", side: 1 }
+
+// 使った跡。アプリが出たあとに、軸が外へ伸びて、主役の形、矢じりの順に出る
+function TrailView({ mark, emblem, angle, way, on, wait }: { mark: Mark; emblem: Emblem; angle: number; way: number; on: boolean; wait: number }) {
   const { step, top } = mark
-  const art = trailArt(step, way, FAN_STEP)
+  const art = trailArt(step, way, FAN_STEP, emblem)
   const v = step / 12
   const wide = { width: FAN * 2, height: FAN * 2 }
   const f = { width: TRAIL, height: TRAIL }
-  const fill = (cmds: Cmd[], color: string) => (cmds.length ? <PathShape path={pathOf(cmds)} fill={color} frame={f} /> : null)
-  const line = top ? C.bright : ink(0.6 + v * 0.35)
+  const color = top ? C.bright : ink(0.62 + v * 0.33)
+  const move = (long: number, delay: number) => spring(on ? long : 0.12, 0, on, on ? wait + delay : 0)
   // back = 出る前に、どれだけ内側にいるか
-  const layer = (back: number, delay: number, long: number, body: any) => (
-    <ZStack
-      frame={f}
-      offset={{ x: on ? 0 : -back, y: 0 }}
-      opacity={on ? 1 : 0}
-      animation={spring(on ? long : 0.12, 0, on, on ? wait + delay : 0)}
-    >
-      {body}
-    </ZStack>
+  const layer = (back: number, delay: number, body: any) => (
+    <ZStack frame={f} offset={{ x: on ? 0 : -back, y: 0 }} opacity={on ? 1 : 0} animation={move(0.34, delay)}>{body}</ZStack>
   )
   return (
     <ZStack frame={wide} rotationEffect={angle}>
       <ZStack frame={f} offset={{ x: TRAIL_AT, y: 0 }}>
-        {step ? layer(20, 0.08, 0.32, fill(art.slabs, ink(top ? 0.5 : 0.2 + v * 0.2))) : null}
-        {layer(12, 0, 0.28, (
-          <ZStack frame={f}>
-            {fill(art.weak, ink(top ? 0.42 : 0.15 + v * 0.15))}
-            {fill(art.strong, top ? C.bright : ink(0.3 + v * 0.45))}
-            {step ? <PathShape path={pathOf(art.edge)} stroke={stroke(line, top ? 1.3 : 0.9)} frame={f} /> : null}
+        {layer(8, 0, <PathShape path={pathOf(art.base)} stroke={stroke(ink(top ? 0.7 : 0.34), 0.7)} frame={f} />)}
+        {step ? layer(22, 0.06, <Lines art={art.stem} color={color} width={top ? 1 : 0.8} />) : null}
+        {art.body.line.length ? (
+          <ZStack frame={f} scaleEffect={on ? 1 : 0.4} opacity={on ? 1 : 0} animation={move(0.4, 0.14)}>
+            {art.pale.length ? <PathShape path={pathOf(art.pale)} fill={ink(top ? 0.5 : 0.32)} frame={f} /> : null}
+            <Lines art={art.body} color={color} width={top ? 1.1 : 0.9} />
           </ZStack>
-        ))}
-        {step ? layer(30, 0.15, 0.38, (
-          <ZStack frame={f}>
-            {top && art.needle.line.length ? <PathShape path={pathOf(art.needle.line)} stroke={stroke(ink(0.18), 4)} frame={f} /> : null}
-            <Lines art={art.needle} color={line} width={top ? 1.3 : 1} />
-          </ZStack>
-        )) : null}
+        ) : null}
+        {step ? layer(34, 0.2, <PathShape path={pathOf(art.tip)} fill={color} frame={f} />) : null}
       </ZStack>
     </ZStack>
   )
 }
 
-// 余白の飾り。軸が外へ伸びて、軌道が回り込み、最後に星と矢じりが出る
+// 余白の飾り。軸が外へ伸びて、軌道が回り込み、最後に矢じりが出る
 function CharmView({ art, angle, swing, on, wait }: { art: Charm; angle: number; swing: number; on: boolean; wait: number }) {
   const wide = { width: FAN * 2, height: FAN * 2 }
   const f = { width: art.size, height: art.size }
@@ -473,7 +463,6 @@ function CharmView({ art, angle, swing, on, wait }: { art: Charm; angle: number;
       <ZStack frame={wide} rotationEffect={angle + (on ? 0 : swing)} animation={move(0.8, 0.15)}>
         <ZStack frame={f} offset={{ x: art.at, y: 0 }}>
           {art.orbit.line.length ? layer(0, 0.15, <Lines art={art.orbit} color={ink(0.5)} width={0.8} />) : null}
-          {layer(0, 0.4, <PathShape path={pathOf(art.star)} fill={C.bright} frame={f} />)}
         </ZStack>
       </ZStack>
       <ZStack frame={wide} rotationEffect={angle}>
@@ -2420,14 +2409,16 @@ function Wheel(props: {
   ), [hubName, hubFont, quiet, themeName])
   // 使った跡。数えた回数は、扇を出し入れするときに読み直す
   const marks = useMemo(() => marksOf(usesOfAll(apps)), [groups, shown, at, fan, calls])
+  const emblems = emblemsOf(apps.map((a) => a.url))
   const trails = Array.from({ length: PAGE }, (_, i) => {
     const mark = marks[i] ?? NO_MARK
     const on = fan && !launching && !!apps[i]
     const angle = angleOf(i)
+    const { kind, side: lean } = emblems[i] ?? NO_EMBLEM
     const wait = 0.2 + Math.abs(i - (apps.length - 1) / 2) * 0.045 // 真ん中から上下へ
     return useMemo(
-      () => <TrailView key={`trail-${i}`} mark={mark} angle={angle} way={-dir} on={on} wait={wait} />,
-      [mark.step, mark.top, angle, dir, on, wait, themeName],
+      () => <TrailView key={`trail-${i}`} mark={mark} emblem={{ kind, side: lean }} angle={angle} way={-dir} on={on} wait={wait} />,
+      [mark.step, mark.top, kind, lean, angle, dir, on, wait, themeName],
     )
   })
   // 余白の飾り。開くたびに形を変え、開いている間は変えない。右上に文字が出る分類では消す
