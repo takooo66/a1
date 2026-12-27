@@ -1090,7 +1090,7 @@ function HeadSlash({ side, on, dim, low }: { side: Side; on: boolean; dim: boole
   return (
     <ZStack
       frame={f}
-      offset={{ x: way * (wide - EDGE - (low ? 143 : 162)), y: (low ? 104 : 0) - Math.min(322, tall / 2 - 101) }}
+      offset={{ x: way * (wide - EDGE - (low ? 78 : 162)), y: (low ? 112 : 0) - Math.min(322, tall / 2 - 101) }}
       animation={spring(0.5, 0.1, low)}
     >
       <ZStack frame={f} scaleEffect={low ? 0.9 : 1} opacity={dim && !low ? 0.5 : 1} animation={spring(0.4, 0, `${low}${dim}`)}>
