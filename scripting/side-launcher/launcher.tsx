@@ -2475,12 +2475,12 @@ function Wheel(props: {
   const gearView = useMemo(() => (
     <ZStack
       frame={{ width: GEAR, height: GEAR }}
-      opacity={free ? 1 : 0}
-      animation={free && slow ? spring(0.5, 0, free, 0.45) : spring(0.2, 0, free)}
+      opacity={charmOn ? 1 : 0}
+      animation={charmOn && slow ? spring(0.5, 0, charmOn, 0.45) : spring(0.2, 0, charmOn)}
     >
       <GearView art={charms.gear} />
     </ZStack>
-  ), [charms, free, free && slow, themeName])
+  ), [charms, charmOn, charmOn && slow, themeName])
   const charm = (
     <ZStack frame={{ width: WHEEL, height: WHEEL }}>
       <ZStack frame={{ width: WHEEL, height: WHEEL }} rotationEffect={front + turn + dir * CHARM_AT} animation={LAG.gear(turn)}>{gearView}</ZStack>
