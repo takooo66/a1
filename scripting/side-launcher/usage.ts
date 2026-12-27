@@ -11,6 +11,10 @@ const FULL = 300 // 合計がここまで来たら全部を半分にして、最
 type Counts = Record<string, number>
 const counts = (): Counts => G.Storage.get(USE_KEY) ?? {}
 export const usesOf = (app: App): number => Math.round(counts()[app.url] ?? 0)
+export function usesOfAll(apps: App[]): number[] {
+  const c = counts()
+  return apps.map((a) => c[a.url] ?? 0)
+}
 
 export function countUse(app: App) {
   try {
