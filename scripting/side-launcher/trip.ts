@@ -267,3 +267,73 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string }[]
     await acts[i - 1].run()
   }
 }
+
+// ---- 帰る ----
+
+type Way = { at: number; label: string; note: string; url: string; late: boolean }
+
+// 今いる場所から to までの電車など。at = 着く時刻（終電のあとは、始発を待った時刻になる）
+async function reach(here: Spot, to: Spot): Promise<{ at: number; walk: boolean; late: boolean } | null> {
+  const now = Date.now()
+  for (const type of ["transit", "walking"]) {
+    try {
+      const e = await wait<any>(api("MapDirections").calculateETA({ source: here.coordinate, destination: to.coordinate, transportType: type }))
+      const sec = Number(e?.expectedTravelTime)
+      if (!isFinite(sec) || sec < 0 || (type === "walking" && sec > WALK * 60)) continue
+      const told = new Date(e.expectedArrivalDate ?? NaN).getTime()
+      const at = Math.max(now + sec * 1000, isFinite(told) ? told : 0)
+      return { at, walk: type === "walking", late: at - now > sec * 1000 + 60 * MIN }
+    } catch {}
+  }
+  return null
+}
+
+const toURL = (to: Spot, walk = false) => `https://maps.apple.com/?daddr=${to.coordinate.latitude},${to.coordinate.longitude}&dirflg=${walk ? "w" : "r"}`
+
+let asking = false
+// 家までの行き方を選んでもらい、マップの URL を返す。null = やめた
+export async function askHome(): Promise<string | null> {
+  if (asking) return null
+  asking = true
+  try {
+    const home = known().find((k) => k.home)?.spot
+    if (!home) {
+      await G.Dialog.alert({ title: "「家」が登録されていません", message: "設定の「バックアップ」→「＋ 今いる場所を登録」で、家にいるときに登録してください" })
+      return null
+    }
+    const l = await wait<any>(api("Location").requestCurrent({ forceRequest: true })).catch(() => null)
+    const ways: Way[] = []
+    if (l && isFinite(l.latitude) && isFinite(l.longitude)) {
+      const here: Spot = { name: "今いる場所", coordinate: { latitude: l.latitude, longitude: l.longitude } }
+      const via = (by: By) => stations(by).map(async (st): Promise<Way | null> => {
+        const r = await reach(here, st)
+        const word = by === "bike" ? "自転車" : "バス"
+        const at = r && r.at + (st.min + (by === "bike" ? PARK : CHANGE)) * MIN
+        return r && at ? {
+          at, late: r.late, url: toURL(st, r.walk), label: `${clock(at)} 着　${st.name}から${word}`,
+          note: `${st.name} ${clock(r.at)} 着 → ${word}など ${st.min + (by === "bike" ? PARK : CHANGE)} 分`,
+        } : null
+      })
+      const direct = async (): Promise<Way | null> => {
+        const r = await reach(here, home)
+        return r && { at: r.at, late: r.late, url: toURL(home, r.walk), label: `${clock(r.at)} 着　${r.walk ? "歩き" : "マップの行き方"}`, note: "" }
+      }
+      ways.push(...(await Promise.all([...via("bike"), ...via("bus"), direct()])).filter((w): w is Way => !!w).sort((a, b) => a.at - b.at))
+    }
+    if (!ways.length) {
+      const i = await G.Dialog.actionSheet({ title: "帰る", message: "着く時刻を調べられませんでした", actions: [{ label: "家までの経路をマップで開く" }] })
+      return i === 0 ? toURL(home) : null
+    }
+    const i = await G.Dialog.actionSheet({
+      title: "帰る",
+      message: [
+        ...ways.map((w) => w.note).filter(Boolean), "", "今すぐ出たときの目安です",
+        ...(ways.some((w) => w.late) ? ["待ち時間の長い行き方があります。終電のあとかもしれません"] : []),
+      ].join("\n").trim(),
+      actions: ways.map((w) => ({ label: w.label })),
+    })
+    return typeof i === "number" && ways[i] ? ways[i].url : null
+  } finally {
+    asking = false
+  }
+}

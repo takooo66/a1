@@ -35,6 +35,18 @@ export const clearJournal = () => G.Storage.set(LOG_KEY, [])
 // ---- 場所 ----
 
 let spot = { at: 0, name: "" }
+const LAST_KEY = "side_launcher_last_place" // 出してすぐ、まだ場所を読めていないときに使う
+function setSpot(name: string) {
+  spot = { at: Date.now(), name }
+  if (G.Storage.get(LAST_KEY) !== name) G.Storage.set(LAST_KEY, name)
+}
+
+// 家の外にいるか。「家」を登録していないときや、場所が分からないときは false
+export function awayFromHome(): boolean {
+  const home = places().find(isHome)
+  const here = placeNow() || G.Storage.get(LAST_KEY)
+  return loadJournalOn() && !!home && !!here && here !== home.name
+}
 
 const valid = (l: any) => !!l && isFinite(l.latitude) && isFinite(l.longitude)
 
@@ -61,9 +73,9 @@ export async function lookAround() {
   if (!loadJournalOn() || !places().length) return
   try {
     const quick = await G.Location.requestCurrent()
-    if (valid(quick) && Date.now() - takenAt(quick) < FRESH) spot = { at: Date.now(), name: nameAt(quick) }
+    if (valid(quick) && Date.now() - takenAt(quick) < FRESH) setSpot(nameAt(quick))
     const exact = await G.Location.requestCurrent({ forceRequest: true })
-    if (valid(exact)) spot = { at: Date.now(), name: nameAt(exact) }
+    if (valid(exact)) setSpot(nameAt(exact))
   } catch {} // 分からなければ、時刻だけを残す
 }
 
@@ -76,12 +88,13 @@ export async function addPlace(name: string) {
   if (!valid(l)) throw new Error("現在地を読めませんでした。位置情報の許可を確かめてください")
   const short = (n: number) => Math.round(n * 1000) / 1000 // 100 m くらいの粗さにする
   G.Storage.set(PLACE_KEY, [...places().filter((p) => p.name !== name), { name, lat: short(l.latitude), lon: short(l.longitude) }])
-  spot = { at: Date.now(), name }
+  setSpot(name)
 }
 
 export function removePlace(name: string) {
   G.Storage.set(PLACE_KEY, places().filter((p) => p.name !== name))
   spot = { at: 0, name: "" }
+  G.Storage.set(LAST_KEY, "")
 }
 
 // ---- 記録 ----

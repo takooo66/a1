@@ -16,12 +16,12 @@ import { Slant, ruleArt } from "./slant"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
 import { askAlarm } from "./alarm"
-import { lookingAtMap } from "./trip"
+import { askHome, lookingAtMap } from "./trip"
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
-import { addPlace, clearJournal, journalSize, journalText, loadJournalOn, lookAround, placeNames, removePlace, saveJournalOn } from "./journal"
+import { addPlace, clearJournal, journalSize, journalText, loadJournalOn, lookAround, placeNames, record, removePlace, saveJournalOn } from "./journal"
 import { canRestoreOrder, countUse, keepOrder, renameOrder, restoreOrder, sortByUse, usesOf, usesOfAll } from "./usage"
-import { SEATS, fixedApps, loadUsual, saveUsual, usualGroup, usualKey } from "./usual"
+import { HOME_APP, SEATS, fixedApps, loadUsual, saveUsual, usualGroup, usualKey } from "./usual"
 import { Emblem, Mark, NO_MARK, TRAIL, TRAIL_AT, crownArt, emblemsOf, marksOf, trailArt } from "./trail"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast, tempNow } from "./weather"
 
@@ -3308,8 +3308,26 @@ function Main({ group }: { group?: string }) {
   const tick = () => { playHaptic(loadHaptic()) }
 
   const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
+  // 「帰る」。選んだ行き方をマップで開く
+  const goHome = async () => {
+    try {
+      const url = await askHome()
+      if (!url) return
+      await sendEnding("app")
+      if ((await G.Safari.openURL(url)) === false) throw new Error("マップを開けませんでした")
+      try { record(HOME_APP.name) } catch {}
+      finish()
+    } catch (e: any) {
+      await G.Dialog.alert({ title: "経路を開けません", message: String(e?.message ?? e) })
+    }
+  }
   const start = async (app: App, index: number, angle: number) => {
     if (justDragged()) return
+    if (app.url === HOME_APP.url) {
+      tick()
+      goHome()
+      return
+    }
     if (!loadShow()) {
       openApp(app, finish)
       return

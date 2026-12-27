@@ -2,7 +2,7 @@
 // 固定のアプリは指で覚えられるよう場所を変えず、空いた席にだけ、最近よく開くアプリを入れる
 
 import { App, Group, PRESETS } from "./apps"
-import { recentUse } from "./journal"
+import { awayFromHome, recentUse } from "./journal"
 import { usesOf } from "./usage"
 
 const G: any = globalThis
@@ -11,6 +11,9 @@ export const SEATS = 7 // 扇の 1 ページ分
 
 // 開き方や名前を変えても同じアプリと分かる目印
 export const usualKey = (app: App): string => (app.storeId ? `id${app.storeId}` : app.name)
+
+// 家の外にいるときだけ、端に出す。タップすると家までの行き方を出す（trip.ts の askHome）
+export const HOME_APP: App = { name: "帰る", url: "side-launcher://home", glyph: "house.fill", symbol: "house.fill" }
 
 const DEFAULTS = ["TikTok Lite", "Claude", "LINE", "Setlog", "Instagram"] // いちばん開くものを真ん中に
 const defaults = () => DEFAULTS.flatMap((name) => PRESETS.filter((p) => p.name === name)).map(usualKey)
@@ -40,12 +43,14 @@ export function usualGroup(groups: Group[]): Group {
     return !taken.has(key) && !taken.has(a.name) && !!taken.add(key)
   })
   // 最近の記録がないものは、今までに数えた回数の順
+  const seats = SEATS - fixed.length, away = seats > 0 && awayFromHome()
   const auto = rest
     .map((app) => ({ app, now: recent[app.name] ?? 0, all: usesOf(app) }))
     .filter((x) => x.now > 0 || x.all > 0)
     .sort((a, b) => b.now - a.now || b.all - a.all)
-    .slice(0, SEATS - fixed.length)
+    .slice(0, seats - (away ? 1 : 0))
     .map((x) => x.app)
+  if (away) auto.splice(auto.length % 2 ? auto.length : Math.max(0, auto.length - 1), 0, HOME_APP) // いちばん上に来る番号
   const top = auto.filter((_, i) => i % 2 === 1).reverse(), bottom = auto.filter((_, i) => i % 2 === 0)
   return { name: "Daily", symbol: "star.fill", apps: [...top, ...fixed, ...bottom] }
 }
