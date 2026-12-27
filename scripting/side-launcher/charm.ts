@@ -3,12 +3,12 @@
 
 import type { Art, Cmd } from "./art"
 
-export const CHARM_AT = 48.75 // 上下の角度。「使った跡」の針と針の間に入る
+export const CHARM_AT = 48.75 // 上下の角度。「使った跡」の針と針の間に入る（アプリが 6 個のときは、針の先につながる）
 
 export type Charm = {
   size: number
   at: number // ホイールの中心から、図形の中心まで
-  head: Art // 根元。アプリの飾りと重なるときは出さない
+  head: Art // 根元
   stem: Art; bar: Cmd[] // 軸と、そばの線・太い棒
   body: Art; soft: Cmd[] // 主役の形と、その内側の薄い線
   orbit: Art // 主役を通る軌道

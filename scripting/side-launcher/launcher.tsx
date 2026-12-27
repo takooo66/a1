@@ -460,8 +460,7 @@ function TrailView({ mark, angle, way, on, wait }: { mark: Mark; angle: number; 
 }
 
 // 余白の飾り。軸が外へ伸びて、軌道が回り込み、最後に星と矢じりが出る
-// short = 根元が、アプリの「使った跡」と重なる
-function CharmView({ art, angle, swing, on, short, wait }: { art: Charm; angle: number; swing: number; on: boolean; short: boolean; wait: number }) {
+function CharmView({ art, angle, swing, on, wait }: { art: Charm; angle: number; swing: number; on: boolean; wait: number }) {
   const wide = { width: FAN * 2, height: FAN * 2 }
   const f = { width: art.size, height: art.size }
   const move = (long: number, delay: number) => (on ? spring(long, 0, on, wait + delay) : spring(0.15, 0, on))
@@ -479,9 +478,7 @@ function CharmView({ art, angle, swing, on, short, wait }: { art: Charm; angle: 
       </ZStack>
       <ZStack frame={wide} rotationEffect={angle}>
         <ZStack frame={f} offset={{ x: art.at, y: 0 }}>
-          <ZStack frame={f} opacity={short ? 0 : 1} animation={spring(0.2, 0, short)}>
-            {layer(20, 0, <Lines art={art.head} color={ink(0.8)} width={1} />)}
-          </ZStack>
+          {layer(20, 0, <Lines art={art.head} color={ink(0.8)} width={1} />)}
           {layer(34, 0.08, (
             <ZStack frame={f}>
               <Lines art={art.stem} color={ink(0.8)} width={1} />
@@ -2444,13 +2441,12 @@ function Wheel(props: {
   if (!open) charmed.current = false
   else if (fan) charmed.current = true
   const charmOn = charmed.current && apps.length > 0 && !quiet && !launching && !((Device?.screen?.height ?? 846) < 740)
-  const charmShort = apps.length === PAGE - 1 // 6 個のときだけ、飾りと同じ角度にアプリが来る
   const charm = useMemo(() => (
     <ZStack frame={{ width: WHEEL, height: WHEEL }}>
-      <CharmView art={charms[0]} angle={front + dir * CHARM_AT} swing={dir * 14} on={charmOn} short={charmShort} wait={0.3} />
-      <CharmView art={charms[1]} angle={front - dir * CHARM_AT} swing={-dir * 10} on={charmOn} short={charmShort} wait={0.4} />
+      <CharmView art={charms[0]} angle={front + dir * CHARM_AT} swing={dir * 14} on={charmOn} wait={0.3} />
+      <CharmView art={charms[1]} angle={front - dir * CHARM_AT} swing={-dir * 10} on={charmOn} wait={0.4} />
     </ZStack>
-  ), [charms, front, dir, charmOn, charmShort, themeName])
+  ), [charms, front, dir, charmOn, themeName])
   // 席はいつも PAGE 個。あとから増やすと、増えた分だけ動かずに急に出てしまう
   const seats = Array.from({ length: PAGE }, (_, i) => {
     const out = fan && (!launching || launch.index === i)
