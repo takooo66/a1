@@ -1079,7 +1079,8 @@ function SlantView({ art, on, dx, dy, bar }: { art: Slant; on: boolean; dx: numb
 }
 
 // 「今日」の数字の後ろに走る飾り。板や文字より後ろに置く
-function HeadSlash({ side, on, dim }: { side: Side; on: boolean; dim: boolean }) {
+// dim = 文字と重なるので薄くする / low = 大きい数字がないので、文字の下の空いた所に出す
+function HeadSlash({ side, on, dim, low }: { side: Side; on: boolean; dim: boolean; low: boolean }) {
   const screen = Device?.screen
   const wide = screen?.width > 0 ? screen.width : 390, tall = screen?.height > 0 ? screen.height : 846
   const way = side === "right" ? -1 : 1
@@ -1087,8 +1088,12 @@ function HeadSlash({ side, on, dim }: { side: Side; on: boolean; dim: boolean })
   if (tall < 740) return <ZStack frame={{ width: 1, height: 1 }} />
   const f = { width: SLASH, height: SLASH }
   return (
-    <ZStack frame={f} offset={{ x: way * (wide - EDGE - 162), y: -Math.min(322, tall / 2 - 101) }}>
-      <ZStack frame={f} opacity={dim ? 0.5 : 1}>
+    <ZStack
+      frame={f}
+      offset={{ x: way * (wide - EDGE - (low ? 150 : 162)), y: (low ? 94 : 0) - Math.min(322, tall / 2 - 101) }}
+      animation={spring(0.5, 0.1, low)}
+    >
+      <ZStack frame={f} opacity={dim && !low ? 0.5 : 1} animation={spring(0.3, 0, dim && !low)}>
         <SlantView art={art} on={on} dx={-34 * way} dy={36} bar={1.8} />
       </ZStack>
     </ZStack>
@@ -1300,7 +1305,7 @@ function PlanFan({ side, front, dir, open, active, calls, onTouch }: {
           ))}
         </ZStack>
       ) : null}
-      {count > 2 ? <HeadSlash side={side} on={lit && !!head.big} dim={head.big.length > 2 || head.unit.length > 4 || !!head.extra} /> : null}
+      {count > 2 ? <HeadSlash side={side} on={lit && !(error && !plans)} dim={head.big.length * 24 + head.unit.length * 13 > 110 || !!head.extra} low={!head.big} /> : null}
       {blocks.slice(0, PLAN_SEATS).map((b, i) => (
         <PlanBlock
           key={`plan-${i}`}
