@@ -251,13 +251,14 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string }[]
     ]
     const sky = !isHome(a) || !usesBike() ? "" : wet === "dry" ? "雨の予報はありません"
       : wet ? `${wetText(wet)}${stations("bus").length ? "" : "。バスの駅を登録すると、計算に入ります"}` : "天気は分かりませんでした"
+    const past = (at: number) => (at <= Date.now() ? "（過ぎています）" : "")
     const i = await G.Dialog.actionSheet({
       title: `${clock(p.start)}　${p.title}`,
       message: [
         `${a.name} → ${b.name}　${now.min} 分`, now.how, `ほかに余裕 ${SPARE} 分`, ...(sky ? [sky] : []), "",
-        `準備　${clock(ready)}`, `出る　${clock(leave)}`,
+        `準備　${clock(ready)}${past(ready)}`, `出る　${clock(leave)}${past(leave)}`,
       ].join("\n"),
-      actions: [{ label: "この 2 本をセットする" }, ...acts.map(({ label }) => ({ label }))],
+      actions: [{ label: ready <= Date.now() && leave > Date.now() ? "「出る」の 1 本をセットする" : "この 2 本をセットする" }, ...acts.map(({ label }) => ({ label }))],
     })
     if (i === 0) return [
       { at: ready, label: `準備　${clock(leave)} に出る` },

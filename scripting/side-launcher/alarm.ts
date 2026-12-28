@@ -1,4 +1,4 @@
-// 寝る前のアラーム。次の日の予定を見せて、予定ごとに「何分前に鳴らすか」でセットする。
+// 寝る前のアラーム。今日のこれからと明日の予定を見せて、予定ごとに「何分前に鳴らすか」でセットする。
 // 何分前かは予定の名前と場所で覚え、次からは選ぶだけで済む。毎回場所が違う予定は、移動時間から逆算する（trip.ts）。
 // 時計アプリではなく、Scripting のアラーム（iOS 26 以上）にセットする
 
@@ -15,7 +15,7 @@ const KEY = "side_launcher_alarms"
 const RULE_KEY = "side_launcher_alarm_rules"
 const MIN = 60 * 1000
 const FIRST = "60 35" // まだ覚えていない予定で、はじめに入れておく分数
-const NIGHT = 5 // この時刻までは、まだ寝る前とみなして「今日」の予定を出す
+const NIGHT = 5 // この時刻までは、まだ寝る前とみなして「今日」の予定だけを出す
 const MOST = 6 // 選べる予定の数
 
 // key = どの予定のアラームか。選び直したときに、同じ予定のものだけを入れ替える
@@ -34,12 +34,17 @@ const dateOf = (at: number) => {
   return `${d.getMonth() + 1}/${d.getDate()}（${"日月火水木金土"[d.getDay()]}）`
 }
 
-// 出す日と、その日の予定。timed = 時刻の決まっている、これからの予定
-export function nextDay(plans: Plan[], now: number) {
-  const tonight = new Date(now).getHours() >= NIGHT
-  const day = dayStart(now, tonight ? 1 : 0), next = dayStart(day, 1)
-  const list = plans.filter((p) => !p.task && (p.allDay ? p.start < next && p.end > day : p.start >= day && p.start < next && p.start > now))
-  return { day, tonight, list, timed: list.filter((p) => !p.allDay) }
+// 出す日ごとの、これからの予定。朝 5 時までは今日だけ、そのあとは今日の残りと明日。
+// 今日の残りに時刻の決まった予定がなければ、明日だけにする
+export function nextDays(plans: Plan[], now: number): { day: number; name: string; list: Plan[] }[] {
+  const listOf = (day: number) => {
+    const next = dayStart(day, 1)
+    return plans.filter((p) => !p.task && (p.allDay ? p.start < next && p.end > day : p.start >= day && p.start < next && p.start > now))
+  }
+  const today = { day: dayStart(now), name: "今日", list: listOf(dayStart(now)) }
+  if (new Date(now).getHours() < NIGHT) return [today]
+  const tomorrow = { day: dayStart(now, 1), name: "明日", list: listOf(dayStart(now, 1)) }
+  return today.list.some((p) => !p.allDay) ? [today, tomorrow] : [tomorrow]
 }
 
 // ---- 何分前か ----
@@ -213,29 +218,39 @@ export async function askAlarm() {
     }
     let plans: Plan[] = [], unread = false
     try { plans = await loadPlans() } catch { unread = true }
-    const { day, tonight, list, timed } = nextDay(plans, Date.now())
+    const days = nextDays(plans, Date.now())
+    const timed = days.flatMap((d) => d.list.filter((p) => !p.allDay))
     const alarms = await current()
     const shown = timed.slice(0, MOST)
-    // 同じ名前の予定が 1 日に 2 つあっても分かるように、何番目かも付ける
-    const keyOf = (p: Plan) => `${day}/${plain(p.title)}/${timed.filter((x) => plain(x.title) === plain(p.title)).indexOf(p)}`
+    // 同じ名前の予定が 1 日に 2 つあっても分かるように、その日の何番目かも付ける。過ぎた予定も数えて、番号がずれないようにする
+    const keyOf = (p: Plan) => {
+      const day = dayStart(p.start)
+      const same = plans.filter((x) => !x.task && !x.allDay && dayStart(x.start) === day && plain(x.title) === plain(p.title))
+      return `${day}/${plain(p.title)}/${same.indexOf(p)}`
+    }
+    const both = days.length > 1
+    const nameOf = (p: Plan) => (both ? `${dayStart(p.start) === days[0].day ? "今日" : "明日"} ${p.title}` : p.title)
 
-    const lines = list.slice(0, 8).map((p) => `${p.allDay ? "終日" : clock(p.start)}　${p.title}`)
-    if (list.length > 8) lines.push(`ほか ${list.length - 8} 件`)
-    if (!lines.length) lines.push(unread ? "予定を読めませんでした" : "予定はありません")
+    const lines = days.flatMap((d, i) => {
+      const out = d.list.slice(0, 8).map((p) => `${p.allDay ? "終日" : clock(p.start)}　${p.title}`)
+      if (d.list.length > 8) out.push(`ほか ${d.list.length - 8} 件`)
+      if (!out.length) out.push(unread ? "予定を読めませんでした" : "予定はありません")
+      return both ? [...(i ? [""] : []), `${d.name} ${dateOf(d.day)}`, ...out] : out
+    })
     if (alarms.length) lines.push("", "セット中のアラーム", timesOf(alarms))
 
     type Act = { label: string; destructive?: boolean; run: () => Promise<void> }
     const acts: Act[] = shown.map((p) => {
       const mins = ruleOf(p)
-      if (isTrip(p)) return { label: `${p.title}：移動時間から逆算`, run: () => setTrip(p, keyOf(p)) }
-      if (!mins) return { label: `${p.title}：時刻を決める`, run: () => decide(p, keyOf(p)) }
-      return { label: `${p.title}：${mins.map((m) => clock(p.start - m * MIN)).join(" と ")}`, run: () => setMins(p, keyOf(p), mins) }
+      if (isTrip(p)) return { label: `${nameOf(p)}：移動時間から逆算`, run: () => setTrip(p, keyOf(p)) }
+      if (!mins) return { label: `${nameOf(p)}：時刻を決める`, run: () => decide(p, keyOf(p)) }
+      return { label: `${nameOf(p)}：${mins.map((m) => clock(p.start - m * MIN)).join(" と ")}`, run: () => setMins(p, keyOf(p), mins) }
     })
     const known = shown.filter((p) => isTrip(p) || ruleOf(p))
     if (known.length) acts.push({
       label: "決め方を変える",
       run: async () => {
-        const i = known.length === 1 ? 0 : await G.Dialog.actionSheet({ title: "どの予定？", message: "", actions: known.map((p) => ({ label: p.title })) })
+        const i = known.length === 1 ? 0 : await G.Dialog.actionSheet({ title: "どの予定？", message: "", actions: known.map((p) => ({ label: nameOf(p) })) })
         const p = typeof i === "number" ? known[i] : undefined
         if (p) await decide(p, keyOf(p))
       },
@@ -263,7 +278,7 @@ export async function askAlarm() {
       },
     })
     const i = await G.Dialog.actionSheet({
-      title: `${tonight ? "明日" : "今日"} ${dateOf(day)}`,
+      title: both ? "アラーム" : `${days[0].name} ${dateOf(days[0].day)}`,
       message: lines.join("\n"),
       actions: acts.map(({ label, destructive }) => (destructive ? { label, destructive } : { label })),
     })
