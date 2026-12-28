@@ -34,17 +34,17 @@ const dateOf = (at: number) => {
   return `${d.getMonth() + 1}/${d.getDate()}（${"日月火水木金土"[d.getDay()]}）`
 }
 
-// 出す日ごとの、これからの予定。朝 5 時までは今日だけ、そのあとは今日の残りと明日。
-// 今日の残りに時刻の決まった予定がなければ、明日だけにする
+// 出す日ごとの、これからの予定。終日の予定とタスクは、鳴らす時刻がないので出さない。朝 5 時までは今日だけ、そのあとは今日の残りと明日。
+// 今日の残りがなければ、明日だけにする
 export function nextDays(plans: Plan[], now: number): { day: number; name: string; list: Plan[] }[] {
   const listOf = (day: number) => {
     const next = dayStart(day, 1)
-    return plans.filter((p) => !p.task && (p.allDay ? p.start < next && p.end > day : p.start >= day && p.start < next && p.start > now))
+    return plans.filter((p) => !p.task && !p.allDay && p.start >= day && p.start < next && p.start > now)
   }
   const today = { day: dayStart(now), name: "今日", list: listOf(dayStart(now)) }
   if (new Date(now).getHours() < NIGHT) return [today]
   const tomorrow = { day: dayStart(now, 1), name: "明日", list: listOf(dayStart(now, 1)) }
-  return today.list.some((p) => !p.allDay) ? [today, tomorrow] : [tomorrow]
+  return today.list.length ? [today, tomorrow] : [tomorrow]
 }
 
 // ---- 何分前か ----
@@ -219,7 +219,7 @@ export async function askAlarm() {
     let plans: Plan[] = [], unread = false
     try { plans = await loadPlans() } catch { unread = true }
     const days = nextDays(plans, Date.now())
-    const timed = days.flatMap((d) => d.list.filter((p) => !p.allDay))
+    const timed = days.flatMap((d) => d.list)
     const alarms = await current()
     const shown = timed.slice(0, MOST)
     // 同じ名前の予定が 1 日に 2 つあっても分かるように、その日の何番目かも付ける。過ぎた予定も数えて、番号がずれないようにする
@@ -232,19 +232,34 @@ export async function askAlarm() {
     const nameOf = (p: Plan) => (both ? `${dayStart(p.start) === days[0].day ? "今日" : "明日"} ${p.title}` : p.title)
 
     const lines = days.flatMap((d, i) => {
-      const out = d.list.slice(0, 8).map((p) => `${p.allDay ? "終日" : clock(p.start)}　${p.title}`)
+      const out = d.list.slice(0, 8).map((p) => `${clock(p.start)}　${p.title}`)
       if (d.list.length > 8) out.push(`ほか ${d.list.length - 8} 件`)
       if (!out.length) out.push(unread ? "予定を読めませんでした" : "予定はありません")
       return both ? [...(i ? [""] : []), `${d.name} ${dateOf(d.day)}`, ...out] : out
     })
-    if (alarms.length) lines.push("", "セット中のアラーム", timesOf(alarms))
+    // セット中のものは、予定ごとに 1 行にまとめる
+    const sets = new Map<string, Alarm[]>()
+    for (const a of alarms) sets.set(a.key, [...(sets.get(a.key) ?? []), a])
+    if (alarms.length) lines.push("", "セット中のアラーム", ...[...sets].map(([key, list]) => {
+      const p = timed.find((x) => keyOf(x) === key)
+      const day = dayStart(list[0].at), now = Date.now()
+      const when = day === dayStart(now) ? "今日" : day === dayStart(now, 1) ? "明日" : dateOf(day)
+      const name = p?.title ?? (key.startsWith("time/") ? "" : key.split("/").slice(1, -1).join("/"))
+      return `${when}${name && ` ${name}`}：${list.map((a) => clock(a.at)).join("・")}`
+    }))
+    // もう入っている予定の印。分数で決めた予定は、時刻がずれていたら（予定が動いたら）付けない
+    const mark = (p: Plan) => {
+      const set = (sets.get(keyOf(p)) ?? []).map((a) => a.at), mins = isTrip(p) ? null : ruleOf(p)
+      const want = mins?.map((m) => p.start - m * MIN).filter((at) => at > Date.now())
+      return set.length && (!want || (want.length === set.length && want.every((at) => set.includes(at)))) ? "✓ " : ""
+    }
 
     type Act = { label: string; destructive?: boolean; run: () => Promise<void> }
     const acts: Act[] = shown.map((p) => {
       const mins = ruleOf(p)
-      if (isTrip(p)) return { label: `${nameOf(p)}：移動時間から逆算`, run: () => setTrip(p, keyOf(p)) }
+      if (isTrip(p)) return { label: `${mark(p)}${nameOf(p)}：移動時間から逆算`, run: () => setTrip(p, keyOf(p)) }
       if (!mins) return { label: `${nameOf(p)}：時刻を決める`, run: () => decide(p, keyOf(p)) }
-      return { label: `${nameOf(p)}：${mins.map((m) => clock(p.start - m * MIN)).join(" と ")}`, run: () => setMins(p, keyOf(p), mins) }
+      return { label: `${mark(p)}${nameOf(p)}：${mins.map((m) => clock(p.start - m * MIN)).join(" と ")}`, run: () => setMins(p, keyOf(p), mins) }
     })
     const known = shown.filter((p) => isTrip(p) || ruleOf(p))
     if (known.length) acts.push({
