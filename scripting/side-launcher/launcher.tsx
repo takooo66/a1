@@ -15,7 +15,7 @@ import { CHARM_AT, Charm, CHARM_BOX, CharmPair, GEAR, bigCharm, charmPair, gearA
 import { Slant, ruleArt } from "./slant"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
-import { askAlarm } from "./alarm"
+import { alarmOf, askAlarm, syncAlarms } from "./alarm"
 import { askHome, lookingAtMap } from "./trip"
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
@@ -1867,8 +1867,8 @@ function JointView({ joint, at, up, spin, delay, dim = 1, wind = 140, long = 0.4
 
 const pad2 = (n: number) => String(n).padStart(2, "0")
 
-// 次の予定。short = 短い残り時間、near = 近づき具合（0〜1）
-type Next = { label: string; title: string; left: string; short: string; near: number }
+// 次の予定。short = 短い残り時間、near = 近づき具合（0〜1）、alarm = アラームの有無（alarm.ts の alarmOf。null なら出さない）
+type Next = { alarm: string | null; label: string; title: string; left: string; short: string; near: number }
 function nextPlan(plans: Plan[] | null, now: number): Next | null {
   if (!plans) return null
   const day = dayPlan(plans, now)
@@ -1876,19 +1876,69 @@ function nextPlan(plans: Plan[] | null, now: number): Next | null {
   if (!b) {
     const t = day.tomorrow
     return t
-      ? { label: "TOMORROW", title: t.title, left: clock(t.start), short: "", near: 0 }
-      : { label: "TODAY", title: "予定なし", left: "", short: "", near: 0 }
+      ? { alarm: alarmOf(plans, t, now), label: `TOMORROW ${clock(t.start)}`, title: t.title, left: "", short: "", near: 0 }
+      : { alarm: null, label: "TODAY", title: "予定なし", left: "", short: "", near: 0 }
   }
   const during = b.from <= now
   const m = Math.max(0, Math.ceil(((during ? b.to : b.from) - now) / 60000))
   const rest = m < 60 ? `${m}M` : `${Math.floor(m / 60)}H${pad2(m % 60)}`
   return {
-    label: during ? "NOW" : "NEXT PLAN",
+    alarm: during ? null : alarmOf(plans, b.plan, now),
+    label: during ? "NOW" : `NEXT PLAN ${clock(b.plan.start)}`,
     title: b.plan.title,
     left: `${pad2(Math.floor(m / 60))}:${pad2(m % 60)} ${during ? "のこり" : "後"}`,
     short: during ? "NOW" : rest,
     near: during ? (now - b.from) / Math.max(1, b.to - b.from) : Math.max(0, 1 - m / 720), // 12 時間前から伸び始める
   }
+}
+
+// 「予定」の関節から線で引き出す、次の予定とアラームの有無。線の太い所は、予定までの近さ
+const NOTE = { width: 178, y: -193, tag: 70 }
+const noteArt = (way: number): { line: Art; empty: Art } => {
+  const c = GATE / 2, j = spot(UP, TRACK, way), x = (k: number) => c + k * way
+  const at = Math.abs(j.x), foot = c + j.y - 33, y = c + NOTE.y, end = x(20 - EDGE), w = NOTE.tag, h = 14
+  const seg = (x0: number, y0: number, x1: number, y1: number): Cmd[] => [{ t: "M", x: x0, y: y0 }, { t: "L", x: x1, y: y1 }]
+  const dash: Cmd[] = [] // アラームがないときの、点線の枠
+  for (let k = 0; k < w; k += 5.4) for (const v of [0.5, h - 0.5]) dash.push(...seg(k, v, Math.min(w, k + 3), v))
+  for (let v = 0.5; v < h; v += 5.4) for (const k of [0.5, w - 0.5]) dash.push(...seg(k, v, k, Math.min(h - 0.5, v + 3)))
+  return {
+    line: {
+      size: GATE,
+      line: [...seg(x(at + 6), foot, x(at + 14), y), { t: "L", x: end, y }],
+      dot: [
+        { t: "M", x: end, y: y - 3.4 }, { t: "L", x: end + 3.4, y }, { t: "L", x: end, y: y + 3.4 }, { t: "L", x: end - 3.4, y }, { t: "Z" },
+        { t: "C", cx: x(at + 6), cy: foot, r: 2.4 },
+      ],
+    },
+    empty: { size: w, line: dash, dot: [] },
+  }
+}
+const NOTES = { left: noteArt(1), right: noteArt(-1) }
+
+function PlanNote({ next, way, dim }: { next: Next; way: number; dim: number }) {
+  const right = way < 0, art = right ? NOTES.right : NOTES.left
+  const { width, y, tag } = NOTE, edge = 20 - EDGE, x = (edge + width / 2) * way
+  const long = Math.abs(spot(UP, TRACK, way).x) + 14 - edge
+  const box = { width: tag, height: 14 }
+  return (
+    <ZStack frame={{ width: GATE, height: GATE }} opacity={dim} animation={spring(0.2, 0, dim)}>
+      <Lines art={art.line} color={ink(0.8)} width={1} />
+      {next.near > 0 ? <Bar x={(edge + (long * next.near) / 2) * way} y={y} w={Math.max(1, long * next.near)} h={2.6} color={C.bright} /> : null}
+      <ZStack frame={{ width, height: 16 }} offset={{ x, y: y - 36 }}><Line text={next.label} size={9.5} color={ink(0.8)} width={width} right={right} /></ZStack>
+      <ZStack frame={{ width, height: 24 }} offset={{ x, y: y - 16 }}><Line text={next.title} size={15} color={C.bright} width={width} right={right} bold /></ZStack>
+      <HStack spacing={7} frame={{ width, height: 16 }} offset={{ x, y: y + 14 }}>
+        {right ? <Spacer /> : null}
+        {next.alarm === null ? null : (
+          <ZStack frame={box}>
+            {next.alarm ? <Rectangle fill={next.alarm === "済" ? ink(0.7) : C.bright} frame={box} /> : <PathShape path={pathOf(art.empty.line)} stroke={stroke(ink(0.6), 0.8)} frame={box} />}
+            <Text font={{ name: `${MONO}-Bold`, size: 8.5 }} lineLimit={1} foregroundStyle={next.alarm ? DARK : ink(0.75)}>{next.alarm ? `ALARM ${next.alarm}` : "NO ALARM"}</Text>
+          </ZStack>
+        )}
+        {next.left ? <Text font={{ name: `${MONO}-Bold`, size: 9 }} lineLimit={1} foregroundStyle={ink(0.85)}>{next.left}</Text> : null}
+        {right ? null : <Spacer />}
+      </HStack>
+    </ZStack>
+  )
 }
 
 // 秒まで進む時計。ここだけを 1 秒ごとに描き直す
@@ -1934,11 +1984,15 @@ function CommandPad({ side, list, pad }: {
 
   // 出すときの電池・予定・気温。前に読めていれば、長押しの間に予定を読み直しておく
   const [plans, setPlans] = useState(null as Plan[] | null)
+  const [synced, setSynced] = useState(0)
   useEffect(() => {
     if (!wanted) return
     let stale = false
     setPlans(lastPlans())
-    if (canPlan && planReadable()) loadPlans().then((next) => { if (!stale) setPlans(next) }).catch(() => {})
+    if (canPlan && planReadable()) {
+      loadPlans().then((next) => { if (!stale) setPlans(next) }).catch(() => {})
+      syncAlarms().then(() => { if (!stale) setSynced((n: number) => n + 1) }).catch(() => {})
+    }
     return () => { stale = true }
   }, [wanted])
   const facts = useMemo(
@@ -1946,7 +2000,7 @@ function CommandPad({ side, list, pad }: {
       const now = new Date()
       return { level: batteryLevel(), temp: tempNow(), next: nextPlan(plans, +now), day: (now.getHours() + now.getMinutes() / 60) / 24 }
     },
-    [wanted, plans],
+    [wanted, plans, synced],
   )
 
   // つまみは道から外れない。奥まで引くと曲がり、そこからは輪に沿って動く
@@ -2192,23 +2246,7 @@ function CommandPad({ side, list, pad }: {
           </HStack>
         </ZStack>
 
-        {next ? (
-          <ZStack frame={{ width: 170, height: 84 }} offset={{ x: (85 - EDGE + 20) * way, y: 242 }}>
-            <VStack spacing={3}>
-              <Line text={next.label} size={11} color={ink(0.8)} width={170} right={nearSide} />
-              <Line text={next.title} size={16} color={C.bright} width={170} right={nearSide} bold />
-              <HStack spacing={6} frame={{ width: 170, height: 16 }}>
-                {nearSide ? <Spacer /> : null}
-                <ZStack frame={{ width: 28, height: 2.4 }}>
-                  <Rectangle fill={ink(0.3)} frame={{ width: 28, height: 2.4 }} />
-                  <Bar x={-14 + 14 * next.near} y={0} w={Math.max(1, 28 * next.near)} h={2.4} color={C.bright} />
-                </ZStack>
-                <Text font={{ name: `${MONO}-Bold`, size: 10 }} lineLimit={1} foregroundStyle={C.bright}>{next.left}</Text>
-                {nearSide ? null : <Spacer />}
-              </HStack>
-            </VStack>
-          </ZStack>
-        ) : null}
+        {next && canPlan ? <PlanNote next={next} way={way} dim={aim > 0 ? 0.32 : 1} /> : null}
       </ZStack>
     )
   }, [up, side, facts, aim, bent, done, end, canPlan, canPay, list, themeName])

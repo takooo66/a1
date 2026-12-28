@@ -101,15 +101,43 @@ const saved = (): Alarm[] => {
   return Array.isArray(v) ? v : []
 }
 
-// 今セットしてあるもの。鳴り終わったものや、消えているものは控えからも外す
+// 今セットしてあるもの。消えているものは控えからも外す
 async function current(): Promise<Alarm[]> {
   let list = saved().filter((a) => a.at > Date.now())
   try {
     const ids = await idsIn()
     list = list.filter((a) => has(ids, a.id))
-    G.Storage.set(KEY, list)
+    // 今日鳴り終わったものは、予定の横に「済」と出すために、その日のうちだけ残しておく
+    const rang = saved().filter((a) => a.at <= Date.now() && a.at >= dayStart(Date.now()))
+    G.Storage.set(KEY, [...rang, ...list])
   } catch {} // 確かめられないときは、控えを信じる
   return list.sort((a, b) => a.at - b.at)
+}
+
+// 同じ名前の予定が 1 日に 2 つあっても分かるように、その日の何番目かも付ける。過ぎた予定も数えて、番号がずれないようにする
+function keyIn(plans: Plan[], p: Plan): string {
+  const day = dayStart(p.start)
+  const same = plans.filter((x) => !x.task && !x.allDay && dayStart(x.start) === day && plain(x.title) === plain(p.title))
+  return `${day}/${plain(p.title)}/${same.indexOf(p)}`
+}
+
+// 予定のアラームの有無。次に鳴る時刻、もう鳴り終わった（"済"）、まだない（""）。アラームを使えない iPhone では null。
+// 時刻を入れてセットしたものも、同じ日の予定より前なら数える
+export function alarmOf(plans: Plan[], p: Plan, now: number): string | null {
+  if (!manager()?.isAvailable || p.task || p.allDay) return null
+  const key = keyIn(plans, p)
+  const mine = saved().filter((a) => a.at <= p.start && (a.key === key ? !moved(a, p) : a.key.startsWith("time/") && dayStart(a.at) === dayStart(p.start)))
+  const next = mine.filter((a) => a.at > now).sort((a, b) => a.at - b.at)[0]
+  return next ? clock(next.at) : mine.some((a) => a.key === key) ? "済" : ""
+}
+// セットしたあとで予定の時刻が変わったか。名前の前に、そのときの予定の時刻が入っている
+const moved = (a: Alarm, p: Plan): boolean => {
+  const at = a.label.startsWith("準備") ? null : /　(\d+:\d\d) /.exec(a.label)
+  return !!at && at[1] !== clock(p.start)
+}
+// 設定などで消されたものを、控えからも外す
+export async function syncAlarms() {
+  if (manager()?.isAvailable && saved().length) await current()
 }
 
 async function drop(list: Alarm[]) {
@@ -222,12 +250,7 @@ export async function askAlarm() {
     const timed = days.flatMap((d) => d.list)
     const alarms = await current()
     const shown = timed.slice(0, MOST)
-    // 同じ名前の予定が 1 日に 2 つあっても分かるように、その日の何番目かも付ける。過ぎた予定も数えて、番号がずれないようにする
-    const keyOf = (p: Plan) => {
-      const day = dayStart(p.start)
-      const same = plans.filter((x) => !x.task && !x.allDay && dayStart(x.start) === day && plain(x.title) === plain(p.title))
-      return `${day}/${plain(p.title)}/${same.indexOf(p)}`
-    }
+    const keyOf = (p: Plan) => keyIn(plans, p)
     const both = days.length > 1
     const nameOf = (p: Plan) => (both ? `${dayStart(p.start) === days[0].day ? "今日" : "明日"} ${p.title}` : p.title)
 
