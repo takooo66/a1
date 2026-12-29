@@ -21,6 +21,7 @@ import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, day
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
 import { addPlace, clearJournal, journalSize, journalText, loadJournalOn, lookAround, placeNames, record, removePlace, saveJournalOn } from "./journal"
 import { canRestoreOrder, countUse, keepOrder, renameOrder, restoreOrder, sortByUse, usesOf, usesOfAll } from "./usage"
+import { PASMO, chargeDue, markCharged } from "./station"
 import { HOME_APP, SEATS, fixedApps, loadUsual, saveUsual, usualGroup, usualKey } from "./usual"
 import { Emblem, Mark, NO_MARK, TRAIL, TRAIL_AT, crownArt, emblemsOf, marksOf, trailArt } from "./trail"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast, tempNow } from "./weather"
@@ -3223,6 +3224,8 @@ function Editor(props: {
 
 // ---- 全体 ----
 
+const MEET = 2500 // 出してからこの時間（ミリ秒）までなら、駅の近くと分かったときに画面を替える
+
 function Main({ group }: { group?: string }) {
   const [groups, setGroups] = useState(loadGroups())
   const first = groupIndex(groups, group)
@@ -3292,8 +3295,9 @@ function Main({ group }: { group?: string }) {
   // 裏で待たせておく（試作）。呼ばれるのはあとなので、いつも最新の中身を使う
   const [calls, setCalls] = useState(0)
   const stay = useRef(null as Stay | null)
-  const now = useRef({ groups, current, page, usual, editing: editing || booking !== null })
-  now.current = { groups, current, page, usual, editing: editing || booking !== null }
+  const fresh = useRef({ at: Date.now(), slot: first, free: !group }) // 出したときの様子
+  const now = useRef({ groups, slot, current, page, usual, editing: editing || booking !== null })
+  now.current = { groups, slot, current, page, usual, editing: editing || booking !== null }
   const endLaunch = () => {
     launching.current = false
     setLaunch((l: Launch) => ({ ...l, stage: 0 }))
@@ -3317,6 +3321,7 @@ function Main({ group }: { group?: string }) {
       hide: fold,
       show: (wanted) => {
         const at = groupIndex(now.current.groups, wanted)
+        fresh.current = { at: Date.now(), slot: at, free: !wanted }
         fold()
         setEditing(false)
         setBooking(null)
@@ -3335,7 +3340,26 @@ function Main({ group }: { group?: string }) {
       quit: leave,
     })
   }, [])
-  useEffect(() => { lookAround() }, [calls]) // 出てくるたびに、今の場所を裏で調べる
+  // 登録した駅の近くで開いたら、Daily（いちばん上が PASMO）を最初に出す。
+  // 押し間違えないよう、出てすぐの、まだ何も触っていないときだけ。分類を決めて呼ばれたときも出さない
+  const atStation = () => {
+    const f = fresh.current, c = cast.current, v = now.current
+    if (!f.free || Date.now() - f.at > MEET || !chargeDue()) return
+    if (v.editing || v.usual || v.page || v.slot !== f.slot || launching.current || drag.current.active || c.down || c.on) return
+    const next = usualGroup(v.groups)
+    if (!next.apps.some((a) => a.name === PASMO)) return
+    f.free = false
+    setFan(false)
+    setUsual(next)
+  }
+  // 出てくるたびに、今の場所を裏で調べる
+  useEffect(() => {
+    let stale = false
+    const met = () => { if (!stale) atStation() }
+    met() // 少し前の位置をまだ覚えているとき
+    lookAround(met)
+    return () => { stale = true }
+  }, [calls])
   useEffect(() => {
     if (!calls) return
     const t = setTimeout(() => setOpen(true), 150) // アプリが切り替わる動きに隠れないように
@@ -3366,6 +3390,7 @@ function Main({ group }: { group?: string }) {
       goHome()
       return
     }
+    if (app.name === PASMO) markCharged()
     if (!loadShow()) {
       openApp(app, finish)
       return

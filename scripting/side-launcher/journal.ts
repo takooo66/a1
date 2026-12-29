@@ -68,14 +68,31 @@ function nameAt(l: any): string {
   return near && near.d <= NEAR ? near.name : OTHER
 }
 
-// ランチャーが出たときに、裏で今の場所を調べておく。場所を 1 つも登録していなければ、位置情報は使わない
-export async function lookAround() {
+// 今いる位置。駅の近くかを見るためだけに使い、どこにも残さない
+const MOVING = 90 * 1000 // 移動していることがあるので、これより古い位置は使わない
+let position = { at: 0, l: null as any }
+function setPosition(l: any, at: number) {
+  position = { at, l: { latitude: l.latitude, longitude: l.longitude } }
+}
+export const hereNow = (): { to: (lat: number, lon: number) => number } | null =>
+  loadJournalOn() && position.l && Date.now() - position.at < MOVING ? { to: (lat, lon) => meters({ name: "", lat, lon }, position.l) } : null
+
+// ランチャーが出たときに、裏で今の場所を調べておく。場所を 1 つも登録していなければ、位置情報は使わない。found = 位置が分かるたびに呼ぶ
+export async function lookAround(found: () => void = () => {}) {
   if (!loadJournalOn() || !places().length) return
   try {
     const quick = await G.Location.requestCurrent()
-    if (valid(quick) && Date.now() - takenAt(quick) < FRESH) setSpot(nameAt(quick))
+    if (valid(quick) && Date.now() - takenAt(quick) < FRESH) {
+      setSpot(nameAt(quick))
+      setPosition(quick, takenAt(quick))
+      found()
+    }
     const exact = await G.Location.requestCurrent({ forceRequest: true })
-    if (valid(exact)) setSpot(nameAt(exact))
+    if (valid(exact)) {
+      setSpot(nameAt(exact))
+      setPosition(exact, Date.now())
+      found()
+    }
   } catch {} // 分からなければ、時刻だけを残す
 }
 

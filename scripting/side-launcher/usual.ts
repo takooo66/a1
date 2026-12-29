@@ -3,6 +3,7 @@
 
 import { App, Group, PRESETS } from "./apps"
 import { awayFromHome, recentUse } from "./journal"
+import { PASMO, chargeDue } from "./station"
 import { usesOf } from "./usage"
 
 const G: any = globalThis
@@ -37,20 +38,26 @@ export function usualGroup(groups: Group[]): Group {
   const taken = new Set(fixed.map(usualKey))
   // PayPay は専用のコマンドで開けるので、自動では入れない（固定はできる）
   for (const p of PRESETS) if (p.name === "PayPay") taken.add(usualKey(p)).add(p.name)
+  // 最寄り駅では PASMO をいちばん上に出す（固定していれば、その場所のまま）
+  const pasmo = fixed.length < SEATS && chargeDue() && !fixed.some((a) => a.name === PASMO)
+    ? [...groups.flatMap((g) => g.apps), ...PRESETS].find((a) => a.name === PASMO) : undefined
+  if (pasmo) taken.add(usualKey(pasmo)).add(pasmo.name)
   const recent = recentUse()
   const rest = groups.flatMap((g) => g.apps).filter((a) => {
     const key = usualKey(a)
     return !taken.has(key) && !taken.has(a.name) && !!taken.add(key)
   })
   // 最近の記録がないものは、今までに数えた回数の順
-  const seats = SEATS - fixed.length, away = seats > 0 && awayFromHome()
+  const seats = SEATS - fixed.length - (pasmo ? 1 : 0), away = seats > 0 && awayFromHome()
   const auto = rest
     .map((app) => ({ app, now: recent[app.name] ?? 0, all: usesOf(app) }))
     .filter((x) => x.now > 0 || x.all > 0)
     .sort((a, b) => b.now - a.now || b.all - a.all)
     .slice(0, seats - (away ? 1 : 0))
     .map((x) => x.app)
-  if (away) auto.splice(auto.length % 2 ? auto.length : Math.max(0, auto.length - 1), 0, HOME_APP) // いちばん上に来る番号
+  const onTop = (app: App) => auto.splice(auto.length % 2 ? auto.length : Math.max(0, auto.length - 1), 0, app) // いちばん上に来る番号
+  if (away) onTop(HOME_APP)
+  if (pasmo) onTop(pasmo)
   const top = auto.filter((_, i) => i % 2 === 1).reverse(), bottom = auto.filter((_, i) => i % 2 === 0)
   return { name: "Daily", symbol: "star.fill", apps: [...top, ...fixed, ...bottom] }
 }

@@ -132,6 +132,7 @@ const stations = (by: By): Station[] => {
   const v = G.Storage.get(KEYS[by])
   return Array.isArray(v) ? v.map((x: any) => ({ name: x.name, coordinate: x.coordinate, min: x.min ?? x.bike })) : [] // 前は bike という名前だった
 }
+export const homeStations = (): Spot[] => [...stations("bike"), ...stations("bus")].filter((s) => s.coordinate)
 const isHome = (p: Spot) => known().some((k) => k.home && k.spot.name === p.name)
 
 // 駅までの分数の見積もり。バスは arrive に着くときの時刻表で調べる
