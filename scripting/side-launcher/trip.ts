@@ -88,7 +88,7 @@ const routeURL = (from: Spot | null, to: Spot, walk = false) => { // from がな
   const at = ({ coordinate: c }: Spot) => `${c.latitude},${c.longitude}`
   return `https://maps.apple.com/?${from ? `saddr=${at(from)}&` : ""}daddr=${at(to)}&dirflg=${walk ? "w" : "r"}`
 }
-async function lookAt(url: string) {
+async function lookAt(url: string): Promise<unknown> {
   const events = api("AppEvents")?.scenePhase
   let left = false, back = () => {}
   const returned = new Promise<void>((done) => { back = done })
@@ -104,6 +104,7 @@ async function lookAt(url: string) {
     await new Promise((r) => setTimeout(r, AWAY))
     if (left) await returned
     await new Promise((r) => setTimeout(r, 400)) // 戻ってすぐだと、次の選択画面が出ないことがある
+    return true
   } catch (e: any) {
     await G.Dialog.alert({ title: "経路を開けません", message: String(e?.message ?? e) })
   } finally {
@@ -112,8 +113,8 @@ async function lookAt(url: string) {
   }
 }
 
-// how = 画面に出す説明 / start = 地図で経路を見るときの出発点
-type Move = { min: number; how: string; start: Spot; by?: "bike" | "bus" | "walk" }
+// how = 行き方を選ぶときの説明 / brief = 短い説明（なければ how） / start = 地図で経路を見るときの出発点
+type Move = { min: number; how: string; brief?: string; start: Spot; by?: "bike" | "bus" | "walk" }
 
 async function eta(from: Spot, to: Spot, transportType: string, arrive?: number): Promise<{ min: number; distance: number } | null> {
   try {
@@ -188,12 +189,13 @@ async function travel(from: Spot, to: Spot, arrive: number, wet: boolean): Promi
     return train && {
       min: st.min + tail + train.min, start: st, by,
       how: `${st.name}から（${by === "bike" ? "自転車" : "バスなど"} ${st.min} 分・${by === "bike" ? "駐輪など" : "乗り換え"} ${tail} 分・電車など ${train.min} 分）`,
+      brief: `${st.name}まで${by === "bike" ? "自転車" : "バスなど"} ${st.min} 分`,
     }
   })
   const bikes = via("bike"), buses = via("bus")
   const direct = async (): Promise<Move | null> => {
     const train = await eta(from, to, "transit", arrive)
-    if (train) return { min: train.min, how: bikes.length || buses.length ? "Apple のマップの行き方（電車など）" : "電車など", start: from }
+    if (train) return { min: train.min, how: bikes.length || buses.length ? "Apple のマップの行き方（電車など）" : "電車など", brief: "", start: from }
     const walk = await eta(from, to, "walking", arrive)
     return walk && walk.min <= WALK ? { min: walk.min, how: "歩き", start: from, by: "walk" } : null
   }
@@ -223,27 +225,27 @@ async function askTravel(from: Spot, to: Spot, now: string, note: string): Promi
 // legs = ヤフーからコピーした経路の、乗るもの。map = 今いる場所から行き先までをマップで開く（legs があるときだけ）
 export type Go = { url: string; title: string; start: number; legs?: Leg[]; map?: string }
 
+const copies = async (): Promise<unknown> => { try { return await api("Pasteboard").changeCount } catch { return undefined } }
 // コピーしてある経路を読む。null = 使えない（理由は知らせてある）
 async function copiedRoute(p: Plan): Promise<Route | null> {
   const no = async (message: string) => { await G.Dialog.alert({ title: "経路を読めませんでした", message }); return null }
   let text = ""
   try { text = String((await api("Pasteboard").getString()) ?? "") } catch {}
   const r = parseRoute(text)
-  if (!r) return no("ヤフーの乗換案内で経路を開き、共有から経路をコピーしてから、もう一度選んでください")
+  if (!r) return no("ヤフーの乗換案内で使う経路を開き、共有から経路をコピーして戻ってください")
   if (r.dep >= p.start || p.start - r.arr > 6 * 60 * MIN) return no(`コピーした経路は ${new Date(r.dep).getMonth() + 1}/${new Date(r.dep).getDate()} の ${clock(r.dep)} 発です。この予定と時間が合いません`)
   return r
 }
 // 出発場所から、経路の最初の駅のホームまでの分数。null = やめた
-async function access(from: Spot, r: Route, by?: Move["by"], wet = false): Promise<{ min: number; how: string } | null> {
+async function access(from: Spot, r: Route, by?: Move["by"], wet = false): Promise<number | null> {
   const same = (name: string) => stationKey(name) === stationKey(r.from)
-  if (same(from.name)) return { min: 0, how: "" }
+  if (same(from.name)) return 0
   const order: By[] = by === "bus" || (by !== "bike" && wet) ? ["bus", "bike"] : ["bike", "bus"]
   for (const b of isHome(from) ? order : []) {
     const st = stations(b).find((x) => same(x.name))
-    if (st) return { min: st.min + (b === "bike" ? PARK : CHANGE), how: `${b === "bike" ? "自転車と駐輪" : "バスと乗り換え"}など` }
+    if (st) return st.min + (b === "bike" ? PARK : CHANGE)
   }
-  const min = await askMin(`${from.name}から${r.from}まで何分？`, "10", "ホームに着くまでの分数を入れてください")
-  return min === null ? null : { min, how: "" }
+  return askMin(`${from.name}から${r.from}まで何分？`, "10", "ホームに着くまでの分数を入れてください")
 }
 
 // 鳴らす時刻を決めてもらう。null = やめた
@@ -254,7 +256,7 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string; go
   let from = known().find((k) => k.home)?.spot ?? await pickFrom()
   if (!from) return null
   let ways: Move[] = [], move: Move | null = null
-  let copied: { route: Route; min: number; how: string } | null = null // ヤフーからコピーした経路。あれば、時刻はこちらで決める
+  let copied: { route: Route; min: number } | null = null // ヤフーからコピーした経路。あれば、時刻はこちらで決める
   // 行くときから帰ってくるころまでの天気。自転車を使わないなら調べない
   const usesBike = () => stations("bike").length > 0
   let wet: Wet | "dry" | null | undefined
@@ -268,22 +270,22 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string; go
     }
     if (!move) return null
     const a: Spot = from, b: Spot = to, now: Move = move
-    const c = copied as { route: Route; min: number; how: string } | null
+    const c = copied as { route: Route; min: number } | null
     const leave = c ? c.route.dep - c.min * MIN : p.start - (now.min + SPARE) * MIN, ready = leave - READY * MIN
     // 選び直すのをやめたときは、何も変えずに同じ画面へ戻る
     const station = isKnown(now.start) ? "" : now.start.name // 「家」のような自分で付けた名前では、ヤフーで探せない
     const yahoo = searchURL(station, b.name, p.start - SPARE * MIN)
+    // ヤフーで経路をコピーして戻ったら読み込む。何もコピーしていなければ、そのまま
+    const choose = async () => {
+      const before = await copies()
+      if (!(await lookAt(yahoo))) return
+      const after = await copies()
+      if (after !== undefined && after === before) return
+      const route = await copiedRoute(p)
+      const min = route && await access(a, route, now.by === "walk" ? undefined : now.by, !!wet && wet !== "dry")
+      if (route && typeof min === "number") copied = { route, min }
+    }
     const acts: { label: string; run: () => Promise<void> }[] = [
-      { label: "ヤフーで経路を見る", run: () => lookAt(yahoo) },
-      {
-        label: "コピーした経路を使う",
-        run: async () => {
-          const route = await copiedRoute(p)
-          const way = route && await access(a, route, now.by === "walk" ? undefined : now.by, !!wet && wet !== "dry")
-          if (route && way) copied = { route, ...way }
-        },
-      },
-      { label: "マップで経路を見る", run: () => lookAt(routeURL(now.start, b)) },
       ...(ways.length > 1 ? [{
         label: "行き方を選ぶ",
         run: async () => {
@@ -300,31 +302,41 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string; go
         if (next) { move = next; copied = null }
       } },
       ...(isHome(a) ? [{ label: "自転車・バスの駅を登録", run: async () => { await askStations(a, p.start - 60 * MIN); move = copied = null } }] : []),
+      { label: "マップで経路を見る", run: () => lookAt(routeURL(now.start, b)) },
     ]
-    const sky = !isHome(a) || !usesBike() ? "" : wet === "dry" ? "雨の予報はありません"
-      : wet ? `${wetText(wet)}${stations("bus").length ? "" : "。バスの駅を登録すると、計算に入ります"}` : "天気は分かりませんでした"
-    const past = (at: number) => (at <= Date.now() ? "（過ぎています）" : "")
+    const more = async () => {
+      const i = await G.Dialog.actionSheet({ title: "ほかの変更", message: `${a.name} → ${b.name}`, actions: acts.map(({ label }) => ({ label })) })
+      if (typeof i === "number" && acts[i]) await acts[i].run()
+    }
+    const sky = isHome(a) && usesBike() && wet && wet !== "dry" ? `${wetText(wet)}${stations("bus").length ? "" : "。バスの駅を登録すると、計算に入ります"}` : ""
+    const gone = leave <= Date.now(), late = ready <= Date.now()
+    const brief = now.brief ?? now.how
     const i = await G.Dialog.actionSheet({
       title: `${clock(p.start)}　${p.title}`,
       message: [
         ...(c ? [
-          `${a.name} → ${c.route.to}`, ...(c.min ? [`${c.route.from}まで ${c.min} 分${c.how && `（${c.how}）`}`] : []),
-          ...c.route.legs.map((x) => `${clock(x.dep)} ${x.from} → ${clock(x.arr)} ${x.to}（${x.line}）`),
+          ...(c.min ? [`${c.route.from}まで ${c.min} 分`] : []),
+          ...c.route.legs.map((x) => `${clock(x.dep)} ${x.from} → ${clock(x.arr)} ${x.to}`),
           ...(c.route.arr > p.start ? ["予定の時刻より遅く着きます"] : []),
-        ] : [`${a.name} → ${b.name}　${now.min} 分`, now.how, `ほかに余裕 ${SPARE} 分`]), ...(sky ? [sky] : []), "",
-        `準備　${clock(ready)}${past(ready)}`, `出る　${clock(leave)}${past(leave)}`,
+        ] : [`${a.name} → ${b.name}　${now.min} 分（余裕 ${SPARE} 分）`, ...(brief ? [brief] : [])]), ...(sky ? [sky] : []), "",
+        gone ? `出る時間（${clock(leave)}）を過ぎています` : late ? `出る　${clock(leave)}` : `準備　${clock(ready)}　/　出る　${clock(leave)}`,
       ].join("\n"),
-      actions: [{ label: ready <= Date.now() && leave > Date.now() ? "「出る」の 1 本をセットする" : "この 2 本をセットする" }, ...acts.map(({ label }) => ({ label }))],
+      actions: [
+        ...(gone ? [] : [{ label: late ? "「出る」の 1 本をセットする" : "この 2 本をセットする" }]),
+        { label: c ? "ヤフーで選び直す" : "ヤフーで経路を選ぶ" }, { label: "ほかの変更…" },
+      ],
     })
-    if (i === 0) return [
+    const pick = typeof i === "number" && gone ? i + 1 : i // 過ぎていれば「セットする」がない
+    if (pick === 0) return [
       { at: ready, label: `準備　${clock(leave)} に出る` },
       { at: leave, label: `出る時間　${clock(p.start)} ${p.title}`, go: {
         title: p.title, start: p.start, ...(c ? { legs: c.route.legs, map: routeURL(null, b) } : {}),
         url: c ? c.route.url : routeURL(now.start, b, now.by === "walk"),
       } },
     ]
-    if (typeof i !== "number" || !acts[i - 1]) return null
-    await acts[i - 1].run()
+    if (pick === 1) await choose()
+    else if (pick === 2) await more()
+    else return null
   }
 }
 
