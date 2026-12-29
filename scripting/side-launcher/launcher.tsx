@@ -2028,9 +2028,15 @@ function RouteFan({ on, way, go, onMap }: { on: boolean; way: number; go: Route;
         )
       })}
       {[["マップで見る", go.map], ["ヤフーで見る", go.url]].map(([label, url], k) => url ? (
-        <ZStack key={`open-${k}`} frame={{ width: 92, height: 30 }} offset={{ x: (393 - EDGE - 14 - 46 - (1 - (right ? 1 - k : k)) * 100) * way, y: footY }} contentShape="rect" onTapGesture={() => onMap(url)}>
-          <Lines art={ROUTE_KEY} color={ink(0.8)} width={1} />
-          <Text font={{ name: `${MONO}-Bold`, size: 10 }} lineLimit={1} foregroundStyle={C.bright}>{label}</Text>
+        // 位置をずらす枠と押す所を分ける。同じ所に付けると、押せる範囲だけが元の位置に残る
+        <ZStack key={`open-${k}`} frame={{ width: 92, height: 36 }} offset={{ x: (393 - EDGE - 14 - 46 - (1 - (right ? 1 - k : k)) * 100) * way, y: footY }}>
+          <Button buttonStyle="plain" action={() => onMap(url)}>
+            <ZStack frame={{ width: 92, height: 36 }} contentShape="rect">
+              <Rectangle fill="rgba(0, 0, 0, 0.01)" frame={{ width: 92, height: 36 }} />
+              <Lines art={ROUTE_KEY} color={ink(0.8)} width={1} />
+              <Text font={{ name: `${MONO}-Bold`, size: 10 }} lineLimit={1} foregroundStyle={C.bright}>{label}</Text>
+            </ZStack>
+          </Button>
         </ZStack>
       ) : null)}
     </ZStack>
