@@ -19,6 +19,9 @@ const EARLY = 30 // コピーした経路がこの分数より早く着くなら
 const READY = 60 // 出る何分前に準備を始めるか
 const FAR = 90 // 歩きを選べるようにするのは、この分数まで
 const RIDE = 60 // 行き先まで自転車で行くのを選べるようにするのは、この分数まで
+const STROLL = 40 // 近くの駅として出すのは、歩いてこの分数まで
+const NEARBY = 2500 // 近くの駅を探す範囲（m）
+const AT_HOME = 400 // 家からこの距離までなら、家にいるとみなす（m）
 const WALK = 30 // 電車の時間が分からないとき、歩きでこの分数までなら歩きとみなす
 const AWAY = 2500 // マップへ切り替わるのを待つ時間（ミリ秒）
 const PARK = 5 // 自転車を停めてホームに着くまで（分）
@@ -36,7 +39,7 @@ function wait<T>(job: Promise<T>): Promise<T> {
   return Promise.race([job, late]).finally(() => clearTimeout(timer))
 }
 
-type Spot = { name: string; coordinate: { latitude: number; longitude: number } }
+type Spot = { name: string; coordinate: { latitude: number; longitude: number }; station?: boolean; here?: boolean } // here = 今いる場所
 
 const known = () => knownSpots().map((p) => ({ home: p.home, spot: { name: p.name, coordinate: { latitude: p.lat, longitude: p.lon } } as Spot }))
 
@@ -45,7 +48,7 @@ const search = async (query: string, options = {}): Promise<any[]> => {
 }
 const isStation = (m: any) => /駅$/.test(String(m.name ?? "")) || /transport/i.test(String(m.pointOfInterestCategory ?? ""))
 // 場所を探す。「○○」だけだと同じ名前の町が見つかることがあるので、「○○駅」も探して先に出す
-async function findSpots(query: string): Promise<{ name: string; address: string; coordinate: Spot["coordinate"] }[]> {
+async function findSpots(query: string): Promise<(Spot & { address: string })[]> {
   const key = stationKey(query), bare = !/駅$/.test(query) && key.length <= 12
   const [all, near] = await Promise.all([search(query), bare ? search(`${query}駅`, { resultTypes: ["pointOfInterest"] }) : []])
   const station = near.find((m) => isStation(m) && stationKey(String(m.name ?? "")) === key)
@@ -54,9 +57,34 @@ async function findSpots(query: string): Promise<{ name: string; address: string
   const rest = station ? all.filter((m) => !(isStation(m) && stationKey(String(m.name ?? "")) === key && same(m))) : all
   return [...(station ? [station] : []), ...rest].slice(0, 5).map((m) => ({
     name: m === station ? `${String(m.name).replace(/駅$/, "")}駅` : String(m.name ?? query),
+    station: isStation(m),
     address: String(m.formattedAddress ?? "").replace(/\s+/g, " ").slice(0, 40),
     coordinate: { latitude: m.coordinate.latitude, longitude: m.coordinate.longitude },
   }))
+}
+
+// 2 点の間のまっすぐな距離（m）
+const apart = (a: Spot, b: Spot) => {
+  const p = a.coordinate, q = b.coordinate
+  return 111320 * Math.hypot(p.latitude - q.latitude, (p.longitude - q.longitude) * Math.cos((p.latitude * Math.PI) / 180))
+}
+type Near = { spot: Spot; min: number }
+// 近くの駅と、歩く分数。近い順。back = 駅から歩いてくるとき
+async function nearStations(p: Spot, back = false): Promise<Near[]> {
+  const found = await search("駅", { region: { center: p.coordinate, span: { latitudeDelta: 0.04, longitudeDelta: 0.04 } }, resultTypes: ["pointOfInterest"] })
+  const seen = new Set<string>()
+  const list = found.filter((m) => isStation(m) && !/バス|停留所|のりば|乗り場|出口|改札/.test(String(m.name ?? "")))
+    .map((m): Spot => ({ name: `${stationKey(String(m.name ?? ""))}駅`, station: true, coordinate: { latitude: m.coordinate.latitude, longitude: m.coordinate.longitude } }))
+    .filter((s) => s.name !== "駅" && apart(p, s) <= NEARBY).sort((a, b) => apart(p, a) - apart(p, b))
+    .filter((s) => !seen.has(s.name) && !!seen.add(s.name)).slice(0, 4)
+  const walks = await Promise.all(list.map(async (spot) => ({ spot, walk: await (back ? eta(spot, p, "walking") : eta(p, spot, "walking")) })))
+  return walks.flatMap(({ spot, walk }) => (walk && walk.min <= STROLL ? [{ spot, min: walk.min }] : [])).sort((a, b) => a.min - b.min)
+}
+// 今いる場所。分からなければ null
+async function whereNow(): Promise<Spot | null> {
+  let l: any = null
+  try { l = await wait<any>(api("Location").requestCurrent({ forceRequest: true })) } catch {}
+  return l && isFinite(l.latitude) && isFinite(l.longitude) ? { name: "今いる場所", here: true, coordinate: { latitude: l.latitude, longitude: l.longitude } } : null
 }
 
 // 場所を探して選んでもらう。what = 「行き先」か「出発場所」。null = やめた
@@ -79,21 +107,21 @@ async function pickSpot(what: string, first = ""): Promise<Spot | null> {
         ],
       })
       if (typeof i !== "number") return null
-      if (found[i]) return { name: found[i].name, coordinate: found[i].coordinate }
+      if (found[i]) return { name: found[i].name, coordinate: found[i].coordinate, station: found[i].station }
     }
     note = found.length ? "駅名やお店の名前を入れてください" : `「${query}」は見つかりませんでした。駅名などで入れ直してください`
     query = ""
   }
 }
 
-// 出発場所を選んでもらう。登録した場所が先で、ほかは検索する
-async function pickFrom(): Promise<Spot | null> {
-  const list = known().map((k) => k.spot)
+// 出発場所を選んでもらう。今いる場所と登録した場所が先で、ほかは検索する
+async function pickFrom(here: Spot | null): Promise<Spot | null> {
+  const list = [...(here ? [here] : []), ...known().map((k) => k.spot)]
   if (!list.length) return pickSpot("出発場所")
   const i = await G.Dialog.actionSheet({
     title: "どこから出る？",
-    message: "この 1 回だけです。次はまた家からになります",
-    actions: [...list.map((p) => ({ label: p.name })), { label: "ほかの場所を探す" }],
+    message: here ? "今いる場所なら、近い駅を探します" : "この 1 回だけです。次はまた家からになります",
+    actions: [...list.map((p) => ({ label: p.name })), { label: "ほかの場所…" }],
   })
   if (typeof i !== "number") return null
   return list[i] ?? pickSpot("出発場所")
@@ -203,7 +231,13 @@ async function askStations(home: Spot, arrive: number) {
 }
 
 // 行き方を、すすめる順に並べる。空 = 調べられなかった
+// 駅まで歩いて電車に乗る行き方
+async function walkTo(st: Spot, min: number, to: Spot, arrive: number): Promise<Move | null> {
+  const train = await eta(st, to, "transit", arrive)
+  return train && { min: min + CHANGE + train.min, start: st, by: "foot", reach: min + CHANGE, how: `${st.name}まで歩き ${min} 分` }
+}
 async function travel(from: Spot, to: Spot, arrive: number, wet: boolean): Promise<Move[]> {
+  const near = isHome(from) || from.station ? [] : await nearStations(from)
   const bikes = isHome(from) ? stations("bike") : [], buses = isHome(from) ? stations("bus") : []
   // 同じ駅を、自転車でもバスでも登録していることがある
   const trains = new Map([...bikes, ...buses].map((st) => [st.name, { st, train: eta(st, to, "transit", arrive) }]))
@@ -227,6 +261,7 @@ async function travel(from: Spot, to: Spot, arrive: number, wet: boolean): Promi
     ]
   }
   const all = await Promise.all([
+    ...near.map(({ spot, min }) => walkTo(spot, min, to, arrive)),
     ...bikes.map((st) => via("bike", st, st.min)), ...buses.map((st) => via("bus", st, st.min)), ...[...trains.values()].map(foot),
   ])
   // 雨の日はバスを先頭に、自転車を後ろにする。マップの行き方はいつも最後。同じ組の中では早い順
@@ -256,6 +291,32 @@ async function pickWay(ways: Move[], note: string): Promise<Move | null> {
 
 const wetText = (w: Wet) => `${w.snow ? "雪" : "雨"}の予報（${new Date(w.at).getHours()} 時ごろから${w.chance === undefined ? "" : `・${Math.round(w.chance * 100)}%`}）`
 
+// 家の外から出るとき。乗る駅を選んでもらう。undefined = 近くに駅がない。ways には、自分で入れた駅も足す
+async function pickStation(from: Spot, to: Spot, arrive: number, ways: Move[]): Promise<Move | null | undefined> {
+  const list = ways.filter((m) => m.by === "foot").sort((a, b) => a.reach! - b.reach!)
+  if (!list.length) return undefined
+  const rest = ways.filter((m) => m.by === "walk")
+  while (true) {
+    const i = await G.Dialog.actionSheet({
+      title: "どの駅から乗る？", message: "歩いて行ける駅です",
+      actions: [
+        ...list.map((m) => ({ label: `${m.start.name}　歩き ${m.reach! - CHANGE} 分` })),
+        ...rest.map((m) => ({ label: `全部歩き　${m.min} 分` })), { label: "ほかの駅…" },
+      ],
+    })
+    if (typeof i !== "number") return null
+    const picked = [...list, ...rest][i]
+    if (picked) return picked
+    const st = await pickSpot("乗る駅")
+    if (!st) continue
+    const walk = await eta(from, st, "walking")
+    const min = walk && walk.min <= FAR ? walk.min : await askMin(`${st.name}まで何分？`, "", "駅に着くまでの分数を入れてください")
+    if (min === null) continue
+    const move = await walkTo(st, min, to, arrive)
+    if (move) { ways.push(move); return move }
+    await G.Dialog.alert({ title: "調べられませんでした", message: `${st.name}から${to.name}までの時間が分かりませんでした` })
+  }
+}
 async function askMin(title: string, value: string, note: string): Promise<number | null> {
   while (true) {
     const text = await G.Dialog.prompt({ title, message: note, defaultValue: value })
@@ -272,17 +333,19 @@ async function askTravel(from: Spot, to: Spot, now: string, note: string): Promi
 
 // 選んだ行き方。「出る」のアラームに付けて覚え、出る時間が近いと「行く」に使う（alarm.ts の goNow）
 // legs = ヤフーからコピーした経路の、乗るもの。map = 経路の最初の駅から行き先までをマップで開く / here = 今いる場所から（どちらも legs があるときだけ）
-export type Go = { url: string; title: string; start: number; legs?: Leg[]; map?: string; here?: string }
+export type Go = { url: string; title: string; start: number; legs?: Leg[]; map?: string; here?: string; first?: Step; last?: Step }
+// 経路の前と後ろ。first = 出る場所と最初の駅まで / last = 着く時刻と、最後の駅から行き先まで
+export type Step = { at: number; name: string; how: string }
 
 const copies = async (): Promise<unknown> => { try { return await api("Pasteboard").changeCount } catch { return undefined } }
 // コピーしてある経路を読む。null = 使えない（理由は知らせてある）
-async function copiedRoute(p: Plan): Promise<Route | null> {
+async function copiedRoute(p: Plan, aim: number): Promise<Route | null> {
   const no = async (message: string) => { await G.Dialog.alert({ title: "経路を読めませんでした", message }); return null }
   let text = ""
   try { text = String((await api("Pasteboard").getString()) ?? "") } catch {}
   const r = parseRoute(text)
   if (!r) return no("ヤフーの乗換案内で使う経路を開き、共有から経路をコピーして戻ってください")
-  if (r.dep <= Date.now()) return no(`コピーした経路は ${clock(r.dep)} 発で、もう過ぎています。ヤフーで ${clock(p.start - SPARE * MIN)} 着になっているか確かめてください`)
+  if (r.dep <= Date.now()) return no(`コピーした経路は ${clock(r.dep)} 発で、もう過ぎています。ヤフーで ${clock(aim)} 着になっているか確かめてください`)
   if (r.dep >= p.start || p.start - r.arr > 6 * 60 * MIN) return no(`コピーした経路は ${new Date(r.dep).getMonth() + 1}/${new Date(r.dep).getDate()} の ${clock(r.dep)} 発です。この予定と時間が合いません`)
   return r
 }
@@ -294,51 +357,77 @@ async function access(from: Spot, r: Route, now: Move, ways: Move[]): Promise<nu
   return known?.reach ?? askMin(`${from.name}から${r.from}まで何分？`, "10", "ホームに着くまでの分数を入れてください")
 }
 
+// 経路の最後の駅から行き先までの分数。ends = 行き先の近くの駅。null = やめた
+async function leaveStation(to: Spot, r: Route, ends: Near[]): Promise<number | null> {
+  const same = (name: string) => stationKey(name) === stationKey(r.to)
+  if (same(to.name)) return 0
+  const end = ends.find((n) => same(n.spot.name))
+  if (end) return end.min
+  const found = (await search(`${stationKey(r.to)}駅`, { region: { center: to.coordinate, span: { latitudeDelta: 0.1, longitudeDelta: 0.1 } }, resultTypes: ["pointOfInterest"] }))
+    .find((m) => isStation(m) && same(String(m.name ?? "")))
+  const walk = found && await eta({ name: r.to, coordinate: found.coordinate }, to, "walking")
+  return walk && walk.min <= FAR ? walk.min : askMin(`${r.to}から${to.name}まで何分？`, "", "駅から歩く分数を入れてください")
+}
+
 // 鳴らす時刻を決めてもらう。null = やめた
 export async function planTrip(p: Plan): Promise<{ at: number; label: string; go?: Go }[] | null> {
+  const today = new Date(p.start).toDateString() === new Date().toDateString()
+  const looking = today ? whereNow() : Promise.resolve(null) // 行き先を選んでいる間に調べておく
   const place = p.place && !/^https?:/i.test(p.place) ? p.place.replace(/\s+/g, " ") : ""
   let to = await pickSpot("行き先", place)
   if (!to) return null
-  let from = known().find((k) => k.home)?.spot ?? await pickFrom()
+  const home = known().find((k) => k.home)?.spot, here = await looking
+  // 今日の予定で、家の外にいるときだけ聞く
+  let from = home && !(here && apart(here, home) > AT_HOME) ? home : await pickFrom(here)
   if (!from) return null
   let ways: Move[] = [], move: Move | null = null
-  let copied: { route: Route; min: number } | null = null // ヤフーからコピーした経路。あれば、時刻はこちらで決める
+  let ends: Near[] | null = null // 行き先の近くの駅。行き先が駅なら空
+  let copied: { route: Route; min: number; out: number } | null = null // ヤフーからコピーした経路。あれば、時刻はこちらで決める
   // 行くときから帰ってくるころまでの天気。自転車を使わないなら調べない
   const usesBike = () => stations("bike").length > 0
   let wet: Wet | "dry" | null | undefined
   const rain = () => (wet && wet !== "dry" ? `${wetText(wet)}${stations("bus").length ? "" : "。バスの駅を登録すると、選べます"}` : "行き先に着くまでの時間です")
+  const choosing = async (list: Move[]) => {
+    const st = isHome(from!) ? undefined : await pickStation(from!, to!, p.start - SPARE * MIN, list)
+    return st === undefined ? pickWay(list, rain()) : st
+  }
   while (true) {
     if (!move) {
+      const ending = ends ?? (to.station ? [] : nearStations(to, true))
       if (wet === undefined && isHome(from) && usesBike()) {
         wet = await wait(rainBetween(p.start - 2 * 60 * MIN, Math.min(p.end, p.start + 12 * 60 * MIN) + 60 * MIN)).catch(() => null)
       }
       ways = await travel(from, to, p.start - SPARE * MIN, !!wet && wet !== "dry")
-      move = ways.length ? await pickWay(ways, rain()) : await askTravel(from, to, "", "移動時間を調べられませんでした。乗換案内などで見た分数を入れてください")
+      ends = await ending
+      move = ways.length ? await choosing(ways) : await askTravel(from, to, "", "移動時間を調べられませんでした。乗換案内などで見た分数を入れてください")
     }
     if (!move) return null
     const a: Spot = from, b: Spot = to, now: Move = move
-    const c = copied as { route: Route; min: number } | null
+    const c = copied as { route: Route; min: number; out: number } | null
     const leave = c ? c.route.dep - c.min * MIN : p.start - (now.min + SPARE) * MIN, ready = leave - READY * MIN
     // 選び直すのをやめたときは、何も変えずに同じ画面へ戻る
-    const station = isKnown(now.start) ? "" : now.start.name // 「家」のような自分で付けた名前では、ヤフーで探せない
-    const yahoo = searchURL(station, b.name, p.start - SPARE * MIN)
+    const station = isKnown(now.start) || now.start.here ? "" : now.start.name // 「家」のような自分で付けた名前では、ヤフーで探せない
+    const end = (ends ?? []).find((n) => stationKey(n.spot.name) !== stationKey(station)) // 行き先の最寄り駅
+    const aim = p.start - (SPARE + (end?.min ?? 0)) * MIN, reached = c ? c.route.arr + c.out * MIN : 0
+    const yahoo = searchURL(station, end?.spot.name ?? b.name, aim)
     // ヤフーで経路をコピーして戻ったら読み込む。何もコピーしていなければ、そのまま
     const choose = async () => {
       const before = await copies()
       if (!(await lookAt(yahoo.app, yahoo.web))) return
       const after = await copies()
       if (after !== undefined && after === before) return
-      const route = await copiedRoute(p)
+      const route = await copiedRoute(p, aim)
       const min = route && await access(a, route, now, ways)
-      if (route && typeof min === "number") copied = { route, min }
+      const out = route && typeof min === "number" ? await leaveStation(b, route, ends ?? []) : null
+      if (route && typeof min === "number" && typeof out === "number") copied = { route, min, out }
     }
     const acts: { label: string; run: () => Promise<void> }[] = [
       ...(ways.length > 1 ? [{
         label: "行き方を変える",
-        run: async () => { const next = await pickWay(ways, rain()); if (next) { move = next; copied = null } },
+        run: async () => { const next = await choosing(ways); if (next) { move = next; copied = null } },
       }] : []),
-      { label: "出発場所を変える", run: async () => { const next = await pickFrom(); if (next) { from = next; move = copied = null } } },
-      { label: "行き先を変える", run: async () => { const next = await pickSpot("行き先"); if (next) { to = next; move = copied = null } } },
+      { label: "出発場所を変える", run: async () => { const next = await pickFrom(await whereNow()); if (next) { from = next; move = copied = null } } },
+      { label: "行き先を変える", run: async () => { const next = await pickSpot("行き先"); if (next) { to = next; move = copied = ends = null } } },
       { label: "移動の分数を直す", run: async () => {
         const next = await askTravel(a, b, String(now.min), "全部でかかる分数を入れてください")
         if (next) { move = next; copied = null }
@@ -350,9 +439,11 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string; go
       const i = await G.Dialog.actionSheet({ title: "ほかの変更", message: `${a.name} → ${b.name}`, actions: acts.map(({ label }) => ({ label })) })
       if (typeof i === "number" && acts[i]) await acts[i].run()
     }
-    const lead = c ? Math.floor((p.start - c.route.arr) / MIN) : 0, early = lead < 60 ? `${lead} 分` : `${Math.floor(lead / 60)} 時間${lead % 60 ? ` ${lead % 60} 分` : ""}`
+    const lead = c ? Math.floor((p.start - reached) / MIN) : 0, early = lead < 60 ? `${lead} 分` : `${Math.floor(lead / 60)} 時間${lead % 60 ? ` ${lead % 60} 分` : ""}`
     // 経路の最初の駅。行き方で出した駅なら、その位置を使う
     const board = (name: string) => [now, ...ways].find((m) => m.reach !== undefined && stationKey(m.start.name) === stationKey(name))?.start ?? (stationKey(a.name) === stationKey(name) ? a : `${stationKey(name)}駅`)
+    // 選んだ行き方の駅から乗るか。歩く分数などは、その行き方のものを書く
+    const boarding = !!c && now.reach !== undefined && stationKey(now.start.name) === stationKey(c.route.from)
     const gone = leave <= Date.now(), late = ready <= Date.now()
     // 次にすることを上に置く。経路を選ぶ前は調べる方、選んだあとはセットする方。過ぎていればセットは出さない
     const set = gone ? [] : [{ id: "set", label: late ? "「出る」の 1 本をセットする" : "この 2 本をセットする" }]
@@ -363,10 +454,11 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string; go
       title: `${clock(p.start)}　${p.title}`,
       message: [
         ...(c ? [
-          ...(c.min ? [`${c.route.from}まで ${c.min} 分`] : []),
+          ...(c.min ? [boarding ? now.how : `${c.route.from}まで ${c.min} 分`] : []),
           ...c.route.legs.map((x) => `${clock(x.dep)} ${x.from} → ${clock(x.arr)} ${x.to}`),
-          ...(c.route.arr > p.start ? ["予定の時刻より遅く着きます"] : p.start - c.route.arr >= EARLY * MIN ? [`予定の ${early}前に着きます`] : []),
-        ] : [`${a.name} → ${b.name}　${now.min} 分（余裕 ${SPARE} 分）`, ...(now.how ? [now.how] : []), ...(whole ? [] : [`${clock(p.start - SPARE * MIN)} までに着く路線を調べます`])]), "",
+          ...(c.out ? [`${c.route.to}から歩き ${c.out} 分（${clock(reached)} 着）`] : []),
+          ...(reached > p.start ? ["予定の時刻より遅く着きます"] : p.start - reached >= EARLY * MIN ? [`予定の ${early}前に着きます`] : []),
+        ] : [...(!isHome(a) && now.reach !== undefined ? [] : [`${a.name} → ${b.name}　${now.min} 分（余裕 ${SPARE} 分）`]), ...(now.how ? [now.how] : []), ...(whole ? [] : [...(end ? [`${end.spot.name}から歩き ${end.min} 分`] : []), `${clock(aim)} までに着く路線を調べます`])]), "",
         gone ? `出る時間（${clock(leave)}）を過ぎています` : late ? `出る　${clock(leave)}` : `準備　${clock(ready)}　/　出る　${clock(leave)}`,
       ].join("\n"),
       actions: steps.map(({ label }) => ({ label })),
@@ -375,8 +467,11 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string; go
     if (pick === "set") return [
       { at: ready, label: `準備　${clock(leave)} に出る` },
       { at: leave, label: `出る時間　${clock(p.start)} ${p.title}`, go: {
-        title: p.title, start: p.start, ...(c ? { legs: c.route.legs, map: routeURL(board(c.route.from), b), here: routeURL(null, b) } : {}),
-        url: c ? c.route.url : routeURL(now.start, b, now.by === "walk" || now.by === "ride"),
+        title: p.title, start: p.start, ...(c ? { legs: c.route.legs, map: routeURL(board(c.route.from), b), here: routeURL(null, b),
+          ...(c.min ? { first: { at: leave, name: a.name, how: boarding ? now.how.slice(now.start.name.length).replace(/^まで(?=歩き)/, "").replace(/^まで/, "駅まで") : `駅まで ${c.min} 分` } } : {}),
+          ...(c.out ? { last: { at: reached, name: b.name, how: `歩き ${c.out} 分` } } : {}),
+        } : {}),
+        url: c ? c.route.url : routeURL(a.here ? null : now.start, b, now.by === "walk" || now.by === "ride"),
       } },
     ]
     if (pick === "route") await choose()

@@ -1993,8 +1993,10 @@ function RouteFan({ on, way, go, onMap }: { on: boolean; way: number; go: Route;
   const next = all.findIndex((l) => l.arr > now)
   const from = Math.max(0, Math.min((next < 0 ? all.length : next) - 1, all.length - 3))
   const legs = all.slice(from, from + 3)
-  const tall = Math.min(100, 300 / legs.length), gap = Math.min(46, 92 / Math.max(1, legs.length - 1))
-  const total = legs.length * tall + (legs.length - 1) * gap, top = -total / 2 + 12
+  // 駅までと、駅から。乗るものを全部出しているときの端にだけ付ける
+  const first = from === 0 ? go.first : undefined, last = from + legs.length === all.length ? go.last : undefined, step = 50
+  const tall = Math.min(100, (first || last ? 270 : 300) / legs.length), gap = Math.min(46, 92 / Math.max(1, legs.length - 1))
+  const total = legs.length * tall + (legs.length - 1) * gap + (first ? step : 0) + (last ? step : 0), head = -total / 2 + 12, top = head + (first ? step : 0)
   const rows = legs.map((leg, i) => ({ leg, i, a: top + i * (tall + gap), b: top + i * (tall + gap) + tall }))
   const arc = (a: number, b: number): Cmd[] => Array.from({ length: 13 }, (_, k) => {
     const y = a + ((b - a) * k) / 12
@@ -2006,11 +2008,23 @@ function RouteFan({ on, way, go, onMap }: { on: boolean; way: number; go: Route;
     const width = 393 - EDGE - 14 - x
     return <ZStack key={key} frame={{ width, height: size + 8 }} offset={{ x: (x + width / 2) * way, y }}><Line text={body} size={size} color={color} width={width} right={right} bold={bold} /></ZStack>
   }
-  const headX = Math.max(96, routeX(top)), headY = top - 74, footY = top + total + 58
+  const headX = Math.max(96, routeX(head)), headY = head - 74, footY = head + total + 58
+  const gem = (y: number): Cmd[] => [[0, -5], [5, 0], [0, 5], [-5, 0]].map(([x, dy], k): Cmd => ({ t: k ? "L" : "M", x: c + routeX(y) * way + x, y: c + y + dy })).concat({ t: "Z" })
+  // s = 出る所か着く所 / y = その行 / a = 点線の上の端
+  const tip = (key: string, s: NonNullable<Route["first"]>, y: number, a: number) => (
+    <ZStack key={key} frame={{ width: GATE, height: GATE }}>
+      <Lines art={{ size: GATE, line: [], dot: Array.from({ length: 5 }, (_, k) => ring(a + 9 + ((step - 18) * k) / 4, 1)) }} color={ink(0.6)} width={1} />
+      <Lines art={{ size: GATE, line: gem(y), dot: [] }} color={ink(0.85)} width={1.2} />
+      {text("name", y, `${clock(s.at)}  ${s.name}`, 12, ink(0.85), true)}
+      {text("how", a + step / 2, s.how, 9, ink(0.7))}
+    </ZStack>
+  )
   return (
     <ZStack frame={{ width: GATE, height: GATE }} opacity={on ? 1 : 0} animation={spring(on ? 0.35 : 0.15, 0, on, on ? 0.2 : 0)}>
       {text("title", headY, go.title, 18, C.bright, true, headX)}
       {text("sub", headY + 23, `${clock(go.leave)} に出る   ${clock(go.start)} から`, 10, ink(0.85), true, headX)}
+      {first ? tip("first", first, head, head) : null}
+      {last ? tip("last", last, head + total, head + total - step) : null}
       {rows.map(({ leg, i, a, b }) => {
         const lit = i + from === next, dim = lit ? 1 : leg.arr <= now ? 0.4 : 0.65, last = i === legs.length - 1, mid = (a + b) / 2, side = Math.max(routeX(mid - 9), routeX(mid + 9)) + 22
         const color = lit ? C.bright : ink(dim)
