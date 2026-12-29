@@ -15,7 +15,7 @@ import { CHARM_AT, Charm, CHARM_BOX, CharmPair, GEAR, bigCharm, charmPair, gearA
 import { Slant, ruleArt } from "./slant"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
-import { alarmOf, askAlarm, goNow, syncAlarms } from "./alarm"
+import { alarmOf, askAlarm, goNow, syncAlarms, watchDepart } from "./alarm"
 import { askHome, lookingAtMap } from "./trip"
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
@@ -1968,7 +1968,7 @@ function GoNote({ on, way, at, go }: { on: boolean; way: number; at: Spot; go: R
           <Rectangle fill={C.bright} frame={tag} />
           <Text font={{ name: `${MONO}-Bold`, size: 8.5 }} lineLimit={1} foregroundStyle={DARK}>{`${clock(go.leave)} に出る`}</Text>
         </ZStack>
-        <Text font={{ name: `${MONO}-Bold`, size: 9 }} lineLimit={1} foregroundStyle={ink(0.85)}>{`${clock(go.start)} から`}</Text>
+        <Text font={{ name: `${MONO}-Bold`, size: 9 }} lineLimit={1} foregroundStyle={ink(0.85)}>{`${clock(go.start)} ${go.free ? "着" : "から"}`}</Text>
         {right ? null : <Spacer />}
       </HStack>
     </ZStack>
@@ -2022,7 +2022,7 @@ function RouteFan({ on, way, go, onMap }: { on: boolean; way: number; go: Route;
   return (
     <ZStack frame={{ width: GATE, height: GATE }} opacity={on ? 1 : 0} animation={spring(on ? 0.35 : 0.15, 0, on, on ? 0.2 : 0)}>
       {text("title", headY, go.title, 18, C.bright, true, headX)}
-      {text("sub", headY + 23, `${clock(go.leave)} に出る   ${clock(go.start)} から`, 10, ink(0.85), true, headX)}
+      {text("sub", headY + 23, `${clock(go.leave)} に出る   ${clock(go.start)} ${go.free ? "着" : "から"}`, 10, ink(0.85), true, headX)}
       {first ? tip("first", first, head, head) : null}
       {last ? tip("last", last, head + total, head + total - step) : null}
       {rows.map(({ leg, i, a, b }) => {
@@ -3508,6 +3508,7 @@ function Main({ group }: { group?: string }) {
       return go.url
     })
   }
+  watchDepart(goOut) // いつも最新のものを使う
   const openRoute = async (app: App, ask: () => Promise<string | null>) => {
     try {
       const url = await ask()

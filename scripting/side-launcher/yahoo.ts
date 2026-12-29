@@ -7,14 +7,15 @@ export type Route = { url: string; from: string; to: string; dep: number; arr: n
 const two = (n: number) => String(n).padStart(2, "0")
 
 const query = (list: [string, string | number][]) => list.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&")
-// at に着く経路の検索。from が空なら、開いた先で入れてもらう。
+// at に着く経路の検索（leave なら、at に出る経路）。from が空なら、開いた先で入れてもらう。
 // サイトの URL はアプリに引き取られると時刻が無視されるので、アプリ専用の URL を先に試す。web = アプリがないとき
-export function searchURL(from: string, to: string, at: number): { app: string; web: string } {
+export function searchURL(from: string, to: string, at: number, leave = false): { app: string; web: string } {
+  const type = leave ? 1 : 4
   const d = new Date(at), y = d.getFullYear(), m = two(d.getMonth() + 1), day = two(d.getDate()), hh = two(d.getHours()), mm = two(d.getMinutes())
   const kinds: [string, number][] = ["ex", "se", "al", "hb", "lb", "sr"].map((k) => [k, 1]) // 乗り物の種類。省くと、使わない扱いになる
   return {
-    app: `ytransit://conditions?${query([["from", from], ["to", to], ["d", `${y}${m}${day}`], ["t", hh + mm], ["type", 4], ["prop", "y"], ...kinds])}`,
-    web: `https://transit.yahoo.co.jp/search/result?${query([["from", from], ["to", to], ["y", y], ["m", m], ["d", day], ["hh", hh], ["m1", mm[0]], ["m2", mm[1]], ["type", 4]])}`,
+    app: `ytransit://conditions?${query([["from", from], ["to", to], ["d", `${y}${m}${day}`], ["t", hh + mm], ["type", type], ["prop", "y"], ...kinds])}`,
+    web: `https://transit.yahoo.co.jp/search/result?${query([["from", from], ["to", to], ["y", y], ["m", m], ["d", day], ["hh", hh], ["m1", mm[0]], ["m2", mm[1]], ["type", type]])}`,
   }
 }
 

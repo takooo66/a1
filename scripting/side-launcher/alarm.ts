@@ -5,7 +5,7 @@
 import * as S from "scripting"
 import { clock, lastPlans, loadPlans } from "./plan"
 import type { Plan } from "./plan"
-import { planTrip } from "./trip"
+import { planNow, planTrip } from "./trip"
 import type { Go } from "./trip"
 
 const G: any = globalThis
@@ -138,7 +138,26 @@ const moved = (a: Alarm, p: Plan): boolean => {
 }
 // 出る時間が近い予定の行き方。移動時間から逆算してセットしたものだけ。出る 30 分前から、予定が始まるまで
 const SOON = 30 * MIN
+// 「今から行く」で決めた経路。着いて少したつまで出す
+const NOW_KEY = "side_launcher_now_trip"
+const STAY = 10 * MIN
+const nowTrip = (now = Date.now()): (Go & { leave: number }) | null => {
+  const t = G.Storage.get(NOW_KEY)
+  return t?.legs && now < t.start + STAY && t.leave - now < 12 * 60 * MIN ? t : null
+}
+let depart = () => {}
+export const watchDepart = (f: () => void) => { depart = f } // f = 「今から行く」の経路が決まったとき
+async function goFree() {
+  const t = await planNow()
+  if (!t) return
+  if (t.go) {
+    G.Storage.set(NOW_KEY, t.go)
+    depart()
+  } else if ((await G.Safari.openURL(t.url)) === false) await tell("経路を開けません", "Apple のマップを開けませんでした")
+}
 export function goNow(now = Date.now()): (Go & { leave: number; near: number }) | null {
+  const free = nowTrip(now)
+  if (free) return { ...free, near: 1 }
   const plans = lastPlans() // まだ読めていなければ、セットしたときのままとみなす
   const [a] = saved()
     .filter((x) => x.go && now >= x.at - SOON && now < x.go.start)
@@ -292,6 +311,7 @@ export async function askAlarm() {
     }
 
     type Act = { label: string; destructive?: boolean; run: () => Promise<void> }
+    const going = nowTrip()
     const acts: Act[] = shown.map((p) => {
       const mins = ruleOf(p)
       if (isTrip(p)) return { label: `${mark(p)}${nameOf(p)}：移動時間から逆算`, run: () => setTrip(p, keyOf(p)) }
@@ -307,6 +327,8 @@ export async function askAlarm() {
         if (p) await decide(p, keyOf(p))
       },
     })
+    acts.push({ label: "今から行く…", run: goFree })
+    if (going) acts.push({ label: `「${going.title}」へ行くのをやめる`, run: async () => { G.Storage.set(NOW_KEY, null) } })
     acts.push({
       label: "時刻を入力する",
       run: async () => {
