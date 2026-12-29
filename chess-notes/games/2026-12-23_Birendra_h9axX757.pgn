@@ -1,0 +1,43 @@
+[Event "rated rapid game"]
+[Site "https://lichess.org/game/h9axX757"]
+[Date "2026.12.23"]
+[Round "-"]
+[White "Birendra"]
+[Black "Nyagoo"]
+[Result "0-1"]
+[GameId "h9axX757"]
+[UTCDate "2026.12.23"]
+[UTCTime "06:54:32"]
+[WhiteElo "1359"]
+[BlackElo "1305"]
+[WhiteRatingDiff "-7"]
+[BlackRatingDiff "+7"]
+[Variant "Standard"]
+[TimeControl "600+5"]
+[ECO "B15"]
+[Opening "Caro-Kann Defense: von Hennig Gambit"]
+[Termination "Time forfeit"]
+
+1. d4 { [%clk 0:10:00] } 1... c6 { [%clk 0:10:00] } 2. e4 { [%clk 0:10:03] }
+2... d5 { [%clk 0:10:03] } 3. Nc3 { [%clk 0:10:06] } 3... dxe4
+{ [%clk 0:10:07] } 4. Bc4 { [%clk 0:09:52] } 4... Bf5 { [%clk 0:10:05] } 5. Bf4
+{ [%clk 0:09:49] } 5... e6 { [%clk 0:10:05] } 6. Nge2 { [%clk 0:09:47] } 6...
+Nd7 { [%clk 0:10:09] } 7. O-O { [%clk 0:09:39] } 7... Ngf6 { [%clk 0:10:09] }
+8. d5 $2
+{ [%clk 0:09:20] } { 悪手（勝率 -23.3%）。最善は Ng3。 実戦の手の後: 8...cxd5 9.Nb5 e5 10.Bxd5 Qb6 11.a4 exf4 12.Ned4 }
+( 8. Ng3 { 最善 -0.73 } ) 8... exd5 { [%clk 0:10:08] } 9. Bb3 { [%clk 0:09:17] }
+9... Be7 { [%clk 0:10:02] } 10. Nd4 { [%clk 0:09:13] } 10... Bg6
+{ [%clk 0:09:51] } 11. Re1 { [%clk 0:09:10] } 11... O-O { [%clk 0:09:51] } 12.
+Qd2 { [%clk 0:08:48] } 12... c5 { [%clk 0:09:54] } 13. Ndb5 { [%clk 0:08:48] }
+13... Nb6 $6
+{ [%clk 0:09:19] } { 疑問手（勝率 -11.3%）。最善は d4。 実戦の手の後: 14.Bc7 Qd7 15.Bxb6 axb6 16.Bxd5 Rad8 17.Rad1 Bh5 }
+( 13... d4 { 最善 -4.05 } ) 14. Nc7 { [%clk 0:08:11] } 14... Rc8
+{ [%clk 0:08:51] } 15. N3b5 { [%clk 0:07:49] } 15... c4 { [%clk 0:08:11] } 16.
+Ba4 { [%clk 0:07:46] } 16... Nxa4 { [%clk 0:08:12] } 17. c3 { [%clk 0:07:25] }
+17... Bc5 { [%clk 0:07:55] } 18. b3 { [%clk 0:06:45] } 18... a6
+{ [%clk 0:07:01] } 19. bxa4 { [%clk 0:06:44] } 19... axb5 { [%clk 0:07:03] }
+20. Nxb5 { [%clk 0:06:41] } 20... Qa5 { [%clk 0:06:19] } 21. Be3
+{ [%clk 0:03:53] } 21... Qxa4 { [%clk 0:05:59] } 22. Rab1 { [%clk 0:03:55] }
+22... Nd7 { [%clk 0:04:37] } 23. Bxc5 { [%clk 0:03:24] } 23... Nxc5
+{ [%clk 0:04:40] } 24. Qxd5 { [%clk 0:03:13] } 24... Nd3 { [%clk 0:04:38] } 25.
+Rf1 { [%clk 0:00:57] } 25... Qxa2 { [%clk 0:03:52] } 0-1
