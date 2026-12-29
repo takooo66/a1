@@ -40,6 +40,25 @@ type Spot = { name: string; coordinate: { latitude: number; longitude: number } 
 
 const known = () => knownSpots().map((p) => ({ home: p.home, spot: { name: p.name, coordinate: { latitude: p.lat, longitude: p.lon } } as Spot }))
 
+const search = async (query: string, options = {}): Promise<any[]> => {
+  try { return ((await wait<any[]>(api("MapSearch").locate({ query, ...options }))) ?? []).filter((m) => m?.coordinate) } catch { return [] }
+}
+const isStation = (m: any) => /駅$/.test(String(m.name ?? "")) || /transport/i.test(String(m.pointOfInterestCategory ?? ""))
+// 場所を探す。「○○」だけだと同じ名前の町が見つかることがあるので、「○○駅」も探して先に出す
+async function findSpots(query: string): Promise<{ name: string; address: string; coordinate: Spot["coordinate"] }[]> {
+  const key = stationKey(query), bare = !/駅$/.test(query) && key.length <= 12
+  const [all, near] = await Promise.all([search(query), bare ? search(`${query}駅`, { resultTypes: ["pointOfInterest"] }) : []])
+  const station = near.find((m) => isStation(m) && stationKey(String(m.name ?? "")) === key)
+  const same = (m: any) => Math.hypot(m.coordinate.latitude - station.coordinate.latitude, m.coordinate.longitude - station.coordinate.longitude) < 0.001 // 100 m くらい
+  // 駅の名前には「駅」を付けて、町と見分けられるようにする
+  const rest = station ? all.filter((m) => !(isStation(m) && stationKey(String(m.name ?? "")) === key && same(m))) : all
+  return [...(station ? [station] : []), ...rest].slice(0, 5).map((m) => ({
+    name: m === station ? `${String(m.name).replace(/駅$/, "")}駅` : String(m.name ?? query),
+    address: String(m.formattedAddress ?? "").replace(/\s+/g, " ").slice(0, 40),
+    coordinate: { latitude: m.coordinate.latitude, longitude: m.coordinate.longitude },
+  }))
+}
+
 // 場所を探して選んでもらう。what = 「行き先」か「出発場所」。null = やめた
 async function pickSpot(what: string, first = ""): Promise<Spot | null> {
   let query = first, note = "例：渋谷駅。Apple のマップで探します"
@@ -49,22 +68,18 @@ async function pickSpot(what: string, first = ""): Promise<Spot | null> {
       if (!text?.trim()) return null
       query = text.trim()
     }
-    let found: any[] = []
-    try {
-      found = ((await wait<any[]>(api("MapSearch").locate({ query }))) ?? []).filter((m) => m?.coordinate).slice(0, 5)
-    } catch {}
+    const found = await findSpots(query)
     if (found.length) {
-      const names = found.map((m) => String(m.name ?? query))
       const i = await G.Dialog.actionSheet({
         title: `${what}はここ？`,
         message: `「${query}」の検索結果`,
         actions: [
-          ...found.map((m, k) => ({ label: m.formattedAddress ? `${names[k]}（${String(m.formattedAddress).replace(/\s+/g, " ").slice(0, 40)}）` : names[k] })),
+          ...found.map((m) => ({ label: m.address ? `${m.name}（${m.address}）` : m.name })),
           { label: `${what}を入れ直す` },
         ],
       })
       if (typeof i !== "number") return null
-      if (found[i]) return { name: names[i], coordinate: { latitude: found[i].coordinate.latitude, longitude: found[i].coordinate.longitude } }
+      if (found[i]) return { name: found[i].name, coordinate: found[i].coordinate }
     }
     note = found.length ? "駅名やお店の名前を入れてください" : `「${query}」は見つかりませんでした。駅名などで入れ直してください`
     query = ""
