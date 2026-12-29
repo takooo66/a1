@@ -87,9 +87,9 @@ async function pickFrom(): Promise<Spot | null> {
 // 経路をほかのアプリで開く。戻ってくるまで待つ
 let looking = false
 export const lookingAtMap = () => looking
-const routeURL = (from: Spot | null, to: Spot, walk = false) => { // from がなければ、今いる場所から
+const routeURL = (from: Spot | string | null, to: Spot, walk = false) => { // from は名前だけでもよい。なければ、今いる場所から
   const at = ({ coordinate: c }: Spot) => `${c.latitude},${c.longitude}`
-  return `https://maps.apple.com/?${from ? `saddr=${at(from)}&` : ""}daddr=${at(to)}&dirflg=${walk ? "w" : "r"}`
+  return `https://maps.apple.com/?${from ? `saddr=${typeof from === "string" ? encodeURIComponent(from) : at(from)}&` : ""}daddr=${at(to)}&dirflg=${walk ? "w" : "r"}`
 }
 async function lookAt(url: string, other?: string): Promise<unknown> { // other = url を開けるアプリがないとき
   const events = api("AppEvents")?.scenePhase
@@ -256,8 +256,8 @@ async function askTravel(from: Spot, to: Spot, now: string, note: string): Promi
 }
 
 // 選んだ行き方。「出る」のアラームに付けて覚え、出る時間が近いと「行く」に使う（alarm.ts の goNow）
-// legs = ヤフーからコピーした経路の、乗るもの。map = 今いる場所から行き先までをマップで開く（legs があるときだけ）
-export type Go = { url: string; title: string; start: number; legs?: Leg[]; map?: string }
+// legs = ヤフーからコピーした経路の、乗るもの。map = 経路の最初の駅から行き先までをマップで開く / here = 今いる場所から（どちらも legs があるときだけ）
+export type Go = { url: string; title: string; start: number; legs?: Leg[]; map?: string; here?: string }
 
 const copies = async (): Promise<unknown> => { try { return await api("Pasteboard").changeCount } catch { return undefined } }
 // コピーしてある経路を読む。null = 使えない（理由は知らせてある）
@@ -336,6 +336,8 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string; go
       if (typeof i === "number" && acts[i]) await acts[i].run()
     }
     const lead = c ? Math.floor((p.start - c.route.arr) / MIN) : 0, early = lead < 60 ? `${lead} 分` : `${Math.floor(lead / 60)} 時間${lead % 60 ? ` ${lead % 60} 分` : ""}`
+    // 経路の最初の駅。行き方で出した駅なら、その位置を使う
+    const board = (name: string) => [now, ...ways].find((m) => m.reach !== undefined && stationKey(m.start.name) === stationKey(name))?.start ?? (stationKey(a.name) === stationKey(name) ? a : `${stationKey(name)}駅`)
     const gone = leave <= Date.now(), late = ready <= Date.now()
     // 次にすることを上に置く。経路を選ぶ前は調べる方、選んだあとはセットする方。過ぎていればセットは出さない
     const set = gone ? [] : [{ id: "set", label: late ? "「出る」の 1 本をセットする" : "この 2 本をセットする" }]
@@ -358,7 +360,7 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string; go
     if (pick === "set") return [
       { at: ready, label: `準備　${clock(leave)} に出る` },
       { at: leave, label: `出る時間　${clock(p.start)} ${p.title}`, go: {
-        title: p.title, start: p.start, ...(c ? { legs: c.route.legs, map: routeURL(null, b) } : {}),
+        title: p.title, start: p.start, ...(c ? { legs: c.route.legs, map: routeURL(board(c.route.from), b), here: routeURL(null, b) } : {}),
         url: c ? c.route.url : routeURL(now.start, b, now.by === "walk" || now.by === "ride"),
       } },
     ]

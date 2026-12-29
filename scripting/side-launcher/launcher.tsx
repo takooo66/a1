@@ -2027,7 +2027,8 @@ function RouteFan({ on, way, go, onMap }: { on: boolean; way: number; go: Route;
           </ZStack>
         )
       })}
-      {[["マップで見る", go.map], ["ヤフーで見る", go.url]].map(([label, url], k) => url ? (
+      {[["マップで見る", next < 0 ? go.here ?? go.map : go.map], // 最後の駅に着いたあとは、今いる場所から
+         ["ヤフーで見る", go.url]].map(([label, url], k) => url ? (
         // 位置をずらす枠と押す所を分ける。同じ所に付けると、押せる範囲だけが元の位置に残る
         <ZStack key={`open-${k}`} frame={{ width: 92, height: 36 }} offset={{ x: (393 - EDGE - 14 - 46 - (1 - (right ? 1 - k : k)) * 100) * way, y: footY }}>
           <Button buttonStyle="plain" action={() => onMap(url)}>
