@@ -54,7 +54,8 @@ export function usualGroup(groups: Group[]): Group {
   // 最近の記録がないものは、今までに数えた回数の順
   // 両端の席。上の端は PASMO・行く・帰るの順に決め、残りの 1 つを下の端に置く
   const seats = SEATS - fixed.length
-  const ends = [pasmo, goNow() ? GO_APP : undefined, awayFromHome() ? HOME_APP : undefined].filter((a): a is App => !!a).slice(0, Math.min(2, seats))
+  const go = goNow() // 帰る途中なら「行く」は出さず、「帰る」から経路のページを開く
+  const ends = [pasmo, go && !go.home ? GO_APP : undefined, go?.home || awayFromHome() ? HOME_APP : undefined].filter((a): a is App => !!a).slice(0, Math.min(2, seats))
   const auto = rest
     .map((app) => ({ app, now: recent[app.name] ?? 0, all: usesOf(app) }))
     .filter((x) => x.now > 0 || x.all > 0)

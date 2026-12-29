@@ -5,7 +5,7 @@
 import * as S from "scripting"
 import { clock, lastPlans, loadPlans } from "./plan"
 import type { Plan } from "./plan"
-import { planNow, planTrip } from "./trip"
+import { type Trip, planNow, planTrip } from "./trip"
 import type { Go } from "./trip"
 
 const G: any = globalThis
@@ -141,19 +141,21 @@ const SOON = 30 * MIN
 // 「今から行く」で決めた経路。着いて少したつまで出す
 const NOW_KEY = "side_launcher_now_trip"
 const STAY = 10 * MIN
-const nowTrip = (now = Date.now()): (Go & { leave: number }) | null => {
+const nowTrip = (now = Date.now()): Trip | null => {
   const t = G.Storage.get(NOW_KEY)
   return t?.legs && now < t.start + STAY && t.leave - now < 12 * 60 * MIN ? t : null
 }
 let depart = () => {}
 export const watchDepart = (f: () => void) => { depart = f } // f = 「今から行く」の経路が決まったとき
+export function keepTrip(go: Trip) {
+  G.Storage.set(NOW_KEY, go)
+  depart()
+}
 async function goFree() {
   const t = await planNow()
   if (!t) return
-  if (t.go) {
-    G.Storage.set(NOW_KEY, t.go)
-    depart()
-  } else if ((await G.Safari.openURL(t.url)) === false) await tell("経路を開けません", "Apple のマップを開けませんでした")
+  if (t.go) keepTrip(t.go)
+  else if ((await G.Safari.openURL(t.url)) === false) await tell("経路を開けません", "Apple のマップを開けませんでした")
 }
 export function goNow(now = Date.now()): (Go & { leave: number; near: number }) | null {
   const free = nowTrip(now)

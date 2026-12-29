@@ -15,7 +15,7 @@ import { CHARM_AT, Charm, CHARM_BOX, CharmPair, GEAR, bigCharm, charmPair, gearA
 import { Slant, ruleArt } from "./slant"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
-import { alarmOf, askAlarm, goNow, syncAlarms, watchDepart } from "./alarm"
+import { alarmOf, askAlarm, goNow, keepTrip, syncAlarms, watchDepart } from "./alarm"
 import { askHome, lookingAtMap } from "./trip"
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
@@ -1979,6 +1979,7 @@ type Route = NonNullable<ReturnType<typeof goNow>>
 // 経路のページ。駅を上から順に並べ、乗る線をその間に書く。今の 1 本だけを明るくする
 const ROUTE_R = 300, ROUTE_X = 170 // 駅を並べる弧の半径と、いちばん外側の位置
 const ROUTE_KEY: Art = { size: 92, line: [{ t: "M", x: 6, y: 33 }, { t: "L", x: 92, y: 33 }, { t: "L", x: 92, y: 53 }, { t: "L", x: 86, y: 59 }, { t: "L", x: 0, y: 59 }, { t: "L", x: 0, y: 39 }, { t: "Z" }], dot: [] }
+const ROAD_KEY: Art = { size: 58, line: [{ t: "M", x: 4, y: 19 }, { t: "L", x: 58, y: 19 }, { t: "L", x: 58, y: 35 }, { t: "L", x: 54, y: 39 }, { t: "L", x: 0, y: 39 }, { t: "L", x: 0, y: 23 }, { t: "Z" }], dot: [] }
 const routeX = (y: number) => Math.sqrt(ROUTE_R ** 2 - y * y) - ROUTE_R + ROUTE_X
 function RouteFan({ on, way, go, onMap }: { on: boolean; way: number; go: Route; onMap: (url: string) => void }) {
   const [now, setNow] = useState(Date.now())
@@ -2017,6 +2018,17 @@ function RouteFan({ on, way, go, onMap }: { on: boolean; way: number; go: Route;
       <Lines art={{ size: GATE, line: gem(y), dot: [] }} color={ink(0.85)} width={1.2} />
       {text("name", y, `${clock(s.at)}  ${s.name}`, 12, ink(0.85), true)}
       {text("how", a + step / 2, s.how, 9, ink(0.7))}
+      {s.way ? (
+        <ZStack frame={{ width: 66, height: 34 }} offset={{ x: (routeX(a + step / 2) + 53 + [...s.how].reduce((sum, x) => sum + (x.charCodeAt(0) < 256 ? 0.6 : 1), 0) * 9) * way, y: a + step / 2 }}>
+          <Button buttonStyle="plain" action={() => onMap(next < 0 ? s.way!.replace(/saddr=[^&]*&/, "") : s.way!)}>
+            <ZStack frame={{ width: 66, height: 34 }} contentShape="rect">
+              <Rectangle fill="rgba(0, 0, 0, 0.01)" frame={{ width: 66, height: 34 }} />
+              <Lines art={ROAD_KEY} color={ink(0.75)} width={1} />
+              <Text font={{ name: `${MONO}-Bold`, size: 8.5 }} lineLimit={1} foregroundStyle={C.bright}>道を見る</Text>
+            </ZStack>
+          </Button>
+        </ZStack>
+      ) : null}
     </ZStack>
   )
   return (
@@ -2478,8 +2490,9 @@ function Wheel(props: {
   const angleOf = (i: number) => (apps[i] ? front + dir * ((apps.length - 1) / 2 - i) * FAN_STEP : front)
   const launching = launch.stage > 0
   // 「行く」が端の席にあるときだけ、予定の名前を引き出す
-  const goAt = apps.findIndex((a) => a.url === GO_APP.url)
-  const go = useMemo(() => (goAt < 0 ? null : goNow()), [goAt, groups[shown], calls])
+  const ends = apps.some((a) => a.url === GO_APP.url || a.url === HOME_APP.url)
+  const go = useMemo(() => (ends ? goNow() : null), [ends, groups[shown], calls])
+  const goAt = go ? apps.findIndex((a) => a.url === (go.home ? HOME_APP : GO_APP).url) : -1
   // 部品が多いので、ダイヤルが動くたびには作り直さない
   const launchShow = useMemo(
     () => <LaunchShow name={launch.name} angle={launch.angle} side={side} stage={launch.stage} />,
@@ -3468,7 +3481,7 @@ function Main({ group }: { group?: string }) {
     if (!f.free || Date.now() - f.at > MEET || !(chargeDue() || goNow())) return
     if (v.editing || (v.usual && v.usual !== f.put) || v.page || v.slot !== f.slot || launching.current || drag.current.active || c.down || c.on) return
     const next = usualGroup(v.groups)
-    const why = next.apps.filter((a) => a.name === PASMO || a.url === GO_APP.url).map((a) => a.name).join()
+    const why = next.apps.filter((a) => a.name === PASMO || a.url === GO_APP.url || (a.url === HOME_APP.url && goNow()?.home)).map((a) => a.name).join()
     if (!why || why === f.why) return // 「行く」を出したあとで駅にいると分かったら、もう一度だけ替える
     f.why = why
     f.put = next
@@ -3494,7 +3507,14 @@ function Main({ group }: { group?: string }) {
 
   const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
   // 「帰る」。選んだ行き方をマップで開く
-  const goHome = () => openRoute(HOME_APP, askHome)
+  const goHome = () => {
+    if (goNow()?.home) return goOut() // もう経路を決めてある
+    return openRoute(HOME_APP, async () => {
+      const trip = await askHome()
+      if (trip?.go) keepTrip(trip.go) // 経路のページが出る
+      return trip?.go ? null : trip?.url ?? null
+    })
+  }
   // 「行く」。コピーした経路があれば経路のページを出し、なければ、アラームをセットしたときに選んだ行き方を開く
   const goOut = () => {
     const go = goNow()
