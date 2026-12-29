@@ -49,3 +49,8 @@
 | 2026-12-24 | 1 | 8/6p1/p2n1r2/1p3PR1/2k2K2/2P5/P7/5R2 w - - 3 45 | 白 | Kg4 | 取る前に、相手のチェックを見る（f5 を守る） | reviews/2026-12-22_schachsilvie.md |
 | 2026-12-24 | 1 | r2q1rk1/pp1nbppp/5nb1/1Npp4/4pB2/1BN5/PPPQ1PPP/R3R1K1 b - - 1 13 | 黒 | c4（d4 もほぼ同じ） | 相手の 2 つの駒がそろって狙うマスを見る | reviews/2026-12-23_Birendra.md |
 | 2026-12-24 | 1 | 2r2rk1/1p3ppp/5nb1/1Nbp4/q1p1p3/2P1B3/P2Q1PPP/1R2R1K1 b - - 1 22 | 黒 | b6（h6・h5 もほぼ同じ） | 動かす駒が守っているものを見る（f6 のナイトは d5 を守っている） | reviews/2026-12-23_Birendra.md |
+| 2026-12-30 | 1 | r2qkb1r/pp3ppp/2n1p2n/4P3/Q1pP1P2/2P5/P5PP/RNB1K1NR b KQkq - 1 11 | 黒 | Qd5（Nf5 もほぼ同じ） | 相手の最後の手が当てている駒を見る（c4 のポーンを守る） | reviews/2026-12-29_pratapraju.md |
+| 2026-12-30 | 1 | r2qk2r/pp2bppp/2n1p2n/4P3/2QP1P2/2P5/P5PP/RNB1K1NR b KQkq - 0 12 | 黒 | Rc8 | 相手のクイーンの正面にルークを置く | reviews/2026-12-29_pratapraju.md |
+| 2026-12-30 | 1 | 2rq1rk1/pp2bppp/2n1p3/4Pn2/3P1PP1/2PQ1N2/P6P/RNB1K2R b KQ - 0 15 | 黒 | Nfxd4（Nh4 も良い手） | 逃げる前に、取れる駒を探す | reviews/2026-12-29_pratapraju.md |
+| 2026-12-30 | 1 | 2rq1rk1/pp3ppp/2n1p3/4P3/3P1PPb/2PQ4/P3K2P/RNB4R b - - 1 17 | 黒 | f6 | 相手のキングが真ん中にいたら、ポーンで真ん中を開く | reviews/2026-12-29_pratapraju.md |
+| 2026-12-30 | 1 | 2rq1rk1/pp2nppp/4p3/4P1P1/3P1P1b/2PQ4/P3K2P/RNB4R b - - 0 18 | 黒 | f6 | 相手のキングが真ん中にいたら、ポーンで真ん中を開く | reviews/2026-12-29_pratapraju.md |
