@@ -1943,7 +1943,7 @@ function PlanNote({ next, way, dim }: { next: Next; way: number; dim: number }) 
 }
 
 // 端の席の「行く」から線で引き出す、予定の名前と出る時刻。at = その席の位置（ホイールの中心から）。下の席なら下へ引き出す
-function GoNote({ on, way, at, go }: { on: boolean; way: number; at: Spot; go: { title: string; start: number; leave: number; near: number } }) {
+function GoNote({ on, way, at, go }: { on: boolean; way: number; at: Spot; go: Route }) {
   const right = way < 0, m = at.y < 0 ? -1 : 1, edge = 20 - EDGE, far = Math.abs(at.x) + 6
   const y = at.y + 55 * m, width = far - edge, x = (edge + width / 2) * way, tag = { width: 80, height: 14 }
   const art = useMemo((): Art => {
@@ -1971,6 +1971,68 @@ function GoNote({ on, way, at, go }: { on: boolean; way: number; at: Spot; go: {
         <Text font={{ name: `${MONO}-Bold`, size: 9 }} lineLimit={1} foregroundStyle={ink(0.85)}>{`${clock(go.start)} から`}</Text>
         {right ? null : <Spacer />}
       </HStack>
+    </ZStack>
+  )
+}
+
+type Route = NonNullable<ReturnType<typeof goNow>>
+// 経路のページ。駅を上から順に並べ、乗る線をその間に書く。今の 1 本だけを明るくする
+const ROUTE_R = 300, ROUTE_X = 170 // 駅を並べる弧の半径と、いちばん外側の位置
+const ROUTE_KEY: Art = { size: 92, line: [{ t: "M", x: 6, y: 33 }, { t: "L", x: 92, y: 33 }, { t: "L", x: 92, y: 53 }, { t: "L", x: 86, y: 59 }, { t: "L", x: 0, y: 59 }, { t: "L", x: 0, y: 39 }, { t: "Z" }], dot: [] }
+const routeX = (y: number) => Math.sqrt(ROUTE_R ** 2 - y * y) - ROUTE_R + ROUTE_X
+function RouteFan({ on, way, go, onMap }: { on: boolean; way: number; go: Route; onMap: (url: string) => void }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    if (!on) return
+    setNow(Date.now())
+    const t = setInterval(() => setNow(Date.now()), 20000)
+    return () => clearInterval(t)
+  }, [on])
+  const right = way < 0, all = go.legs ?? [], c = GATE / 2
+  // 着く時刻を過ぎたら、次の 1 本へ。4 本以上あれば、今の 1 本の前後だけを出す
+  const next = all.findIndex((l) => l.arr > now)
+  const from = Math.max(0, Math.min((next < 0 ? all.length : next) - 1, all.length - 3))
+  const legs = all.slice(from, from + 3)
+  const tall = Math.min(100, 300 / legs.length), gap = Math.min(46, 92 / Math.max(1, legs.length - 1))
+  const total = legs.length * tall + (legs.length - 1) * gap, top = -total / 2 + 12
+  const rows = legs.map((leg, i) => ({ leg, i, a: top + i * (tall + gap), b: top + i * (tall + gap) + tall }))
+  const arc = (a: number, b: number): Cmd[] => Array.from({ length: 13 }, (_, k) => {
+    const y = a + ((b - a) * k) / 12
+    return { t: k ? "L" : "M", x: c + routeX(y) * way, y: c + y } as Cmd
+  })
+  const ring = (y: number, r: number): Cmd => ({ t: "C", cx: c + routeX(y) * way, cy: c + y, r })
+  // 文字は駅の印の外側。画面の端まで
+  const text = (key: string, y: number, body: string, size: number, color: string, bold = false, x = routeX(y) + 14) => {
+    const width = 393 - EDGE - 14 - x
+    return <ZStack key={key} frame={{ width, height: size + 8 }} offset={{ x: (x + width / 2) * way, y }}><Line text={body} size={size} color={color} width={width} right={right} bold={bold} /></ZStack>
+  }
+  const headX = Math.max(96, routeX(top)), headY = top - 74, footY = top + total + 58
+  return (
+    <ZStack frame={{ width: GATE, height: GATE }} opacity={on ? 1 : 0} animation={spring(on ? 0.35 : 0.15, 0, on, on ? 0.2 : 0)}>
+      {text("title", headY, go.title, 18, C.bright, true, headX)}
+      {text("sub", headY + 23, `${clock(go.leave)} に出る   ${clock(go.start)} から`, 10, ink(0.85), true, headX)}
+      {rows.map(({ leg, i, a, b }) => {
+        const lit = i + from === next, dim = lit ? 1 : leg.arr <= now ? 0.4 : 0.65, last = i === legs.length - 1, mid = (a + b) / 2, side = Math.max(routeX(mid - 9), routeX(mid + 9)) + 22
+        const color = lit ? C.bright : ink(dim)
+        return (
+          <ZStack key={`leg-${i}`} frame={{ width: GATE, height: GATE }}>
+            <Lines art={{ size: GATE, line: arc(a + 5, b - 5), dot: [] }} color={color} width={lit ? 2.6 : 1.2} glow={lit} />
+            {last ? null : <Lines art={{ size: GATE, line: [], dot: Array.from({ length: 5 }, (_, k) => ring(b + 9 + ((gap - 18) * k) / 4, 1)) }} color={ink(0.6)} width={1} />}
+            <Lines art={{ size: GATE, line: [ring(a, 5), ring(b, 5)], dot: lit ? [ring(a, 2.2), ring(b, 2.2)] : [] }} color={color} width={1.2} />
+            {text("from", a, `${clock(leg.dep)}  ${leg.from}`, 12, color, true)}
+            {text("line", mid - 9, leg.line, lit ? 14 : 12, color, true, side)}
+            {text("track", mid + 9, [leg.track, leg.bound].filter(Boolean).join("  "), 9.5, ink(lit ? 0.85 : dim), false, side)}
+            {text("to", b, `${clock(leg.arr)}  ${leg.to}`, 12, color, true)}
+            {last ? null : text("walk", b + gap / 2, leg.to === legs[i + 1].from ? "乗り換え" : "歩いて乗り換え", 8.5, ink(0.6))}
+          </ZStack>
+        )
+      })}
+      {[["マップで見る", go.map], ["ヤフーで見る", go.url]].map(([label, url], k) => url ? (
+        <ZStack key={`open-${k}`} frame={{ width: 92, height: 30 }} offset={{ x: (393 - EDGE - 14 - 46 - (1 - (right ? 1 - k : k)) * 100) * way, y: footY }} contentShape="rect" onTapGesture={() => onMap(url)}>
+          <Lines art={ROUTE_KEY} color={ink(0.8)} width={1} />
+          <Text font={{ name: `${MONO}-Bold`, size: 10 }} lineLimit={1} foregroundStyle={C.bright}>{label}</Text>
+        </ZStack>
+      ) : null)}
     </ZStack>
   )
 }
@@ -2366,7 +2428,7 @@ function NameText({ name, hubFont, width, color }: { name: string; hubFont: HubF
 function Wheel(props: {
   groups: Group[]; side: Side; hubFont: HubFont; open: boolean; slot: number; shown: number; page: number; fan: boolean
   rest: number; dragging: boolean; snap: boolean // なぞっている途中の、slot からの角度のずれ
-  onSlot: (slot: number) => void; onEdit: () => void; onOpen: (app: App, index: number, angle: number) => void
+  onSlot: (slot: number) => void; onEdit: () => void; onRoute: (url: string) => void; onOpen: (app: App, index: number, angle: number) => void
   launch: Launch // 起動の演出
   settled: boolean // 動きが止まっている。天気の部品を先に用意してよい
   quiet: boolean // コマンドを打っている
@@ -2376,7 +2438,7 @@ function Wheel(props: {
   visit: number // 一覧を閉じた回数。変わったら読み直す
   calls: number // 待たせていたものを出し直した時刻。変わったら読み直す
 }) {
-  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, launch, quiet, pad, onSlot, onEdit, onOpen, onTouch, onBook, visit, calls } = props
+  const { groups, side, hubFont, open, slot, shown, page, fan, rest, dragging, snap, settled, launch, quiet, pad, onSlot, onEdit, onRoute, onOpen, onTouch, onBook, visit, calls } = props
   const n = groups.length
   const slots = slotsFor(n)
   const step = 360 / slots
@@ -2581,6 +2643,7 @@ function Wheel(props: {
       {trails}
       {launchShow}
       {go && (goAt === 0 || goAt === apps.length - 1) ? <GoNote on={fan && !launching} way={dir === 1 ? -1 : 1} at={polar(angleOf(goAt), FAN)} go={go} /> : null}
+      {groups[shown]?.route ? <RouteFan on={fan} way={dir === 1 ? -1 : 1} go={groups[shown].route} onMap={onRoute} /> : null}
       {seats}
       <ZStack
         frame={{ width: PICK, height: PICK }}
@@ -3411,18 +3474,25 @@ function Main({ group }: { group?: string }) {
   const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
   // 「帰る」。選んだ行き方をマップで開く
   const goHome = () => openRoute(HOME_APP, askHome)
-  // 「行く」。アラームをセットしたときに選んだ行き方を開く
-  const goOut = () => openRoute(GO_APP, async () => {
+  // 「行く」。コピーした経路があれば経路のページを出し、なければ、アラームをセットしたときに選んだ行き方を開く
+  const goOut = () => {
     const go = goNow()
-    if (!go) throw new Error("予定が始まったか、アラームが消されています")
-    return go.url
-  })
+    if (go?.legs?.length) {
+      setFan(false)
+      setUsual({ name: "Daily", symbol: "star.fill", apps: [], route: go })
+      return
+    }
+    openRoute(GO_APP, async () => {
+      if (!go) throw new Error("予定が始まったか、アラームが消されています")
+      return go.url
+    })
+  }
   const openRoute = async (app: App, ask: () => Promise<string | null>) => {
     try {
       const url = await ask()
       if (!url) return
       await sendEnding("app")
-      if ((await G.Safari.openURL(url)) === false) throw new Error("マップを開けませんでした")
+      if ((await G.Safari.openURL(url)) === false) throw new Error("経路を開けませんでした")
       try { record(app.name) } catch {}
       finish()
     } catch (e: any) {
@@ -3526,7 +3596,7 @@ function Main({ group }: { group?: string }) {
     setSlot(slot + d)
   }
   const showUsual = () => {
-    if (usual) return
+    if (usual && !usual.route) return
     setFan(false)
     setPage(0)
     setUsual(usualGroup(groups))
@@ -3698,7 +3768,7 @@ function Main({ group }: { group?: string }) {
       tick()
       setSnap(false)
       setFan(false)
-      setUsual(null)
+      setUsual(usual.route && next === slot ? usualGroup(groups) : null) // 経路のページからは Daily へ戻る
       setSlot(next)
       return
     }
@@ -3793,6 +3863,11 @@ function Main({ group }: { group?: string }) {
           onSlot={select}
           launch={launch}
           onOpen={start}
+          onRoute={(url) => {
+            if (justDragged()) return
+            tick()
+            openRoute(GO_APP, async () => url)
+          }}
           onTouch={() => {
             if (justDragged()) return false
             tick()

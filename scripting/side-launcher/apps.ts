@@ -22,6 +22,7 @@ export type Group = {
   symbol: string // SF Symbols
   apps: App[]
   kind?: "weather" // 「今日」。アプリの代わりに予定と天気を出す
+  route?: any // 経路のページ（Go）。アプリの代わりに出す
   money?: "first" | "last" // 家計簿も出す。アプリのページより前か後か
 }
 
