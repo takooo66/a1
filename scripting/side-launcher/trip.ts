@@ -15,6 +15,7 @@ import type { Leg, Route } from "./yahoo"
 const G: any = globalThis
 const MIN = 60 * 1000
 const SPARE = 10 // 早めに着くための余裕（分）
+const EARLY = 30 // コピーした経路がこの分数より早く着くなら知らせる
 const READY = 60 // 出る何分前に準備を始めるか
 const FAR = 90 // 歩きを選べるようにするのは、この分数まで
 const RIDE = 60 // 行き先まで自転車で行くのを選べるようにするのは、この分数まで
@@ -90,7 +91,7 @@ const routeURL = (from: Spot | null, to: Spot, walk = false) => { // from がな
   const at = ({ coordinate: c }: Spot) => `${c.latitude},${c.longitude}`
   return `https://maps.apple.com/?${from ? `saddr=${at(from)}&` : ""}daddr=${at(to)}&dirflg=${walk ? "w" : "r"}`
 }
-async function lookAt(url: string): Promise<unknown> {
+async function lookAt(url: string, other?: string): Promise<unknown> { // other = url を開けるアプリがないとき
   const events = api("AppEvents")?.scenePhase
   let left = false, back = () => {}
   const returned = new Promise<void>((done) => { back = done })
@@ -101,7 +102,8 @@ async function lookAt(url: string): Promise<unknown> {
   looking = true
   try {
     events?.addListener?.(listen)
-    const ok = await G.Safari.openURL(url)
+    let ok = await Promise.resolve(G.Safari.openURL(url)).catch((e: any) => { if (!other) throw e; return false })
+    if (ok === false && other) ok = await G.Safari.openURL(other)
     if (ok === false) throw new Error("経路を開けませんでした")
     await new Promise((r) => setTimeout(r, AWAY))
     if (left) await returned
@@ -265,6 +267,7 @@ async function copiedRoute(p: Plan): Promise<Route | null> {
   try { text = String((await api("Pasteboard").getString()) ?? "") } catch {}
   const r = parseRoute(text)
   if (!r) return no("ヤフーの乗換案内で使う経路を開き、共有から経路をコピーして戻ってください")
+  if (r.dep <= Date.now()) return no(`コピーした経路は ${clock(r.dep)} 発で、もう過ぎています。ヤフーで ${clock(p.start - SPARE * MIN)} 着になっているか確かめてください`)
   if (r.dep >= p.start || p.start - r.arr > 6 * 60 * MIN) return no(`コピーした経路は ${new Date(r.dep).getMonth() + 1}/${new Date(r.dep).getDate()} の ${clock(r.dep)} 発です。この予定と時間が合いません`)
   return r
 }
@@ -307,7 +310,7 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string; go
     // ヤフーで経路をコピーして戻ったら読み込む。何もコピーしていなければ、そのまま
     const choose = async () => {
       const before = await copies()
-      if (!(await lookAt(yahoo))) return
+      if (!(await lookAt(yahoo.app, yahoo.web))) return
       const after = await copies()
       if (after !== undefined && after === before) return
       const route = await copiedRoute(p)
@@ -332,6 +335,7 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string; go
       const i = await G.Dialog.actionSheet({ title: "ほかの変更", message: `${a.name} → ${b.name}`, actions: acts.map(({ label }) => ({ label })) })
       if (typeof i === "number" && acts[i]) await acts[i].run()
     }
+    const lead = c ? Math.floor((p.start - c.route.arr) / MIN) : 0, early = lead < 60 ? `${lead} 分` : `${Math.floor(lead / 60)} 時間${lead % 60 ? ` ${lead % 60} 分` : ""}`
     const gone = leave <= Date.now(), late = ready <= Date.now()
     // 次にすることを上に置く。経路を選ぶ前は調べる方、選んだあとはセットする方。過ぎていればセットは出さない
     const set = gone ? [] : [{ id: "set", label: late ? "「出る」の 1 本をセットする" : "この 2 本をセットする" }]
@@ -344,8 +348,8 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string; go
         ...(c ? [
           ...(c.min ? [`${c.route.from}まで ${c.min} 分`] : []),
           ...c.route.legs.map((x) => `${clock(x.dep)} ${x.from} → ${clock(x.arr)} ${x.to}`),
-          ...(c.route.arr > p.start ? ["予定の時刻より遅く着きます"] : []),
-        ] : [`${a.name} → ${b.name}　${now.min} 分（余裕 ${SPARE} 分）`, ...(now.how ? [now.how] : [])]), "",
+          ...(c.route.arr > p.start ? ["予定の時刻より遅く着きます"] : p.start - c.route.arr >= EARLY * MIN ? [`予定の ${early}前に着きます`] : []),
+        ] : [`${a.name} → ${b.name}　${now.min} 分（余裕 ${SPARE} 分）`, ...(now.how ? [now.how] : []), ...(whole ? [] : [`${clock(p.start - SPARE * MIN)} までに着く路線を調べます`])]), "",
         gone ? `出る時間（${clock(leave)}）を過ぎています` : late ? `出る　${clock(leave)}` : `準備　${clock(ready)}　/　出る　${clock(leave)}`,
       ].join("\n"),
       actions: steps.map(({ label }) => ({ label })),

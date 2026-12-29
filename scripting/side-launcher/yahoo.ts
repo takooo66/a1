@@ -6,14 +6,16 @@ export type Route = { url: string; from: string; to: string; dep: number; arr: n
 
 const two = (n: number) => String(n).padStart(2, "0")
 
-// at に着く経路の検索。from が空なら、開いた先で入れてもらう
-export function searchURL(from: string, to: string, at: number): string {
-  const d = new Date(at), m = two(d.getMinutes())
-  const q = [
-    ["from", from], ["to", to], ["y", d.getFullYear()], ["m", two(d.getMonth() + 1)], ["d", two(d.getDate())],
-    ["hh", two(d.getHours())], ["m1", m[0]], ["m2", m[1]], ["type", 4],
-  ]
-  return `https://transit.yahoo.co.jp/search/result?${q.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&")}`
+const query = (list: [string, string | number][]) => list.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&")
+// at に着く経路の検索。from が空なら、開いた先で入れてもらう。
+// サイトの URL はアプリに引き取られると時刻が無視されるので、アプリ専用の URL を先に試す。web = アプリがないとき
+export function searchURL(from: string, to: string, at: number): { app: string; web: string } {
+  const d = new Date(at), y = d.getFullYear(), m = two(d.getMonth() + 1), day = two(d.getDate()), hh = two(d.getHours()), mm = two(d.getMinutes())
+  const kinds: [string, number][] = ["ex", "se", "al", "hb", "lb", "sr"].map((k) => [k, 1]) // 乗り物の種類。省くと、使わない扱いになる
+  return {
+    app: `ytransit://conditions?${query([["from", from], ["to", to], ["d", `${y}${m}${day}`], ["t", hh + mm], ["type", 4], ["prop", "y"], ...kinds])}`,
+    web: `https://transit.yahoo.co.jp/search/result?${query([["from", from], ["to", to], ["y", y], ["m", m], ["d", day], ["hh", hh], ["m1", mm[0]], ["m2", mm[1]], ["type", 4]])}`,
+  }
 }
 
 // 駅の名前をくらべるときの形
