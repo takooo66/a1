@@ -36,7 +36,8 @@ const SKY_MOD: Record<Sky, { upH: number; pupRy: number; label: string }> = {
 export const LIL = {
   lockBright: 1.0, // ロック画面の白目の明るさの倍率（0.8 だとロック画面でほとんど見えなくなった）
   inward: true, // 片目のとき内側に寄せる（false で真ん中）
-  lockGlow: 0.09, // ロック画面の、目のまわりの光の濃さ（ホーム画面は 0.12）
+  lockGlow: 0, // ロック画面の、目のまわりの光の濃さ（ホーム画面は 0.12）。0 で光を描かない（ウィジェットのメモリを減らすため。前は 0.09）
+  lockLight: true, // ロック画面はコマ数を半分（16 コマ）にして軽くする（重いと描けずに古い顔のまま残るようなので）
   // ふわふわ：周期のちがう 2 つの上下の揺れを重ねる（lil guy のページと同じ 2.8 秒・1.7 秒）
   // 揺れ幅は目の横幅に対する割合（ページは横 320 に対して 10・4）
   float: [
@@ -233,7 +234,7 @@ function Eyes({ state, width, pose = REST, lock = false, view = BOTH }: { state:
   const sclera = layer(l => l.sclera)
   return (
     <ZStack frame={frame}>
-      {[0, 1, 2].map(i => eyes.some(l => l.glow[i])
+      {[0, 1, 2].map(i => (!lock || LIL.lockGlow > 0) && eyes.some(l => l.glow[i])
         ? <PathShape path={layer(l => l.glow[i] || [])} fill={`rgba(88,141,92,${lock ? LIL.lockGlow : 0.12})`} frame={frame} />
         : null)}
       <PathShape path={sclera} fill={lock ? brighten(state.fill, LIL.lockBright) : state.fill} frame={frame} />
@@ -258,6 +259,17 @@ const LOOP: [number, number][] = [
   [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0],
 ]
 
+// ロック画面用の軽いループ：16 コマを 8 秒（0.5 秒ずつ）。まばたき・左を見る・右を見るは同じ
+const LOOP_LIGHT: [number, number][] = [
+  [0, 0], [0, 0], [0, 0],
+  [1, 0],                     // blink
+  [0, 0],
+  [0, -1], [0, -1], [0, -1],  // look left
+  [0, 0], [0, 0],
+  [0, 1], [0, 1], [0, 1],     // look right
+  [0, 0], [0, 0], [0, 0],
+]
+
 
 // 枠（width×height）に合わせて、ふわふわ揺れながらコマ送りする目を置く
 // side：両目（both）か、片目だけ（left / right）
@@ -278,7 +290,7 @@ export function FitEyes({ m, width, height, lock = false, margin = 0.04, side = 
         <VStack swingAnimation={{ y: { duration: LIL.float[0].duration, distance: amp(0) } }}>
           <VStack swingAnimation={{ y: { duration: LIL.float[1].duration, distance: amp(1) } }}>
             <AnimatedFrames duration={LOOP_SECONDS}>
-              {LOOP.map(([blink, dir]) => (
+              {(lock && LIL.lockLight ? LOOP_LIGHT : LOOP).map(([blink, dir]) => (
                 <Eyes state={m} width={w} pose={{ blink, gaze: dir * gazeRange }} lock={lock} view={view} />
               ))}
             </AnimatedFrames>
