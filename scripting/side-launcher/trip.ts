@@ -17,6 +17,7 @@ const MIN = 60 * 1000
 const SPARE = 10 // 早めに着くための余裕（分）
 const READY = 60 // 出る何分前に準備を始めるか
 const FAR = 90 // 歩きを選べるようにするのは、この分数まで
+const RIDE = 60 // 行き先まで自転車で行くのを選べるようにするのは、この分数まで
 const WALK = 30 // 電車の時間が分からないとき、歩きでこの分数までなら歩きとみなす
 const AWAY = 2500 // マップへ切り替わるのを待つ時間（ミリ秒）
 const PARK = 5 // 自転車を停めてホームに着くまで（分）
@@ -114,9 +115,9 @@ async function lookAt(url: string): Promise<unknown> {
   }
 }
 
-// how = 画面に出す説明 / by = foot は駅まで歩いて電車、walk は行き先まで歩き、なしは Apple のマップの行き方
+// how = 画面に出す説明 / by = bike・bus・foot（歩き）は駅まで行って電車、ride・walk は行き先まで自転車か歩き、なしは Apple のマップの行き方
 // reach = 出発場所から start の駅のホームまでの分数 / start = 地図で経路を見るときの出発点
-type Move = { min: number; how: string; start: Spot; by?: By | "foot" | "walk"; reach?: number }
+type Move = { min: number; how: string; start: Spot; by?: By | "foot" | "ride" | "walk"; reach?: number }
 
 async function eta(from: Spot, to: Spot, transportType: string, arrive?: number): Promise<{ min: number; distance: number } | null> {
   try {
@@ -136,6 +137,7 @@ async function eta(from: Spot, to: Spot, transportType: string, arrive?: number)
 type Station = Spot & { min: number } // min = 家から駅までの分数
 type By = "bike" | "bus"
 const WAYS = { bike: "自転車", bus: "バス", foot: "歩き" }
+const KINDS = { bike: "駅まで自転車 ＋ 電車", bus: "駅までバス ＋ 電車", foot: "駅まで歩き ＋ 電車", ride: "全部自転車", walk: "全部歩き" }
 const KEYS: Record<By, string> = { bike: STATION_KEY, bus: BUS_KEY }
 const stations = (by: By): Station[] => {
   const v = G.Storage.get(KEYS[by])
@@ -199,34 +201,36 @@ async function travel(from: Spot, to: Spot, arrive: number, wet: boolean): Promi
   }
   const direct = async (): Promise<(Move | null)[]> => {
     const [train, walk] = await Promise.all([eta(from, to, "transit", arrive), eta(from, to, "walking", arrive)])
+    // 自転車の時間はもらえないので、歩く道のりから見積もる
+    const ride = bikes.length && walk && walk.distance > 0 ? Math.ceil(walk.distance / BIKE) : 0
     return [
       train && { min: train.min, how: "", start: from },
-      walk && walk.min <= (trains.size ? FAR : train ? 0 : WALK) ? { min: walk.min, how: "歩き", start: from, by: "walk" } : null,
+      ride && ride <= RIDE ? { min: ride, how: "全部自転車（見積もり）", start: from, by: "ride" } : null,
+      walk && walk.min <= (trains.size ? FAR : train ? 0 : WALK) ? { min: walk.min, how: "全部歩き", start: from, by: "walk" } : null,
     ]
   }
   const all = await Promise.all([
     ...bikes.map((st) => via("bike", st, st.min)), ...buses.map((st) => via("bus", st, st.min)), ...[...trains.values()].map(foot),
   ])
   // 雨の日はバスを先頭に、自転車を後ろにする。マップの行き方はいつも最後。同じ組の中では早い順
-  const order = wet ? ["bus", "foot", "walk", "bike", undefined] : ["bike", "foot", "walk", "bus", undefined]
+  const order = wet ? ["bus", "foot", "walk", "bike", "ride", undefined] : ["bike", "foot", "bus", "ride", "walk", undefined]
   return [...all, ...(await direct())].filter((m): m is Move => !!m).sort((a, b) => order.indexOf(a.by) - order.indexOf(b.by) || a.min - b.min)
 }
-// 自転車・バス・歩きのどれで行くかを選び、次に駅を選ぶ。null = やめた
+// どうやって行くかを選び、電車に乗るなら次に駅を選ぶ。null = やめた
 async function pickWay(ways: Move[], note: string): Promise<Move | null> {
-  const kind = (m: Move) => (m.by === "walk" ? "foot" : m.by)
-  const kinds = [...new Set(ways.map(kind))]
+  const kinds = [...new Set(ways.map((m) => m.by))]
   while (true) {
     let k: number | null | undefined = 0
     if (kinds.length > 1) k = await G.Dialog.actionSheet({
       title: "どうやって行く？", message: note,
-      actions: kinds.map((x) => ({ label: `${x ? WAYS[x] : "マップにまかせる"}　${Math.min(...ways.filter((m) => kind(m) === x).map((m) => m.min))} 分` })),
+      actions: kinds.map((x) => ({ label: `${x ? KINDS[x] : "マップにまかせる"}　${x === "ride" ? "約 " : ""}${Math.min(...ways.filter((m) => m.by === x).map((m) => m.min))} 分` })),
     })
     if (typeof k !== "number" || k < 0 || k >= kinds.length) return null
-    const by = kinds[k], list = ways.filter((m) => kind(m) === by).sort((a, b) => a.min - b.min)
-    if (list.length === 1 || !by) return list[0]
+    const by = kinds[k], list = ways.filter((m) => m.by === by).sort((a, b) => a.min - b.min)
+    if (list.length === 1 || !by || by === "ride" || by === "walk") return list[0]
     const i = await G.Dialog.actionSheet({
       title: `${WAYS[by]}でどの駅へ？`, message: "選んだ駅からの路線を調べます",
-      actions: list.map((m) => ({ label: `${m.by === "walk" ? "行き先まで歩く" : m.start.name}　${m.min} 分` })),
+      actions: list.map((m) => ({ label: `${m.start.name}　${m.min} 分` })),
     })
     if (typeof i === "number" && list[i]) return list[i]
     if (kinds.length === 1) return null
@@ -322,7 +326,7 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string; go
         if (next) { move = next; copied = null }
       } },
       ...(isHome(a) ? [{ label: "自転車・バスの駅を登録", run: async () => { await askStations(a, p.start - 60 * MIN); move = copied = null } }] : []),
-      { label: "マップで経路を見る", run: () => lookAt(routeURL(now.start, b)) },
+      { label: "マップで経路を見る", run: () => lookAt(routeURL(now.start, b, now.by === "walk" || now.by === "ride")) },
     ]
     const more = async () => {
       const i = await G.Dialog.actionSheet({ title: "ほかの変更", message: `${a.name} → ${b.name}`, actions: acts.map(({ label }) => ({ label })) })
@@ -331,8 +335,9 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string; go
     const gone = leave <= Date.now(), late = ready <= Date.now()
     // 次にすることを上に置く。経路を選ぶ前は調べる方、選んだあとはセットする方。過ぎていればセットは出さない
     const set = gone ? [] : [{ id: "set", label: late ? "「出る」の 1 本をセットする" : "この 2 本をセットする" }]
-    const look = now.by === "walk" ? [] : [{ id: "route", label: c ? "ヤフーで選び直す" : station ? `${station}からの路線を調べる` : "ヤフーで路線を調べる" }]
-    const steps = [...(c ? [...set, ...look] : [...look, ...set]), { id: "more", label: "ほかの変更…" }]
+    const whole = now.by === "walk" || now.by === "ride" // 電車に乗らない
+    const look = whole ? [] : [{ id: "route", label: c ? "ヤフーで選び直す" : station ? `${station}からの路線を調べる` : "ヤフーで路線を調べる" }]
+    const steps = [...(c || whole ? [...set, ...look] : [...look, ...set]), { id: "more", label: "ほかの変更…" }]
     const i = await G.Dialog.actionSheet({
       title: `${clock(p.start)}　${p.title}`,
       message: [
@@ -350,7 +355,7 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string; go
       { at: ready, label: `準備　${clock(leave)} に出る` },
       { at: leave, label: `出る時間　${clock(p.start)} ${p.title}`, go: {
         title: p.title, start: p.start, ...(c ? { legs: c.route.legs, map: routeURL(null, b) } : {}),
-        url: c ? c.route.url : routeURL(now.start, b, now.by === "walk"),
+        url: c ? c.route.url : routeURL(now.start, b, now.by === "walk" || now.by === "ride"),
       } },
     ]
     if (pick === "route") await choose()
