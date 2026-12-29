@@ -15,14 +15,14 @@ import { CHARM_AT, Charm, CHARM_BOX, CharmPair, GEAR, bigCharm, charmPair, gearA
 import { Slant, ruleArt } from "./slant"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
-import { alarmOf, askAlarm, syncAlarms } from "./alarm"
+import { alarmOf, askAlarm, goNow, syncAlarms } from "./alarm"
 import { askHome, lookingAtMap } from "./trip"
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
 import { addPlace, clearJournal, journalSize, journalText, loadJournalOn, lookAround, placeNames, record, removePlace, saveJournalOn } from "./journal"
 import { canRestoreOrder, countUse, keepOrder, renameOrder, restoreOrder, sortByUse, usesOf, usesOfAll } from "./usage"
 import { PASMO, chargeDue, markCharged } from "./station"
-import { HOME_APP, SEATS, fixedApps, loadUsual, saveUsual, usualGroup, usualKey } from "./usual"
+import { GO_APP, HOME_APP, SEATS, fixedApps, loadUsual, saveUsual, usualGroup, usualKey } from "./usual"
 import { Emblem, Mark, NO_MARK, TRAIL, TRAIL_AT, crownArt, emblemsOf, marksOf, trailArt } from "./trail"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast, tempNow } from "./weather"
 
@@ -1942,6 +1942,39 @@ function PlanNote({ next, way, dim }: { next: Next; way: number; dim: number }) 
   )
 }
 
+// 端の席の「行く」から線で引き出す、予定の名前と出る時刻。at = その席の位置（ホイールの中心から）。下の席なら下へ引き出す
+function GoNote({ on, way, at, go }: { on: boolean; way: number; at: Spot; go: { title: string; start: number; leave: number; near: number } }) {
+  const right = way < 0, m = at.y < 0 ? -1 : 1, edge = 20 - EDGE, far = Math.abs(at.x) + 6
+  const y = at.y + 55 * m, width = far - edge, x = (edge + width / 2) * way, tag = { width: 80, height: 14 }
+  const art = useMemo((): Art => {
+    const c = GATE / 2, end = c + edge * way, foot = { x: c + (far - 8) * way, y: c + at.y + 32 * m }
+    return {
+      size: GATE,
+      line: [{ t: "M", ...foot }, { t: "L", x: c + far * way, y: c + y }, { t: "L", x: end, y: c + y }],
+      dot: [
+        { t: "M", x: end, y: c + y - 3.4 }, { t: "L", x: end + 3.4, y: c + y }, { t: "L", x: end, y: c + y + 3.4 }, { t: "L", x: end - 3.4, y: c + y }, { t: "Z" },
+        { t: "C", cx: foot.x, cy: foot.y, r: 2.4 },
+      ],
+    }
+  }, [way, at.x, at.y])
+  return (
+    <ZStack frame={{ width: GATE, height: GATE }} opacity={on ? 1 : 0} animation={spring(on ? 0.35 : 0.15, 0, on, on ? 0.25 : 0)}>
+      <Lines art={art} color={ink(0.8)} width={1} />
+      {go.near > 0 ? <Bar x={(edge + (width * go.near) / 2) * way} y={y} w={Math.max(1, width * go.near)} h={2.6} color={C.bright} /> : null}
+      <ZStack frame={{ width: width - 8, height: 24 }} offset={{ x: x - 4 * way, y: y - 16 }}><Line text={go.title} size={15} color={C.bright} width={width - 8} right={right} bold /></ZStack>
+      <HStack spacing={7} frame={{ width, height: 16 }} offset={{ x, y: y + 14 }}>
+        {right ? <Spacer /> : null}
+        <ZStack frame={tag}>
+          <Rectangle fill={C.bright} frame={tag} />
+          <Text font={{ name: `${MONO}-Bold`, size: 8.5 }} lineLimit={1} foregroundStyle={DARK}>{`${clock(go.leave)} に出る`}</Text>
+        </ZStack>
+        <Text font={{ name: `${MONO}-Bold`, size: 9 }} lineLimit={1} foregroundStyle={ink(0.85)}>{`${clock(go.start)} から`}</Text>
+        {right ? null : <Spacer />}
+      </HStack>
+    </ZStack>
+  )
+}
+
 // 秒まで進む時計。ここだけを 1 秒ごとに描き直す
 function Seconds({ on, right }: { on: boolean; right: boolean }) {
   const [now, setNow] = useState(Date.now())
@@ -2361,6 +2394,9 @@ function Wheel(props: {
   // どちら側でも上から順に並べる
   const angleOf = (i: number) => (apps[i] ? front + dir * ((apps.length - 1) / 2 - i) * FAN_STEP : front)
   const launching = launch.stage > 0
+  // 「行く」が端の席にあるときだけ、予定の名前を引き出す
+  const goAt = apps.findIndex((a) => a.url === GO_APP.url)
+  const go = useMemo(() => (goAt < 0 ? null : goNow()), [goAt, groups[shown], calls])
   // 部品が多いので、ダイヤルが動くたびには作り直さない
   const launchShow = useMemo(
     () => <LaunchShow name={launch.name} angle={launch.angle} side={side} stage={launch.stage} />,
@@ -2544,6 +2580,7 @@ function Wheel(props: {
       {charm}
       {trails}
       {launchShow}
+      {go && (goAt === 0 || goAt === apps.length - 1) ? <GoNote on={fan && !launching} way={dir === 1 ? -1 : 1} at={polar(angleOf(goAt), FAN)} go={go} /> : null}
       {seats}
       <ZStack
         frame={{ width: PICK, height: PICK }}
@@ -3295,7 +3332,7 @@ function Main({ group }: { group?: string }) {
   // 裏で待たせておく（試作）。呼ばれるのはあとなので、いつも最新の中身を使う
   const [calls, setCalls] = useState(0)
   const stay = useRef(null as Stay | null)
-  const fresh = useRef({ at: Date.now(), slot: first, free: !group }) // 出したときの様子
+  const fresh = useRef({ at: Date.now(), slot: first, free: !group, why: "", put: null as Group | null }) // 出したときの様子
   const now = useRef({ groups, slot, current, page, usual, editing: editing || booking !== null })
   now.current = { groups, slot, current, page, usual, editing: editing || booking !== null }
   const endLaunch = () => {
@@ -3321,7 +3358,7 @@ function Main({ group }: { group?: string }) {
       hide: fold,
       show: (wanted) => {
         const at = groupIndex(now.current.groups, wanted)
-        fresh.current = { at: Date.now(), slot: at, free: !wanted }
+        fresh.current = { at: Date.now(), slot: at, free: !wanted, why: "", put: null }
         fold()
         setEditing(false)
         setBooking(null)
@@ -3340,22 +3377,24 @@ function Main({ group }: { group?: string }) {
       quit: leave,
     })
   }, [])
-  // 登録した駅の近くで開いたら、Daily（いちばん上が PASMO）を最初に出す。
+  // 登録した駅の近くや、出る時間が近いときに開いたら、Daily（いちばん上が PASMO か「行く」）を最初に出す。
   // 押し間違えないよう、出てすぐの、まだ何も触っていないときだけ。分類を決めて呼ばれたときも出さない
-  const atStation = () => {
+  const greet = () => {
     const f = fresh.current, c = cast.current, v = now.current
-    if (!f.free || Date.now() - f.at > MEET || !chargeDue()) return
-    if (v.editing || v.usual || v.page || v.slot !== f.slot || launching.current || drag.current.active || c.down || c.on) return
+    if (!f.free || Date.now() - f.at > MEET || !(chargeDue() || goNow())) return
+    if (v.editing || (v.usual && v.usual !== f.put) || v.page || v.slot !== f.slot || launching.current || drag.current.active || c.down || c.on) return
     const next = usualGroup(v.groups)
-    if (!next.apps.some((a) => a.name === PASMO)) return
-    f.free = false
+    const why = next.apps.filter((a) => a.name === PASMO || a.url === GO_APP.url).map((a) => a.name).join()
+    if (!why || why === f.why) return // 「行く」を出したあとで駅にいると分かったら、もう一度だけ替える
+    f.why = why
+    f.put = next
     setFan(false)
     setUsual(next)
   }
   // 出てくるたびに、今の場所を裏で調べる
   useEffect(() => {
     let stale = false
-    const met = () => { if (!stale) atStation() }
+    const met = () => { if (!stale) greet() }
     met() // 少し前の位置をまだ覚えているとき
     lookAround(met)
     return () => { stale = true }
@@ -3371,13 +3410,20 @@ function Main({ group }: { group?: string }) {
 
   const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
   // 「帰る」。選んだ行き方をマップで開く
-  const goHome = async () => {
+  const goHome = () => openRoute(HOME_APP, askHome)
+  // 「行く」。アラームをセットしたときに選んだ行き方を開く
+  const goOut = () => openRoute(GO_APP, async () => {
+    const go = goNow()
+    if (!go) throw new Error("予定が始まったか、アラームが消されています")
+    return go.url
+  })
+  const openRoute = async (app: App, ask: () => Promise<string | null>) => {
     try {
-      const url = await askHome()
+      const url = await ask()
       if (!url) return
       await sendEnding("app")
       if ((await G.Safari.openURL(url)) === false) throw new Error("マップを開けませんでした")
-      try { record(HOME_APP.name) } catch {}
+      try { record(app.name) } catch {}
       finish()
     } catch (e: any) {
       await G.Dialog.alert({ title: "経路を開けません", message: String(e?.message ?? e) })
@@ -3385,9 +3431,10 @@ function Main({ group }: { group?: string }) {
   }
   const start = async (app: App, index: number, angle: number) => {
     if (justDragged()) return
-    if (app.url === HOME_APP.url) {
+    if (app.url === HOME_APP.url || app.url === GO_APP.url) {
       tick()
-      goHome()
+      if (app.url === GO_APP.url) goOut()
+      else goHome()
       return
     }
     if (app.name === PASMO) markCharged()

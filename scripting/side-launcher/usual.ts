@@ -1,6 +1,7 @@
 // 「Daily」。コマンドで開く、よく使うアプリの扇。分類には並べない。
 // 固定のアプリは指で覚えられるよう場所を変えず、空いた席にだけ、最近よく開くアプリを入れる
 
+import { goNow } from "./alarm"
 import { App, Group, PRESETS } from "./apps"
 import { awayFromHome, recentUse } from "./journal"
 import { PASMO, chargeDue } from "./station"
@@ -15,6 +16,9 @@ export const usualKey = (app: App): string => (app.storeId ? `id${app.storeId}` 
 
 // 家の外にいるときだけ、端に出す。タップすると家までの行き方を出す（trip.ts の askHome）
 export const HOME_APP: App = { name: "帰る", url: "side-launcher://home", glyph: "house.fill", symbol: "house.fill" }
+
+// 出る時間が近いときだけ、端に出す。タップすると、アラームをセットしたときに選んだ行き方をマップで開く（alarm.ts の goNow）
+export const GO_APP: App = { name: "行く", url: "side-launcher://go", glyph: "signpost.right.fill", symbol: "signpost.right.fill" }
 
 const DEFAULTS = ["TikTok Lite", "Claude", "LINE", "Setlog", "Instagram"] // いちばん開くものを真ん中に
 const defaults = () => DEFAULTS.flatMap((name) => PRESETS.filter((p) => p.name === name)).map(usualKey)
@@ -48,16 +52,24 @@ export function usualGroup(groups: Group[]): Group {
     return !taken.has(key) && !taken.has(a.name) && !!taken.add(key)
   })
   // 最近の記録がないものは、今までに数えた回数の順
-  const seats = SEATS - fixed.length - (pasmo ? 1 : 0), away = seats > 0 && awayFromHome()
+  // 両端の席。上の端は PASMO・行く・帰るの順に決め、残りの 1 つを下の端に置く
+  const seats = SEATS - fixed.length
+  const ends = [pasmo, goNow() ? GO_APP : undefined, awayFromHome() ? HOME_APP : undefined].filter((a): a is App => !!a).slice(0, Math.min(2, seats))
   const auto = rest
     .map((app) => ({ app, now: recent[app.name] ?? 0, all: usesOf(app) }))
     .filter((x) => x.now > 0 || x.all > 0)
     .sort((a, b) => b.now - a.now || b.all - a.all)
-    .slice(0, seats - (away ? 1 : 0))
+    .slice(0, seats - ends.length)
     .map((x) => x.app)
-  const onTop = (app: App) => auto.splice(auto.length % 2 ? auto.length : Math.max(0, auto.length - 1), 0, app) // いちばん上に来る番号
-  if (away) onTop(HOME_APP)
-  if (pasmo) onTop(pasmo)
-  const top = auto.filter((_, i) => i % 2 === 1).reverse(), bottom = auto.filter((_, i) => i % 2 === 0)
+  if (seats === 1) ends.unshift(...(ends.length ? [undefined as any] : [])) // 1 つだけなら下の端
+  const [upper, lower] = ends
+  const top: App[] = [], bottom: App[] = []
+  // よく開くものほど固定のものに近く、少ない方の側へ
+  for (const app of auto) {
+    if (top.length + (upper ? 1 : 0) < bottom.length + (lower ? 1 : 0)) top.unshift(app)
+    else bottom.push(app)
+  }
+  if (upper) top.unshift(upper)
+  if (lower) bottom.push(lower)
   return { name: "Daily", symbol: "star.fill", apps: [...top, ...fixed, ...bottom] }
 }

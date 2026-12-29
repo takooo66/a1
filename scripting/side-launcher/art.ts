@@ -425,6 +425,15 @@ export const GLYPHS: Record<string, Art> = {
     p.poly([[0, -11], [4, 0], [-4, 0]], true, true)
     for (const a of [0, 90, 180, 270]) p.node(a, 14, 1.6, true)
   }),
+  // 行く（出発点から曲がって進む矢印）
+  "signpost.right.fill": glyph((p) => {
+    p.circle(-9, 11, 3)
+    p.circle(-9, 11, 1, true)
+    p.poly([[-9, 8], [-9, -1], [6, -1], [6, -5]])
+    p.poly([[0.5, -6], [6, -14], [11.5, -6]], true)
+    p.poly([[-2, 11], [11, 11]])
+    p.diamond(6, 5, 2, true)
+  }),
   // 家
   "house.fill": glyph((p) => {
     p.poly([[-15, 0], [0, -13], [15, 0]])

@@ -3,9 +3,10 @@
 // 時計アプリではなく、Scripting のアラーム（iOS 26 以上）にセットする
 
 import * as S from "scripting"
-import { clock, loadPlans } from "./plan"
+import { clock, lastPlans, loadPlans } from "./plan"
 import type { Plan } from "./plan"
 import { planTrip } from "./trip"
+import type { Go } from "./trip"
 
 const G: any = globalThis
 const manager = (): any => (S as any).AlarmManager ?? G.AlarmManager
@@ -19,7 +20,7 @@ const NIGHT = 5 // この時刻までは、まだ寝る前とみなして「今�
 const MOST = 6 // 選べる予定の数
 
 // key = どの予定のアラームか。選び直したときに、同じ予定のものだけを入れ替える
-type Alarm = { id: string; at: number; key: string; label: string }
+type Alarm = { id: string; at: number; key: string; label: string; go?: Go }
 // trip = 毎回、移動時間から決める予定の名前
 type Rules = { title: Record<string, number[]>; place: Record<string, number[]>; trip: Record<string, boolean> }
 
@@ -107,8 +108,8 @@ async function current(): Promise<Alarm[]> {
   try {
     const ids = await idsIn()
     list = list.filter((a) => has(ids, a.id))
-    // 今日鳴り終わったものは、予定の横に「済」と出すために、その日のうちだけ残しておく
-    const rang = saved().filter((a) => a.at <= Date.now() && a.at >= dayStart(Date.now()))
+    // 今日鳴り終わったものは、予定の横に「済」と出すために、その日のうちだけ残しておく。行き方は予定が始まるまで残す
+    const rang = saved().filter((a) => a.at <= Date.now() && (a.at >= dayStart(Date.now()) || (a.go?.start ?? 0) > Date.now()))
     G.Storage.set(KEY, [...rang, ...list])
   } catch {} // 確かめられないときは、控えを信じる
   return list.sort((a, b) => a.at - b.at)
@@ -134,6 +135,16 @@ export function alarmOf(plans: Plan[], p: Plan, now: number): string | null {
 const moved = (a: Alarm, p: Plan): boolean => {
   const at = a.label.startsWith("準備") ? null : /　(\d+:\d\d) /.exec(a.label)
   return !!at && at[1] !== clock(p.start)
+}
+// 出る時間が近い予定の行き方。移動時間から逆算してセットしたものだけ。出る 30 分前から、予定が始まるまで
+const SOON = 30 * MIN
+export function goNow(now = Date.now()): (Go & { leave: number; near: number }) | null {
+  const plans = lastPlans() // まだ読めていなければ、セットしたときのままとみなす
+  const [a] = saved()
+    .filter((x) => x.go && now >= x.at - SOON && now < x.go.start)
+    .filter((x) => !plans || plans.some((p) => p.start === x.go!.start && p.title === x.go!.title))
+    .sort((x, y) => x.at - y.at)
+  return a ? { ...a.go!, leave: a.at, near: Math.min(1, 1 - (a.at - now) / SOON) } : null
 }
 // 設定などで消されたものを、控えからも外す
 export async function syncAlarms() {
@@ -167,8 +178,9 @@ async function add(a: Omit<Alarm, "id">): Promise<Alarm> {
   return next
 }
 
+type Item = { at: number; label: string; go?: Go }
 // 全部入ったのを確かめてから、同じ予定の前のものを消す。途中で失敗したら、足した分を戻して前のものを残す
-async function replace(key: string, items: { at: number; label: string }[]) {
+async function replace(key: string, items: Item[]) {
   const old = (await current()).filter((a) => a.key === key)
   const added: Alarm[] = []
   try {
@@ -180,6 +192,8 @@ async function replace(key: string, items: { at: number; label: string }[]) {
     throw e
   }
   await drop(old)
+  // 前に決めた、もう鳴り終わった分も忘れる。古い行き方が「行く」に残らないように
+  G.Storage.set(KEY, saved().filter((a) => a.key !== key || added.some((x) => x.id === a.id)))
 }
 
 // ---- 選ぶ画面 ----
@@ -199,7 +213,7 @@ async function askMins(p: Plan): Promise<number[] | null> {
   return mins
 }
 
-async function setAll(key: string, all: { at: number; label: string }[]) {
+async function setAll(key: string, all: Item[]) {
   const items = all.filter((x) => x.at > Date.now())
   if (!items.length) {
     await tell("セットしていません", "鳴らす時刻がもう過ぎています")

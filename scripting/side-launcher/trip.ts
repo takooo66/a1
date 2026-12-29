@@ -82,8 +82,11 @@ async function pickFrom(): Promise<Spot | null> {
 // Apple のマップで、出発場所から行き先までの電車の経路を開く。戻ってくるまで待つ
 let looking = false
 export const lookingAtMap = () => looking
-async function showRoute(from: Spot, to: Spot) {
+const routeURL = (from: Spot, to: Spot, walk = false) => {
   const at = ({ coordinate: c }: Spot) => `${c.latitude},${c.longitude}`
+  return `https://maps.apple.com/?saddr=${at(from)}&daddr=${at(to)}&dirflg=${walk ? "w" : "r"}`
+}
+async function showRoute(from: Spot, to: Spot) {
   const events = api("AppEvents")?.scenePhase
   let left = false, back = () => {}
   const returned = new Promise<void>((done) => { back = done })
@@ -94,7 +97,7 @@ async function showRoute(from: Spot, to: Spot) {
   looking = true
   try {
     events?.addListener?.(listen)
-    const ok = await G.Safari.openURL(`https://maps.apple.com/?saddr=${at(from)}&daddr=${at(to)}&dirflg=r`)
+    const ok = await G.Safari.openURL(routeURL(from, to))
     if (ok === false) throw new Error("マップを開けませんでした")
     await new Promise((r) => setTimeout(r, AWAY))
     if (left) await returned
@@ -213,8 +216,11 @@ async function askTravel(from: Spot, to: Spot, now: string, note: string): Promi
   return min === null ? null : { min, how: "入力した時間", start: from }
 }
 
+// 選んだ行き方。「出る」のアラームに付けて覚え、出る時間が近いと「行く」に使う（alarm.ts の goNow）
+export type Go = { url: string; title: string; start: number }
+
 // 鳴らす時刻を決めてもらう。null = やめた
-export async function planTrip(p: Plan): Promise<{ at: number; label: string }[] | null> {
+export async function planTrip(p: Plan): Promise<{ at: number; label: string; go?: Go }[] | null> {
   const place = p.place && !/^https?:/i.test(p.place) ? p.place.replace(/\s+/g, " ") : ""
   let to = await pickSpot("行き先", place)
   if (!to) return null
@@ -263,7 +269,7 @@ export async function planTrip(p: Plan): Promise<{ at: number; label: string }[]
     })
     if (i === 0) return [
       { at: ready, label: `準備　${clock(leave)} に出る` },
-      { at: leave, label: `出る時間　${clock(p.start)} ${p.title}` },
+      { at: leave, label: `出る時間　${clock(p.start)} ${p.title}`, go: { url: routeURL(now.start, b, now.by === "walk"), title: p.title, start: p.start } },
     ]
     if (typeof i !== "number" || !acts[i - 1]) return null
     await acts[i - 1].run()
