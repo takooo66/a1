@@ -6,7 +6,7 @@
 
 import * as S from "scripting"
 import { FitEyes, moodFor, Side } from "./eyes"
-import { fetchNow, skyFromParam, Now } from "./weather"
+import { fetchNow, savedNow, skyFromParam, Now } from "./weather"
 
 const { Widget, Text, ZStack } = S as any
 
@@ -31,14 +31,16 @@ async function run() {
     const hm = param.match(/(\d{1,2})\s*時/)
     const hour = hm ? Number(hm[1]) % 24 : now.getHours()
     const forced = skyFromParam(param)
+    const family = String(Widget.family ?? "")
+    // ロック画面では天気を取りに行かず、保存してある天気（3 時間以内）だけ使う（描くのを速くして、描き直しの失敗を減らす）
+    // 天気は、アプリを開いたときやホーム画面のウィジェットを描いたときに取りに行って保存される
     let w: Now = {}
     if (!forced) {
-      w = await fetchNow().catch(() => ({}) as Now)
+      w = family.startsWith("accessory") ? savedNow() : await fetchNow().catch(() => ({}) as Now)
     }
     const m = moodFor(hour, forced ?? w.sky, forced ? undefined : w.temp, w.isDay)
     // パラメータに「左」「右」で片目だけ（ロック画面に横長を 2 つ並べて、左右 1 つずつにする）
     const side: Side = /左|left/i.test(param) ? "left" : /右|right/i.test(param) ? "right" : "both"
-    const family = String(Widget.family ?? "")
     const size = Widget.displaySize ?? { width: 160, height: 72 }
     let view
     if (family === "accessoryInline") {

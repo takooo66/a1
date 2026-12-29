@@ -48,6 +48,15 @@ export async function fetchNow(): Promise<Now> {
   return (await withTimeout(load().catch(() => null), TOTAL_MS)) ?? kept
 }
 
+// 保存してある天気だけを使う（取りに行かない）。ロック画面用：取りに行くと時間切れで描き直しに失敗するかもしれないので
+// 昼か夜かは古いと時刻とずれるので使わない
+export function savedNow(): Now {
+  let old: any = null
+  try { old = Storage?.get(KEY) } catch {}
+  if (!old || Date.now() - old.at >= KEEP_MS) return {}
+  return { sky: old.sky, temp: old.temp }
+}
+
 async function load(): Promise<Now> {
   const loc = await withTimeout(Location.requestCurrent(), LIMIT_MS)
   if (!loc) throw new Error("no location")

@@ -1,6 +1,7 @@
 // アプリ内で実行したときの画面：ウィジェットのプレビューを出す
 
 import * as S from "scripting"
+import { fetchNow } from "./weather"
 
 const { Navigation, NavigationStack, List, Section, Button, Text, Widget } = S as any
 const Script: any = (S as any).Script
@@ -24,6 +25,8 @@ function Main() {
 }
 
 async function run() {
+  // 天気を取りに行って保存する（ロック画面のウィジェットは取りに行かず、保存した天気を使うため）
+  try { await fetchNow() } catch {}
   // 置いてあるウィジェットを描き直させる（更新したあと、すぐ新しい表示にするため）
   try { await Widget.reloadUserWidgets() } catch {}
   await Navigation.present({ element: <Main /> })
