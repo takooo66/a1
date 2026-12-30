@@ -16,6 +16,7 @@ import { Slant, ruleArt } from "./slant"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
 import { alarmOf, askAlarm, bedNow, goNow, keepTrip, syncAlarms, watchDepart, wentToBed } from "./alarm"
+import { type Night, lastNight, loadNights, longText } from "./sleep"
 import { askHome, lookingAtMap } from "./trip"
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
@@ -1278,6 +1279,17 @@ function PlanFan({ side, front, dir, open, active, calls, onTouch }: {
     return () => { stale = true; clearTimeout(t) }
   }, [active, spare, tries, calls])
 
+  // 眠りは、出している間だけ読む。はじめは iPhone が許可を聞くので、裏では読まない
+  const [nights, setNights] = useState(nightsRead)
+  useEffect(() => {
+    if (!active || !open) return
+    let stale = false
+    const t = setTimeout(() => {
+      loadNights().then((next) => { nightsRead = next; if (!stale) setNights(next) }).catch(() => {}) // 読めなければ出さないだけ
+    }, REREAD)
+    return () => { stale = true; clearTimeout(t) }
+  }, [active, open, calls])
+
   // 出している間は、針と残り時間を進める
   useEffect(() => {
     if (!open) return
@@ -1384,6 +1396,7 @@ function PlanFan({ side, front, dir, open, active, calls, onTouch }: {
           ? () => { if (onTouch()) { setError(""); setTries(tries + 1) } }
           : lit ? () => { if (onTouch()) askAlarm() } : undefined}
       />
+      <SleepNote side={side} on={lit} nights={nights} now={now} onTouch={onTouch} />
     </ZStack>
   )
 }
@@ -1459,8 +1472,8 @@ function MoneyHead({ side, on, month, now, onTap }: { side: Side; on: boolean; m
   return <PlanHead side={side} on={on} big={big} unit="" extra="" size={big.length > 7 ? 32 : 40} rule {...moneyHead(month, now)} onTap={onTap} />
 }
 
-// 最後の支払い。左下（右に出しているときは右下）
-function LastPay({ side, on, pay, now }: { side: Side; on: boolean; pay: Pay; now: number }) {
+// 下の角に出す 3 行。左下（右に出しているときは右下）
+function CornerNote({ side, on, label, big, small, onTap }: { side: Side; on: boolean; label: string; big: string; small: string; onTap?: () => void }) {
   const screen = Device?.screen
   const wide = screen?.width > 0 ? screen.width : 390, tall = screen?.height > 0 ? screen.height : 846
   if (tall < 740) return <ZStack frame={{ width: 1, height: 1 }} />
@@ -1473,15 +1486,43 @@ function LastPay({ side, on, pay, now }: { side: Side; on: boolean; pay: Pay; no
       {way > 0 ? <Spacer minLength={0} /> : null}
     </HStack>
   )
+  const body = (
+    <VStack spacing={3} {...(onTap ? { contentShape: "rect" } : {})}>
+      {row(label, 9.5, ink(0.7))}
+      {row(big, 15, C.bright, true)}
+      {row(small, 10.5, ink(0.8))}
+    </VStack>
+  )
   return (
     <ZStack frame={{ width, height: 56 }} offset={{ x: way * (20 - EDGE + width / 2 - (on ? 0 : 10)), y: 229 }} opacity={on ? 1 : 0} animation={spring(on ? 0.4 : 0.15, 0, on)}>
-      <VStack spacing={3}>
-        {row("L A S T", 9.5, ink(0.7))}
-        {row(chainOf(pay.shop), 15, C.bright, true)}
-        {row(`${yen(pay.yen)}・${dayText(pay.at, now)} ${clock(pay.at)}`, 10.5, ink(0.8))}
-      </VStack>
+      {onTap ? <Button buttonStyle="plain" action={onTap}>{body}</Button> : body}
     </ZStack>
   )
+}
+
+// 最後の支払い
+const LastPay = ({ side, on, pay, now }: { side: Side; on: boolean; pay: Pay; now: number }) => (
+  <CornerNote side={side} on={on} label="L A S T" big={chainOf(pay.shop)} small={`${yen(pay.yen)}・${dayText(pay.at, now)} ${clock(pay.at)}`} />
+)
+
+// 昨夜の眠り。タップすると、この 7 日間を出す
+let nightsRead: Night[] = [] // 前に読んだもの。開き直したときに、すぐ出すため
+const spanText = (n: Night) => `${clock(n.from)} → ${clock(n.to)}`
+function SleepNote({ side, on, nights, now, onTouch }: { side: Side; on: boolean; nights: Night[]; now: number; onTouch: () => boolean }) {
+  const last = lastNight(nights, now)
+  if (!last) return <ZStack frame={{ width: 1, height: 1 }} />
+  const show = () => {
+    if (!on || !onTouch()) return
+    const real = nights.filter((n) => !n.bed), list = real.length ? real : nights
+    G.Dialog.alert({
+      title: "この 7 日間の眠り",
+      message: [
+        ...nights.map((n) => `${new Date(n.day).getMonth() + 1}/${new Date(n.day).getDate()}　${longText(n.ms)}${n.bed ? "（布団にいた時間）" : ""}　${spanText(n)}`), "",
+        `平均　${longText(list.reduce((sum, n) => sum + n.ms, 0) / list.length)}（${list.length} 日分）`,
+      ].join("\n"),
+    })
+  }
+  return <CornerNote side={side} on={on} label={last.bed ? "I N   B E D" : "S L E E P"} big={longText(last.ms)} small={spanText(last)} onTap={show} />
 }
 
 // 今月の予算の残りを輪で、使った先を外の板で見せる
