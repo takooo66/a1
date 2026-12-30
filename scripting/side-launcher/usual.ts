@@ -1,7 +1,7 @@
 // 「Daily」。コマンドで開く、よく使うアプリの扇。分類には並べない。
 // 固定のアプリは指で覚えられるよう場所を変えず、空いた席にだけ、最近よく開くアプリを入れる
 
-import { goNow } from "./alarm"
+import { bedNow, goNow } from "./alarm"
 import { App, Group, PRESETS } from "./apps"
 import { awayFromHome, recentUse } from "./journal"
 import { PASMO, chargeDue } from "./station"
@@ -19,6 +19,8 @@ export const HOME_APP: App = { name: "帰る", url: "side-launcher://home", glyp
 
 // 出る時間が近いときだけ、端に出す。タップすると、アラームをセットしたときに選んだ行き方をマップで開く（alarm.ts の goNow）
 export const GO_APP: App = { name: "行く", url: "side-launcher://go", glyph: "signpost.right.fill", symbol: "signpost.right.fill" }
+// 夜に家にいて、次の朝のアラームがあるときだけ、端に出す。タップすると Sleep Meister を開く（alarm.ts の bedNow）
+export const BED_APP: App = { name: "寝る", url: "side-launcher://bed", glyph: "moon.stars.fill", symbol: "moon.stars.fill" }
 
 const DEFAULTS = ["TikTok Lite", "Claude", "LINE", "Setlog", "Instagram"] // いちばん開くものを真ん中に
 const defaults = () => DEFAULTS.flatMap((name) => PRESETS.filter((p) => p.name === name)).map(usualKey)
@@ -55,7 +57,7 @@ export function usualGroup(groups: Group[]): Group {
   // 両端の席。上の端は PASMO・行く・帰るの順に決め、残りの 1 つを下の端に置く
   const seats = SEATS - fixed.length
   const go = goNow() // 帰る途中なら「行く」は出さず、「帰る」から経路のページを開く
-  const ends = [pasmo, go && !go.home ? GO_APP : undefined, go?.home || awayFromHome() ? HOME_APP : undefined].filter((a): a is App => !!a).slice(0, Math.min(2, seats))
+  const ends = [pasmo, go && !go.home ? GO_APP : undefined, go?.home || awayFromHome() ? HOME_APP : undefined, !awayFromHome() && bedNow() ? BED_APP : undefined].filter((a): a is App => !!a).slice(0, Math.min(2, seats))
   const auto = rest
     .map((app) => ({ app, now: recent[app.name] ?? 0, all: usesOf(app) }))
     .filter((x) => x.now > 0 || x.all > 0)

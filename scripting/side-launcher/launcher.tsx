@@ -15,14 +15,14 @@ import { CHARM_AT, Charm, CHARM_BOX, CharmPair, GEAR, bigCharm, charmPair, gearA
 import { Slant, ruleArt } from "./slant"
 import { DOME_MID, DOME_STEP, ICONS, RAIN_STRIP, SKIES, SNOW_STRIP, Strip, domeRing, numberArt, panelArt } from "./dome"
 import { Block, GAUGE, GAUGE_END, Plan, SCALE, batteryLevel, blockArt, clock, dayPlan, gaugeArt, headOf, lastPlans, loadPlanOn, loadPlans, mainBlock, planReadable, savePlanOn, scaleArt } from "./plan"
-import { alarmOf, askAlarm, goNow, keepTrip, syncAlarms, watchDepart } from "./alarm"
+import { alarmOf, askAlarm, bedNow, goNow, keepTrip, syncAlarms, watchDepart, wentToBed } from "./alarm"
 import { askHome, lookingAtMap } from "./trip"
 import { CATS, M_END, MoneyArt, Month, Pay, SKIP, catOf, chainOf, clearBook, dayAngle, dayText, importPays, isUnknown, loadBook, loadBudget, moneyBlock, moneyHead, moneyScale, monthOf, reach, saveBudget, setRule, yen } from "./money"
 import { STAY_URL, Stay, canStay, loadStay, saveStay, startStay } from "./stay"
-import { addPlace, clearJournal, journalSize, journalText, loadJournalOn, lookAround, placeNames, record, removePlace, saveJournalOn } from "./journal"
+import { addPlace, awayFromHome, clearJournal, journalSize, journalText, loadJournalOn, lookAround, placeNames, record, removePlace, saveJournalOn } from "./journal"
 import { canRestoreOrder, countUse, keepOrder, renameOrder, restoreOrder, sortByUse, usesOf, usesOfAll } from "./usage"
 import { PASMO, chargeDue, markCharged } from "./station"
-import { GO_APP, HOME_APP, SEATS, fixedApps, loadUsual, saveUsual, usualGroup, usualKey } from "./usual"
+import { BED_APP, GO_APP, HOME_APP, SEATS, fixedApps, loadUsual, saveUsual, usualGroup, usualKey } from "./usual"
 import { Emblem, Mark, NO_MARK, TRAIL, TRAIL_AT, crownArt, emblemsOf, marksOf, trailArt } from "./trail"
 import { Forecast, Panel, dayPanels, hourPanels, isFresh, loadForecast, savedForecast, tempNow } from "./weather"
 
@@ -116,6 +116,9 @@ function polar(angle: number, r: number) {
   const t = (angle * Math.PI) / 180
   return { x: r * Math.cos(t), y: r * Math.sin(t) }
 }
+
+// 文字のだいたいの幅
+const textWidth = (text: string, size: number) => [...text].reduce((sum, c) => sum + (c.charCodeAt(0) < 256 ? 0.6 : 1), 0) * size
 
 // 画面を閉じて終わる。ホームやほかのアプリへの切り替えと重なると、閉じる指示が効かずに画面が残ることがあるので、
 // アプリに戻ってきたときと、少したったあとに、まだ残っていれば閉じ直す（ふつうに閉じたら、その前にスクリプトが終わる）
@@ -1943,9 +1946,10 @@ function PlanNote({ next, way, dim }: { next: Next; way: number; dim: number }) 
 }
 
 // 端の席の「行く」から線で引き出す、予定の名前と出る時刻。at = その席の位置（ホイールの中心から）。下の席なら下へ引き出す
-function GoNote({ on, way, at, go }: { on: boolean; way: number; at: Spot; go: Route }) {
+type Note = { title: string; tag: string; more: string; near: number } // tag = 白い札 / near = 太い線の長さ（0〜1）
+function GoNote({ on, way, at, note }: { on: boolean; way: number; at: Spot; note: Note }) {
   const right = way < 0, m = at.y < 0 ? -1 : 1, edge = 20 - EDGE, far = Math.abs(at.x) + 6
-  const y = at.y + 55 * m, width = far - edge, x = (edge + width / 2) * way, tag = { width: 80, height: 14 }
+  const y = at.y + 55 * m, width = far - edge, x = (edge + width / 2) * way, tag = { width: Math.max(80, 18 + textWidth(note.tag, 8.5)), height: 14 }
   const art = useMemo((): Art => {
     const c = GATE / 2, end = c + edge * way, foot = { x: c + (far - 8) * way, y: c + at.y + 32 * m }
     return {
@@ -1960,15 +1964,15 @@ function GoNote({ on, way, at, go }: { on: boolean; way: number; at: Spot; go: R
   return (
     <ZStack frame={{ width: GATE, height: GATE }} opacity={on ? 1 : 0} animation={spring(on ? 0.35 : 0.15, 0, on, on ? 0.25 : 0)}>
       <Lines art={art} color={ink(0.8)} width={1} />
-      {go.near > 0 ? <Bar x={(edge + (width * go.near) / 2) * way} y={y} w={Math.max(1, width * go.near)} h={2.6} color={C.bright} /> : null}
-      <ZStack frame={{ width: width - 8, height: 24 }} offset={{ x: x - 4 * way, y: y - 16 }}><Line text={go.title} size={15} color={C.bright} width={width - 8} right={right} bold /></ZStack>
+      {note.near > 0 ? <Bar x={(edge + (width * note.near) / 2) * way} y={y} w={Math.max(1, width * note.near)} h={2.6} color={C.bright} /> : null}
+      <ZStack frame={{ width: width - 8, height: 24 }} offset={{ x: x - 4 * way, y: y - 16 }}><Line text={note.title} size={15} color={C.bright} width={width - 8} right={right} bold /></ZStack>
       <HStack spacing={7} frame={{ width, height: 16 }} offset={{ x, y: y + 14 }}>
         {right ? <Spacer /> : null}
         <ZStack frame={tag}>
           <Rectangle fill={C.bright} frame={tag} />
-          <Text font={{ name: `${MONO}-Bold`, size: 8.5 }} lineLimit={1} foregroundStyle={DARK}>{`${clock(go.leave)} に出る`}</Text>
+          <Text font={{ name: `${MONO}-Bold`, size: 8.5 }} lineLimit={1} foregroundStyle={DARK}>{note.tag}</Text>
         </ZStack>
-        <Text font={{ name: `${MONO}-Bold`, size: 9 }} lineLimit={1} foregroundStyle={ink(0.85)}>{`${clock(go.start)} ${go.free ? "着" : "から"}`}</Text>
+        <Text font={{ name: `${MONO}-Bold`, size: 9 }} lineLimit={1} foregroundStyle={ink(0.85)}>{note.more}</Text>
         {right ? null : <Spacer />}
       </HStack>
     </ZStack>
@@ -1979,6 +1983,7 @@ type Route = NonNullable<ReturnType<typeof goNow>>
 // 経路のページ。駅を上から順に並べ、乗る線をその間に書く。今の 1 本だけを明るくする
 const ROUTE_R = 300, ROUTE_X = 170 // 駅を並べる弧の半径と、いちばん外側の位置
 const ROUTE_KEY: Art = { size: 92, line: [{ t: "M", x: 6, y: 33 }, { t: "L", x: 92, y: 33 }, { t: "L", x: 92, y: 53 }, { t: "L", x: 86, y: 59 }, { t: "L", x: 0, y: 59 }, { t: "L", x: 0, y: 39 }, { t: "Z" }], dot: [] }
+const SLEEP_APP = "sleepmeisterlite://" // Sleep Meister Lite
 const ROAD_KEY: Art = { size: 58, line: [{ t: "M", x: 4, y: 19 }, { t: "L", x: 58, y: 19 }, { t: "L", x: 58, y: 35 }, { t: "L", x: 54, y: 39 }, { t: "L", x: 0, y: 39 }, { t: "L", x: 0, y: 23 }, { t: "Z" }], dot: [] }
 const routeX = (y: number) => Math.sqrt(ROUTE_R ** 2 - y * y) - ROUTE_R + ROUTE_X
 function RouteFan({ on, way, go, onMap }: { on: boolean; way: number; go: Route; onMap: (url: string) => void }) {
@@ -2019,7 +2024,7 @@ function RouteFan({ on, way, go, onMap }: { on: boolean; way: number; go: Route;
       {text("name", y, `${clock(s.at)}  ${s.name}`, 12, ink(0.85), true)}
       {text("how", a + step / 2, s.how, 9, ink(0.7))}
       {s.way ? (
-        <ZStack frame={{ width: 66, height: 34 }} offset={{ x: (routeX(a + step / 2) + 53 + [...s.how].reduce((sum, x) => sum + (x.charCodeAt(0) < 256 ? 0.6 : 1), 0) * 9) * way, y: a + step / 2 }}>
+        <ZStack frame={{ width: 66, height: 34 }} offset={{ x: (routeX(a + step / 2) + 53 + textWidth(s.how, 9)) * way, y: a + step / 2 }}>
           <Button buttonStyle="plain" action={() => onMap(next < 0 ? s.way!.replace(/saddr=[^&]*&/, "") : s.way!)}>
             <ZStack frame={{ width: 66, height: 34 }} contentShape="rect">
               <Rectangle fill="rgba(0, 0, 0, 0.01)" frame={{ width: 66, height: 34 }} />
@@ -2489,10 +2494,15 @@ function Wheel(props: {
   // どちら側でも上から順に並べる
   const angleOf = (i: number) => (apps[i] ? front + dir * ((apps.length - 1) / 2 - i) * FAN_STEP : front)
   const launching = launch.stage > 0
-  // 「行く」が端の席にあるときだけ、予定の名前を引き出す
-  const ends = apps.some((a) => a.url === GO_APP.url || a.url === HOME_APP.url)
-  const go = useMemo(() => (ends ? goNow() : null), [ends, groups[shown], calls])
-  const goAt = go ? apps.findIndex((a) => a.url === (go.home ? HOME_APP : GO_APP).url) : -1
+  // 「行く」や「寝る」が端の席にあるときだけ、名前と時刻を引き出す
+  const seated = apps.map((a) => a.url).filter((url) => [GO_APP, HOME_APP, BED_APP].some((a) => a.url === url)).join()
+  const pulled = useMemo((): { at: number; note: Note } | null => {
+    const at = (app: App) => apps.findIndex((a) => a.url === app.url)
+    const go = seated ? goNow() : null, seat = go ? at(go.home ? HOME_APP : GO_APP) : -1
+    if (go && seat >= 0) return { at: seat, note: { title: go.title, tag: `${clock(go.leave)} に出る`, more: `${clock(go.start)} ${go.free ? "着" : "から"}`, near: go.near } }
+    const bed = seated && at(BED_APP) >= 0 ? bedNow() : null
+    return bed && { at: at(BED_APP), note: { title: BED_APP.name, tag: `${clock(bed.at)} に合わせる`, more: `${clock(bed.from)}〜${clock(bed.at)}`, near: bed.left } }
+  }, [seated, groups[shown], calls])
   // 部品が多いので、ダイヤルが動くたびには作り直さない
   const launchShow = useMemo(
     () => <LaunchShow name={launch.name} angle={launch.angle} side={side} stage={launch.stage} />,
@@ -2676,7 +2686,7 @@ function Wheel(props: {
       {charm}
       {trails}
       {launchShow}
-      {go && (goAt === 0 || goAt === apps.length - 1) ? <GoNote on={fan && !launching} way={dir === 1 ? -1 : 1} at={polar(angleOf(goAt), FAN)} go={go} /> : null}
+      {pulled && (pulled.at === 0 || pulled.at === apps.length - 1) ? <GoNote on={fan && !launching} way={dir === 1 ? -1 : 1} at={polar(angleOf(pulled.at), FAN)} note={pulled.note} /> : null}
       {groups[shown]?.route ? <RouteFan on={fan} way={dir === 1 ? -1 : 1} go={groups[shown].route} onMap={onRoute} /> : null}
       {seats}
       <ZStack
@@ -3478,10 +3488,10 @@ function Main({ group }: { group?: string }) {
   // 押し間違えないよう、出てすぐの、まだ何も触っていないときだけ。分類を決めて呼ばれたときも出さない
   const greet = () => {
     const f = fresh.current, c = cast.current, v = now.current
-    if (!f.free || Date.now() - f.at > MEET || !(chargeDue() || goNow())) return
+    if (!f.free || Date.now() - f.at > MEET || !(chargeDue() || goNow() || (bedNow() && !awayFromHome()))) return
     if (v.editing || (v.usual && v.usual !== f.put) || v.page || v.slot !== f.slot || launching.current || drag.current.active || c.down || c.on) return
     const next = usualGroup(v.groups)
-    const why = next.apps.filter((a) => a.name === PASMO || a.url === GO_APP.url || (a.url === HOME_APP.url && goNow()?.home)).map((a) => a.name).join()
+    const why = next.apps.filter((a) => a.name === PASMO || a.url === GO_APP.url || a.url === BED_APP.url || (a.url === HOME_APP.url && goNow()?.home)).map((a) => a.name).join()
     if (!why || why === f.why) return // 「行く」を出したあとで駅にいると分かったら、もう一度だけ替える
     f.why = why
     f.put = next
@@ -3507,6 +3517,10 @@ function Main({ group }: { group?: string }) {
 
   const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
   // 「帰る」。選んだ行き方をマップで開く
+  // 「寝る」。時刻は渡せないので、開いたあとで合わせてもらう
+  const goToBed = async () => {
+    if (await openApp({ ...BED_APP, url: SLEEP_APP }, finish)) wentToBed()
+  }
   const goHome = () => {
     if (goNow()?.home) return goOut() // もう経路を決めてある
     return openRoute(HOME_APP, async () => {
@@ -3543,9 +3557,10 @@ function Main({ group }: { group?: string }) {
   }
   const start = async (app: App, index: number, angle: number) => {
     if (justDragged()) return
-    if (app.url === HOME_APP.url || app.url === GO_APP.url) {
+    if (app.url === HOME_APP.url || app.url === GO_APP.url || app.url === BED_APP.url) {
       tick()
       if (app.url === GO_APP.url) goOut()
+      else if (app.url === BED_APP.url) goToBed()
       else goHome()
       return
     }
