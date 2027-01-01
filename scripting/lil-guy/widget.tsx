@@ -50,7 +50,8 @@ async function run() {
       view = (
         // タップすると描き直す（時間帯の顔に追いつかないときのため）
         <Button intent={WakeIntent(undefined)} buttonStyle="plain">
-          <ZStack frame={{ width: size.width, height: size.height }}>
+          {/* 目を閉じている（何も描かない）ときもタップできるように、枠全体をタップの範囲にする */}
+          <ZStack frame={{ width: size.width, height: size.height }} contentShape="rect">
             <FitEyes m={m} width={size.width} height={size.height} lock side={side} margin={family === "accessoryCircular" ? 0.12 : 0.02} />
           </ZStack>
         </Button>
