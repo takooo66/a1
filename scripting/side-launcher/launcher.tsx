@@ -2021,7 +2021,7 @@ function GoNote({ on, way, at, note }: { on: boolean; way: number; at: Spot; not
 }
 
 type Route = NonNullable<ReturnType<typeof goNow>>
-// 経路のページ。駅を上から順に並べ、乗る線をその間に書く。今の 1 本だけを明るくする
+// 経路のページ。駅を上から順に並べ、乗る線をその間に書く。今の 1 本だけを太い白の帯にする
 const ROUTE_R = 300, ROUTE_X = 170 // 駅を並べる弧の半径と、いちばん外側の位置
 const ROUTE_KEY: Art = { size: 92, line: [{ t: "M", x: 6, y: 33 }, { t: "L", x: 92, y: 33 }, { t: "L", x: 92, y: 53 }, { t: "L", x: 86, y: 59 }, { t: "L", x: 0, y: 59 }, { t: "L", x: 0, y: 39 }, { t: "Z" }], dot: [] }
 const SLEEP_APP = "sleepmeisterlite://" // Sleep Meister Lite
@@ -2045,13 +2045,24 @@ function RouteFan({ on, way, go, onMap }: { on: boolean; way: number; go: Route;
   const tall = Math.min(100, (first || last ? 270 : 300) / legs.length), gap = Math.min(46, 92 / Math.max(1, legs.length - 1))
   const total = legs.length * tall + (legs.length - 1) * gap + (first ? step : 0) + (last ? step : 0), head = -total / 2 + 12, top = head + (first ? step : 0)
   const rows = legs.map((leg, i) => ({ leg, i, a: top + i * (tall + gap), b: top + i * (tall + gap) + tall }))
-  const arc = (a: number, b: number): Cmd[] => Array.from({ length: 13 }, (_, k) => {
-    const y = a + ((b - a) * k) / 12
-    return { t: k ? "L" : "M", x: c + routeX(y) * way, y: c + y } as Cmd
-  })
   const ring = (y: number, r: number): Cmd => ({ t: "C", cx: c + routeX(y) * way, cy: c + y, r })
+  // 弧に沿った点。y = 高さ / d = 弧から外側へ離す量
+  const off = (y: number, d: number): Spot => ({ x: c + (routeX(y) + (d * Math.sqrt(ROUTE_R ** 2 - y * y)) / ROUTE_R) * way, y: c + y + (d * y) / ROUTE_R })
+  // 乗る区間の帯。h = 太さの半分 / cut = 落とす角の大きさ
+  const band = (a: number, b: number, h: number, cut: number): Cmd[] => {
+    const n = 12, pts: Spot[] = []
+    for (let k = 0; k <= n; k++) pts.push(off(a + ((b - cut - a) * k) / n, -h))
+    pts.push(off(b, -h + cut))
+    for (let k = 0; k <= n; k++) pts.push(off(b - ((b - a - cut) * k) / n, h))
+    pts.push(off(a, h - cut))
+    return pts.map((q, k): Cmd => ({ t: k ? "L" : "M", ...q })).concat({ t: "Z" })
+  }
+  // 帯の切れ目。降りる駅の手前に入れる
+  const slit = (y: number, h: number): Cmd[] => [off(y - 1.3, -h), off(y - 1.3, h), off(y + 1.3, h), off(y + 1.3, -h)].map((q, k): Cmd => ({ t: k ? "L" : "M", ...q })).concat({ t: "Z" })
+  // 帯の外に添える細い線
+  const along = (a: number, b: number, d: number): Cmd[] => Array.from({ length: 13 }, (_, k) => ({ t: k ? "L" : "M", ...off(a + ((b - a) * k) / 12, d) } as Cmd))
   // 文字は駅の印の外側。画面の端まで
-  const text = (key: string, y: number, body: string, size: number, color: string, bold = false, x = routeX(y) + 14) => {
+  const text = (key: string, y: number, body: string, size: number, color: string, bold = false, x = routeX(y) + 19) => {
     const width = 393 - EDGE - 14 - x
     return <ZStack key={key} frame={{ width, height: size + 8 }} offset={{ x: (x + width / 2) * way, y }}><Line text={body} size={size} color={color} width={width} right={right} bold={bold} /></ZStack>
   }
@@ -2060,12 +2071,12 @@ function RouteFan({ on, way, go, onMap }: { on: boolean; way: number; go: Route;
   // s = 出る所か着く所 / y = その行 / a = 点線の上の端
   const tip = (key: string, s: NonNullable<Route["first"]>, y: number, a: number) => (
     <ZStack key={key} frame={{ width: GATE, height: GATE }}>
-      <Lines art={{ size: GATE, line: [], dot: Array.from({ length: 5 }, (_, k) => ring(a + 9 + ((step - 18) * k) / 4, 1)) }} color={ink(0.6)} width={1} />
+      <Lines art={{ size: GATE, line: [], dot: Array.from({ length: 4 }, (_, k) => ring(a + 14 + ((step - 28) * k) / 3, 1)) }} color={ink(0.6)} width={1} />
       <Lines art={{ size: GATE, line: gem(y), dot: [] }} color={ink(0.85)} width={1.2} />
       {text("name", y, `${clock(s.at)}  ${s.name}`, 12, ink(0.85), true)}
       {text("how", a + step / 2, s.how, 9, ink(0.7))}
       {s.way ? (
-        <ZStack frame={{ width: 66, height: 34 }} offset={{ x: (routeX(a + step / 2) + 53 + textWidth(s.how, 9)) * way, y: a + step / 2 }}>
+        <ZStack frame={{ width: 66, height: 34 }} offset={{ x: (routeX(a + step / 2) + 58 + textWidth(s.how, 9)) * way, y: a + step / 2 }}>
           <Button buttonStyle="plain" action={() => onMap(next < 0 ? s.way!.replace(/saddr=[^&]*&/, "") : s.way!)}>
             <ZStack frame={{ width: 66, height: 34 }} contentShape="rect">
               <Rectangle fill="rgba(0, 0, 0, 0.01)" frame={{ width: 66, height: 34 }} />
@@ -2084,13 +2095,17 @@ function RouteFan({ on, way, go, onMap }: { on: boolean; way: number; go: Route;
       {first ? tip("first", first, head, head) : null}
       {last ? tip("last", last, head + total, head + total - step) : null}
       {rows.map(({ leg, i, a, b }) => {
-        const lit = i + from === next, dim = lit ? 1 : leg.arr <= now ? 0.4 : 0.65, last = i === legs.length - 1, mid = (a + b) / 2, side = Math.max(routeX(mid - 9), routeX(mid + 9)) + 22
+        const lit = i + from === next, dim = lit ? 1 : leg.arr <= now ? 0.4 : 0.65, last = i === legs.length - 1, mid = (a + b) / 2, side = Math.max(routeX(mid - 9), routeX(mid + 9)) + 25
         const color = lit ? C.bright : ink(dim)
         return (
           <ZStack key={`leg-${i}`} frame={{ width: GATE, height: GATE }}>
-            <Lines art={{ size: GATE, line: arc(a + 5, b - 5), dot: [] }} color={color} width={lit ? 2.6 : 1.2} glow={lit} />
-            {last ? null : <Lines art={{ size: GATE, line: [], dot: Array.from({ length: 5 }, (_, k) => ring(b + 9 + ((gap - 18) * k) / 4, 1)) }} color={ink(0.6)} width={1} />}
-            <Lines art={{ size: GATE, line: [ring(a, 5), ring(b, 5)], dot: lit ? [ring(a, 2.2), ring(b, 2.2)] : [] }} color={color} width={1.2} />
+            {lit ? <Lines art={{ size: GATE, line: [], dot: band(a - 9, b + 9, 7, 6) }} color={C.bright} width={1} glow /> : null}
+            {lit ? null : <Lines art={{ size: GATE, line: [], dot: band(a - 8, b + 8, 5, 4) }} color={ink(leg.arr <= now ? 0.1 : 0.2)} width={1} />}
+            {lit ? null : <Lines art={{ size: GATE, line: band(a - 8, b + 8, 5, 4), dot: [] }} color={ink(dim * 0.75)} width={1} />}
+            {lit ? <Lines art={{ size: GATE, line: along(a + 12, b - 12, 11.5), dot: [] }} color={ink(0.75)} width={1} /> : null}
+            {lit ? <Lines art={{ size: GATE, line: [], dot: [0, 1, 2, 3].flatMap((k) => slit(b - 30 + k * 5.2, 7)) }} color={DARK} width={1} /> : null}
+            {last ? null : <Lines art={{ size: GATE, line: [], dot: Array.from({ length: 4 }, (_, k) => ring(b + 14 + ((gap - 28) * k) / 3, 1)) }} color={ink(0.6)} width={1} />}
+            <Lines art={{ size: GATE, line: lit ? [] : [ring(a, 2.6), ring(b, 2.6)], dot: lit ? [ring(a, 3), ring(b, 3)] : [] }} color={lit ? DARK : color} width={1.2} />
             {text("from", a, `${clock(leg.dep)}  ${leg.from}`, 12, color, true)}
             {text("line", mid - 9, leg.line, lit ? 14 : 12, color, true, side)}
             {text("track", mid + 9, [leg.track, leg.bound].filter(Boolean).join("  "), 9.5, ink(lit ? 0.85 : dim), false, side)}
@@ -3560,7 +3575,8 @@ function Main({ group }: { group?: string }) {
   // 「帰る」。選んだ行き方をマップで開く
   // 「寝る」。時刻は渡せないので、開いたあとで合わせてもらう
   const goToBed = async () => {
-    if (await openApp({ ...BED_APP, url: SLEEP_APP }, finish)) wentToBed()
+    const undo = wentToBed() // 開くとすぐ終わることがあるので、先に控える
+    if (!(await openApp({ ...BED_APP, url: SLEEP_APP }, finish))) undo()
   }
   const goHome = () => {
     if (goNow()?.home) return goOut() // もう経路を決めてある

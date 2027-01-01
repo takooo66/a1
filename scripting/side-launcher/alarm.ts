@@ -171,19 +171,26 @@ export function goNow(now = Date.now()): (Go & { leave: number; near: number }) 
 
 // 夜に、眠りの浅い所で起こすアプリ（Sleep Meister）で合わせる時刻。次の朝にいちばん早く鳴るアラームから決める。
 // at = 合わせる時刻（5 分きざみ） / from = 鳴り始めるころ / left = 寝られる残り（0〜1）
-const BED_KEY = "side_launcher_bed"
+const BED_KEY = "side_launcher_bed" // 最後に開いた時刻
+const REST = 60 * MIN // 開いてからこの間は出さない。早めに開いただけのときは、寝るころにまた出す
 const EARLY = 30 * MIN // アプリが、合わせた時刻の何分前から鳴らすか
 export function bedNow(now = Date.now()): { at: number; from: number; left: number } | null {
   const h = new Date(now).getHours()
   if (h < 21 && h >= 4) return null
   const day = dayStart(now, h >= 21 ? 1 : 0), hour = (n: number) => new Date(day).setHours(n, 0, 0, 0)
-  if (G.Storage.get(BED_KEY) === day) return null // この夜はもう開いた
+  const ago = now - Number(G.Storage.get(BED_KEY) ?? 0)
+  if (ago >= 0 && ago < REST) return null
   const [first] = saved().map((a) => a.at).filter((at) => at >= hour(4) && at <= hour(12)).sort((a, b) => a - b)
   if (!first) return null
   const at = Math.floor(first / (5 * MIN)) * 5 * MIN, from = at - EARLY
   return from > now ? { at, from, left: Math.min(1, (at - now) / (at - hour(-3))) } : null
 }
-export const wentToBed = (now = Date.now()) => G.Storage.set(BED_KEY, dayStart(now, new Date(now).getHours() >= 21 ? 1 : 0))
+// 開いたことを控える。返すのは、開けなかったときに元へ戻すもの
+export function wentToBed(now = Date.now()): () => void {
+  const before = G.Storage.get(BED_KEY) ?? 0
+  G.Storage.set(BED_KEY, now)
+  return () => { G.Storage.set(BED_KEY, before) }
+}
 
 // 設定などで消されたものを、控えからも外す
 export async function syncAlarms() {
