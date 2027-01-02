@@ -1,15 +1,14 @@
 // lil guy のウィジェット：暗闇に猫の目だけが浮かぶ
 // ロック画面の横長（いちばんのおすすめ）・丸・1 行と、ホーム画面の小・中・大に対応
 // 形と動き（まばたき・左右を見る・ふわふわ）はホーム画面用の「Lilguy」と同じ。目の開き方は時間帯と天気で変わる
-// ロック画面ではタップすると描き直す（アプリは開かない）。ホーム画面ではタップすると lil guy のページを開く
+// ロック画面ではタップすると Scripting で描き直す。ホーム画面ではタップすると lil guy のページを開く
 // パラメータ：「左」「右」で片目だけにする。「3時」「22時」などで時刻を、「雨」「雪」などで天気をためせる
 
 import * as S from "scripting"
 import { FitEyes, moodFor, Side } from "./eyes"
 import { fetchNow, savedNow, skyFromParam, Now } from "./weather"
-import { WakeIntent } from "./app_intents"
 
-const { Widget, Text, ZStack, Button } = S as any
+const { Widget, Text, ZStack } = S as any
 
 // 次に描き直す時刻：表情が切りかわる時刻（0・4・12・16・21 時の 5 秒すぎ）か、1 時間後の早いほう
 // （30 分ごとに頼むと、iOS が描き直しを後回しにして、朝の閉じた目のまま夕方まで残ることがあった）
@@ -48,13 +47,11 @@ async function run() {
       view = <Text>{`(•ᴗ•) ${m.label}`}</Text>
     } else if (family.startsWith("accessory")) {
       view = (
-        // タップすると描き直す（時間帯の顔に追いつかないときのため）
-        <Button intent={WakeIntent(undefined)} buttonStyle="plain">
-          {/* 目を閉じている（何も描かない）ときもタップできるように、枠全体をタップの範囲にする */}
-          <ZStack frame={{ width: size.width, height: size.height }} contentShape="rect">
-            <FitEyes m={m} width={size.width} height={size.height} lock side={side} margin={family === "accessoryCircular" ? 0.12 : 0.02} />
-          </ZStack>
-        </Button>
+        // タップすると Scripting で LilGuyLock を開いて描き直す（時間帯の顔に追いつかないときのため）
+        // ボタン（AppIntent）でアプリを開かずに描き直す形にしたら、タップしてもページが開くままだったので、こちらにした
+        <ZStack frame={{ width: size.width, height: size.height }} widgetURL="scripting://run/LilGuyLock?wake=1">
+          <FitEyes m={m} width={size.width} height={size.height} lock side={side} margin={family === "accessoryCircular" ? 0.12 : 0.02} />
+        </ZStack>
       )
     } else {
       // ホーム画面：黒い背景のまん中に

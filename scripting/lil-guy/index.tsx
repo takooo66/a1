@@ -25,6 +25,14 @@ function Main() {
 }
 
 async function run() {
+  // ロック画面の目をタップして開いたとき（scripting://run/LilGuyLock?wake=1）は、描き直すだけで閉じる
+  const q: any = (Script as any).queryParameters ?? {}
+  if (q.wake) {
+    try { await fetchNow() } catch {}
+    try { await Widget.reloadUserWidgets() } catch {}
+    Script.exit()
+    return
+  }
   // 天気を取りに行って保存する（ロック画面のウィジェットは取りに行かず、保存した天気を使うため）
   try { await fetchNow() } catch {}
   // 置いてあるウィジェットを描き直させる（更新したあと、すぐ新しい表示にするため）
